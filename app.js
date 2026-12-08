@@ -279,8 +279,9 @@ function tableWallLimit(table) {
   // The two backgrounds are 960 × 1440, centered and cropped with cover.
   const artHeight = Math.max(clientHeight, clientWidth * 1.5);
   const floorLine = (clientHeight - artHeight) / 2 + artHeight * (839 / 1536);
-  const paddingBelowFeet = table.offsetHeight * (8 / 401);
-  return (floorLine + paddingBelowFeet + 1) / clientHeight * 100;
+  // The center rear leg ends 67 px above the bottom of the 401 px table sprite.
+  const paddingBelowRearLeg = table.offsetHeight * (67 / 401);
+  return (floorLine + paddingBelowRearLeg + 1) / clientHeight * 100;
 }
 function boundFurniture(element, x, y) {
   const wall = element.dataset.furniture === "table" ? tableWallLimit(element) : 65;
