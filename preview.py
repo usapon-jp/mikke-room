@@ -13,6 +13,10 @@ FILES = {
     "/style.css",
     "/app.js",
     "/assets/room.jpg",
+    "/assets/room-day.jpg",
+    "/assets/room-night.jpg",
+    "/assets/room-rug.png",
+    "/assets/room-table.png",
     "/assets/mikke.png",
     "/assets/mikke-face.png",
     "/assets/mikke-body.png",
@@ -21,6 +25,8 @@ FILES = {
     "/assets/mikke-happy.png",
     "/assets/mikke-sleepy.png",
     "/assets/mikke-side-eye.png",
+    "/assets/shop-cushion.png",
+    "/assets/shop-bow.png",
 }
 
 

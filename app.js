@@ -24,6 +24,23 @@ const weekdays = ["月", "火", "水", "木", "金", "土", "日"];
 const minute = 60000;
 const byId = id => document.getElementById(id);
 const key = "mikke.prototype.v1";
+const defaultRoomName = "ミッケのおへや";
+const roomTextDuration = 3000;
+const roomLayers = [
+  { id: "rug", title: "ラグ", asset: "assets/room-rug.png" },
+  { id: "table", title: "机", asset: "assets/room-table.png" },
+];
+const layerDefaults = {
+  rug: { x: 50, y: 94 },
+  table: { x: 26, y: 87 },
+  "star-cushion": { x: 76, y: 90.5 },
+};
+const initialSettings = () => ({ mascot: "", name: "", room: "", introduced: false, layers: roomLayers.map(layer => layer.id), positions: {}, flipped: {} });
+const initialShop = () => ({ owned: [], furniture: null, outfit: null });
+const goods = [
+  { id: "star-cushion", title: "星のクッション", slot: "furniture", category: "家具", price: 5, asset: "assets/shop-cushion.png" },
+  { id: "lavender-bow", title: "ラベンダーのリボン", slot: "outfit", category: "着せ替え", price: 10, asset: "assets/shop-bow.png" },
+];
 const initial = () => ({
   presets: [
     { id: "five", name: "5分だけ", work: 5, rest: 0 },
@@ -35,20 +52,37 @@ const initial = () => ({
     steps: [{ name: "かおをあらう", minutes: 2, auto: false }, { name: "もちものをそろえる", minutes: 3, auto: true }],
   }],
   sleep: { bed: "22:30", wake: "07:00" },
+  settings: initialSettings(),
+  shop: initialShop(),
   records: [], presetRun: null, stopwatch: null, routineRun: null, shownReward: null, startedDays: {},
 });
 function load() {
-  try { return JSON.parse(localStorage.getItem(key)) || initial(); }
+  try {
+    const saved = JSON.parse(localStorage.getItem(key));
+    return saved ? { ...saved, settings: { ...initialSettings(), ...saved.settings }, shop: { ...initialShop(), ...saved.shop } } : initial();
+  }
   catch { return initial(); }
 }
 let state = load();
 let timerMode = state.presetRun?.preset.id ?? (state.stopwatch ? "watch" : "five");
 let page = state.presetRun || state.stopwatch ? "timer" : state.routineRun ? "routine" : "home";
+let shopReturn = "home";
 let routineChoice = state.routineRun?.routine.id ?? state.routines[0]?.id;
 let cheering = false;
 let cheerTimeout;
 let greeting = "";
 let storageAvailable = true;
+let roomIntroUntil = Date.now() + roomTextDuration;
+let roomMessageUntil = roomIntroUntil;
+let decorating = false;
+let selectedFurniture;
+let ignoreGreetUntil = 0;
+const roomView = { scale: 1, x: 0, y: 0 };
+const roomPointers = new Map();
+let roomGesture;
+let furnitureDrag;
+const mikkePosition = { x: 52.5, y: 85 };
+let followTimeout;
 
 function save() {
   try { localStorage.setItem(key, JSON.stringify(state)); }
@@ -61,7 +95,24 @@ function save() {
 }
 const uid = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const escape = value => String(value).replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
+const mascotName = () => state.settings.mascot || "ミッケ";
+const roomNameFor = mascot => mascot ? `${mascot}のおへや` : defaultRoomName;
+const roomName = () => state.settings.room || roomNameFor(state.settings.mascot);
 const pointTotal = () => state.records.reduce((sum, record) => sum + (record.points || 0), 0);
+const pointBalance = () => pointTotal() - goods.reduce((used, item) => used + (state.shop.owned.includes(item.id) ? item.price : 0), 0);
+const displayedItem = slot => goods.find(item => item.id === state.shop[slot] && item.slot === slot);
+const limit = (number, min, max) => Math.max(min, Math.min(number, max));
+const layerPosition = id => state.settings.positions[id] ?? layerDefaults[id];
+function setLayerPosition(element, point) {
+  element.style.setProperty("--layer-x", `${point.x}%`);
+  element.style.setProperty("--layer-y", `${point.y}%`);
+}
+function furnitureLayer(item, className) {
+  const position = layerPosition(item.id);
+  const selected = decorating && selectedFurniture === item.id;
+  return `<img class="${className}${selected ? " selected" : ""}" src="${item.asset}" alt="${item.title}" data-furniture="${item.id}"
+    style="--layer-x:${position.x}%;--layer-y:${position.y}%;--layer-flip:${state.settings.flipped[item.id] ? -1 : 1}" draggable="false" ${decorating ? 'tabindex="0"' : ""}>`;
+}
 const clock = (ms, up = false) => {
   const seconds = Math.max(0, up ? Math.floor(ms / 1000) : Math.ceil(ms / 1000));
   return [Math.floor(seconds / 60), seconds % 60].map(value => String(value).padStart(2, "0")).join(":");
@@ -79,16 +130,20 @@ const iconButton = (action, label, symbol, args = "") =>
   button(action, "", "icon-button", symbol, `aria-label="${label}" ${args}`);
 const banner = (title, label, mood) =>
   `<div class="page-banner"><h1>${title}</h1><p>${label}</p>${mood ? mikkeButton(mood) : '<img class="banner-art" src="assets/mikke.png" alt="">'}</div>`;
-const mikke = (alt, resting = false) => `<span class="mikke-sprite">
+function mikke(alt, resting = false) {
+  const outfit = displayedItem("outfit");
+  return `<span class="mikke-sprite">
   <img class="mikke-body" src="assets/mikke-body.png" alt="${alt}" width="500" height="418">
   <img class="mikke-expression mikke-neutral" src="assets/mikke-${resting ? "sleepy" : "neutral"}.png" alt="">
   ${resting ? "" : '<img class="mikke-expression mikke-blink" src="assets/mikke-blink.png" alt="">'}
   ${resting
     ? '<img class="mikke-expression mikke-reaction mikke-side-eye" src="assets/mikke-side-eye.png" alt="">'
     : '<img class="mikke-expression mikke-reaction" src="assets/mikke-happy.png" alt="">'}
+  ${outfit ? `<img class="mikke-outfit" src="${outfit.asset}" alt="">` : ""}
 </span>`;
+}
 const mikkeButton = mood => button("poke-mikke", mikke("", mood === "sleepy"), "mikke-button", "",
-  `data-mood="${mood}" aria-label="${mood === "sleepy" ? "眠そうなミッケをつつく" : "ミッケをつつく"}"`);
+  `data-mood="${mood}" aria-label="${mood === "sleepy" ? "眠そうな" : ""}${escape(mascotName())}をつつく"`);
 const sessionActive = tab => tab === "timer" ? Boolean(state.presetRun || state.stopwatch) : tab === "routine" && Boolean(state.routineRun);
 const dial = (id, valueId, label, companion = "") =>
   `<div class="clock-dial" id="${id}"><div class="clock-inner">${companion}<strong id="${valueId}" role="timer"></strong><span id="${id}-label">${label}</span></div></div>`;
@@ -158,9 +213,160 @@ function reconcile(now) {
   return changed;
 }
 function navigate(destination) {
+  if (destination === "home" && page !== "home") revealRoomIntro();
+  if (destination === "shop" && page !== "shop") shopReturn = page;
+  if (destination !== "home") decorating = false;
+  roomPointers.clear();
+  roomGesture = undefined;
+  furnitureDrag = undefined;
   page = destination;
   window.scrollTo(0, 0);
 }
+function revealRoomIntro() {
+  roomIntroUntil = Date.now() + roomTextDuration;
+  roomMessageUntil = roomIntroUntil;
+}
+function roomLight(now) {
+  const hour = new Date(now).getHours();
+  if (hour < 4 || hour >= 19) return "night";
+  if (hour < 6) return "dawn";
+  if (hour < 10) return "morning";
+  if (hour < 16) return "day";
+  return "evening";
+}
+function updateRoom(now) {
+  const room = byId("room");
+  if (!room) return;
+  const light = roomLight(now);
+  if (room.dataset.light !== light) room.dataset.light = light;
+  room.querySelector(".scene-title").classList.toggle("tucked", now >= roomIntroUntil);
+  room.querySelector(".bubble").classList.toggle("tucked", now >= roomMessageUntil);
+}
+function applyRoomView() {
+  const room = byId("room");
+  if (!room) return;
+  roomView.x = limit(roomView.x, room.clientWidth * (1 - roomView.scale), 0);
+  roomView.y = limit(roomView.y, room.clientHeight * (1 - roomView.scale), 0);
+  const art = room.querySelector(".room-art");
+  art.style.transform = `translate3d(${roomView.x}px, ${roomView.y}px, 0) scale(${roomView.scale})`;
+  setLayerPosition(room.querySelector(".mascot"), mikkePosition);
+}
+function followRoomView(room) {
+  const x = (room.clientWidth * .52 - roomView.x) / (room.clientWidth * roomView.scale) * 100;
+  const y = (room.clientHeight * .73 - roomView.y) / (room.clientHeight * roomView.scale) * 100;
+  const next = { x: limit(x, 24, 77), y: limit(y, 68, 90) };
+  if (Math.hypot(next.x - mikkePosition.x, next.y - mikkePosition.y) < 2) return;
+  const mascot = room.querySelector(".mascot");
+  clearTimeout(followTimeout);
+  mascot.classList.add("following");
+  Object.assign(mikkePosition, next);
+  setLayerPosition(mascot, mikkePosition);
+  followTimeout = setTimeout(() => mascot.classList.remove("following"), 950);
+}
+function pairGeometry(room) {
+  const [first, second] = [...roomPointers.values()].slice(0, 2);
+  const { left, top } = room.getBoundingClientRect();
+  return {
+    x: (first.x + second.x) / 2 - left,
+    y: (first.y + second.y) / 2 - top,
+    distance: Math.max(1, Math.hypot(second.x - first.x, second.y - first.y)),
+  };
+}
+function moveFurniture(drag, x, y) {
+  setLayerPosition(drag.element, {
+    x: limit(x, 15, 85),
+    y: limit(y, 65, 94),
+  });
+}
+function selectFurniture(element) {
+  selectedFurniture = element.dataset.furniture;
+  for (const layer of byId("room").querySelectorAll("[data-furniture]")) {
+    layer.classList.toggle("selected", layer === element);
+  }
+  const flip = byId("flip-furniture");
+  flip.disabled = false;
+  flip.setAttribute("aria-label", `${element.alt}を左右反転`);
+}
+document.addEventListener("focusin", event => {
+  if (decorating && event.target.matches("#room [data-furniture]")) selectFurniture(event.target);
+});
+document.addEventListener("keydown", event => {
+  const moves = { ArrowLeft: [-2, 0], ArrowRight: [2, 0], ArrowUp: [0, -2], ArrowDown: [0, 2] };
+  const element = event.target;
+  if (!decorating || !element.matches("#room [data-furniture]") || !moves[event.key]) return;
+  event.preventDefault();
+  const id = element.dataset.furniture;
+  const position = layerPosition(id);
+  const [dx, dy] = moves[event.key];
+  const next = { x: limit(position.x + dx, 15, 85), y: limit(position.y + dy, 65, 94) };
+  setLayerPosition(element, next);
+  state.settings.positions[id] = next;
+  save();
+});
+document.addEventListener("pointerdown", event => {
+  const room = event.target.closest("#room");
+  if (!room) return;
+  if (event.pointerType !== "mouse") roomPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  if (roomPointers.size === 2 && !roomGesture) {
+    if (furnitureDrag) setLayerPosition(furnitureDrag.element, furnitureDrag.start);
+    furnitureDrag = undefined;
+    const anchor = pairGeometry(room);
+    roomGesture = {
+      distance: anchor.distance, origin: { ...roomView }, changed: false,
+      worldX: (anchor.x - roomView.x) / roomView.scale,
+      worldY: (anchor.y - roomView.y) / roomView.scale,
+    };
+    for (const pointer of roomPointers.keys()) room.setPointerCapture(pointer);
+    return;
+  }
+  const element = event.target.closest("[data-furniture]");
+  if (!decorating || !element || roomGesture) return;
+  selectFurniture(element);
+  const id = element.dataset.furniture;
+  const start = layerPosition(id);
+  furnitureDrag = { id, element, start, pointer: event.pointerId, x: event.clientX, y: event.clientY };
+  room.setPointerCapture(event.pointerId);
+});
+document.addEventListener("pointermove", event => {
+  const room = byId("room");
+  if (!room) return;
+  if (roomPointers.has(event.pointerId)) roomPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  if (roomGesture && roomPointers.size >= 2) {
+    const anchor = pairGeometry(room);
+    const { distance, origin, worldX, worldY } = roomGesture;
+    roomView.scale = limit(origin.scale * anchor.distance / distance, 1, 2.25);
+    roomView.x = anchor.x - worldX * roomView.scale;
+    roomView.y = anchor.y - worldY * roomView.scale;
+    applyRoomView();
+    roomGesture.changed ||= Math.abs(roomView.x - origin.x) + Math.abs(roomView.y - origin.y) > 4 || Math.abs(roomView.scale - origin.scale) > .025;
+  } else if (furnitureDrag?.pointer === event.pointerId) {
+    const drag = furnitureDrag;
+    moveFurniture(drag,
+      drag.start.x + (event.clientX - drag.x) / (room.clientWidth * roomView.scale) * 100,
+      drag.start.y + (event.clientY - drag.y) / (room.clientHeight * roomView.scale) * 100);
+  }
+});
+function endRoomPointer(event) {
+  const wasInRoom = roomPointers.delete(event.pointerId);
+  if (roomGesture && wasInRoom && roomPointers.size < 2) {
+    const room = byId("room");
+    ignoreGreetUntil = Date.now() + 350;
+    if (room && roomGesture.changed && !decorating) followRoomView(room);
+    roomGesture = undefined;
+  }
+  if (furnitureDrag?.pointer !== event.pointerId) return;
+  const { id, element, start } = furnitureDrag;
+  if (event.type === "pointercancel") setLayerPosition(element, start);
+  else {
+    const x = parseFloat(element.style.getPropertyValue("--layer-x"));
+    const y = parseFloat(element.style.getPropertyValue("--layer-y"));
+    state.settings.positions[id] = { x, y };
+    save();
+  }
+  furnitureDrag = undefined;
+}
+document.addEventListener("pointerup", endRoomPointer);
+document.addEventListener("pointercancel", endRoomPointer);
 function cheer() {
   cheering = true;
   clearTimeout(cheerTimeout);
@@ -185,36 +391,48 @@ function pokeMikke(button) {
 }
 function render() {
   const inSession = sessionActive(page);
-  document.querySelector(".app").classList.toggle("is-session", inSession);
+  const app = document.querySelector(".app");
+  app.classList.toggle("is-session", inSession);
+  app.classList.toggle("is-home", page === "home");
   byId("header").hidden = inSession;
-  byId("header").innerHTML = `<div class="brand"><span class="brand-medallion">${icon("ribbon")}</span>ミッケのおへや</div>
-    ${button("navigate", `<strong id="total">${pointTotal()}</strong> pt`, "points", "star", 'data-page="records" aria-label="ポイントの記録を開く"')}`;
+  byId("header").innerHTML = `<div class="brand">${button("open-settings", "", "brand-medallion", "ribbon", 'aria-label="お名前とおへやの設定"')}${page === "home" ? "" : escape(roomName())}</div>
+    ${button("navigate", `<strong id="total">${pointBalance()}</strong> pt`, "points", "star", 'data-page="shop" aria-label="ポイント交換所を開く"')}`;
   byId("nav").innerHTML = menus.map(([id, label, symbol]) => {
     const current = id === page ? ' aria-current="page"' : "";
     const active = sessionActive(id) ? ' data-in-progress aria-description="実行中"' : "";
     return button("navigate", `<span>${label}</span>`, "", symbol, `data-page="${id}"${current}${active}`);
   }).join("");
   byId("main").innerHTML = `<p id="storage-warning" role="status" class="hint" ${storageAvailable ? "hidden" : ""}>端末に保存できません。この画面を閉じると記録が消えます。</p>` +
-    ({ home: renderHome, timer: renderTimer, routine: renderRoutine, sleep: renderSleep, records: renderRecords })[page]();
+    ({ home: renderHome, timer: renderTimer, routine: renderRoutine, sleep: renderSleep, records: renderRecords, shop: renderShop })[page]();
   updateClocks(Date.now());
+  updateRoom(Date.now());
+  applyRoomView();
+  positionGuide();
 }
 function renderHome() {
-  const preset = state.presets[0];
   const active = state.presetRun || state.stopwatch;
+  const furniture = displayedItem("furniture");
   const message = greeting || (active ? "いっしょに、もうひとがんばり。" :
-    lastFocus() ? "おかえり。今日のがんばり、見てたよ！" : "いっしょに、ちょっとだけやってみる？");
-  const action = active
-    ? button("navigate", "タイマーへ", "primary", "timer", 'data-page="timer"')
-    : button("quick-start", `${escape(preset.name)}始める`, "primary", "play");
-  return `<section class="room">
-    <div class="scene-title">${icon("ribbon")}<h1>ミッケのおへや</h1><p>きょうも、いっしょに。</p></div>
+    lastFocus() ? "おかえり。今日のがんばり、見てたよ！" :
+      state.settings.name ? `${escape(state.settings.name)}さん、いっしょにやってみる？` : "いっしょに、ちょっとだけやってみる？");
+  return `<section class="room" id="room" data-light="${roomLight(Date.now())}">
+    <div class="scene-title">${icon("ribbon")}<h1>${escape(roomName())}</h1><p>きょうも、いっしょに。</p></div>
     <div class="bubble" id="greeting">${message}</div>
-    <button type="button" class="mascot ${cheering ? "celebrate" : ""}" data-action="greet" aria-label="ミッケに話しかける">${mikke("白くて丸い、大福みたいなミッケ")}</button>
-    </section>
-    <section class="card home-action">
-      <div class="action-title">${tile("timer", "gold")}<div><h2>${active ? "タイマーを確認" : escape(preset.name)}</h2>
-      <p>${active ? "おへやからタイマーに戻れます。" : `${restLabel(preset)} · 集中を終えると ＋5 pt`}</p></div></div>
-      ${action}
+    <div class="room-art ${decorating ? "is-decorating" : ""}">
+      ${roomLayers.filter(layer => state.settings.layers.includes(layer.id)).map(layer =>
+        furnitureLayer(layer, `room-layer room-${layer.id}`)).join("")}
+      <button type="button" class="mascot ${cheering ? "celebrate" : ""}" data-action="greet" aria-label="${escape(mascotName())}に話しかける">${mikke(`白くて丸い、大福みたいな${escape(mascotName())}`)}</button>
+      ${furniture ? furnitureLayer(furniture, "room-decoration") : ""}
+    </div>
+    ${decorating ? `<div class="decor-controls card">
+      <div class="spread"><h2>模様替え</h2>${button("finish-decor", "完了", "primary", "check")}</div>
+      <p class="hint">家具をドラッグすると移動できます。</p>
+      <div class="actions">${[...roomLayers, ...goods.filter(item => item.slot === "furniture" && state.shop.owned.includes(item.id))].map(item => {
+        const visible = item.slot ? state.shop.furniture === item.id : state.settings.layers.includes(item.id);
+        return button("decor-item", item.title, "plain", "", `aria-pressed="${visible}" data-id="${item.id}"`);
+      }).join("")}</div>
+      ${button("flip-furniture", "左右反転", "secondary", "", `id="flip-furniture"${selectedFurniture ? "" : " disabled"}`)}
+    </div>` : ""}
     </section>`;
 }
 function renderTimer() {
@@ -334,6 +552,48 @@ function renderRecords() {
     </section>
   </div>`;
 }
+function renderShop() {
+  const balance = pointBalance();
+  return `<div class="stack">
+    <header class="card shop-heading">
+      ${button("navigate", "戻る", "plain", "", `data-page="${shopReturn}"`)}
+      <h1>ポイント交換所</h1>
+      <p class="reward-points">${icon("star")} ${balance} pt</p>
+    </header>
+    <section class="shop-grid" aria-label="交換できる品">
+      ${goods.map(item => {
+        const owned = state.shop.owned.includes(item.id);
+        const equipped = state.shop[item.slot] === item.id;
+        const control = owned ? button("toggle-good", equipped ? (item.slot === "furniture" ? "しまう" : "はずす") : (item.slot === "furniture" ? "飾る" : "つける"), "secondary", "", `data-id="${item.id}"`) :
+          button("redeem-good", balance >= item.price ? "交換する" : "ポイント不足", "primary", "",
+            `data-id="${item.id}" aria-label="${item.title}を交換する" ${balance < item.price ? "disabled" : ""}`);
+        return `<article class="card shop-good">
+          <small>${item.category}${owned ? " · 交換済み" : ""}</small>
+          <div class="shop-art"><img src="${item.asset}" alt=""></div>
+          <h2>${item.title}</h2>
+          <p class="reward-points">${icon("star")} ${item.price} pt</p>
+          ${control}
+        </article>`;
+      }).join("")}
+    </section>
+    ${button("start-decor", "模様替えモード", "primary", "home")}
+    ${button("navigate", "おへやで見る", "secondary", "home", 'data-page="home"')}
+  </div>`;
+}
+function changeGood(id, redeem) {
+  if (storageAvailable) state = load();
+  const item = goods.find(option => option.id === id);
+  if (!item) return;
+  const owned = state.shop.owned.includes(id);
+  if (redeem) {
+    if (owned || pointBalance() < item.price) return;
+    state.shop.owned.push(id);
+    state.shop[item.slot] = id;
+    byId("announcer").textContent = `${item.title}と交換しました。`;
+  } else if (owned) {
+    state.shop[item.slot] = state.shop[item.slot] === id ? null : id;
+  }
+}
 
 function updateClocks(now) {
   const timer = byId("timer-value");
@@ -365,7 +625,7 @@ function showReward() {
   if (!latest || state.shownReward === latest.id || document.visibilityState !== "visible" || byId("editor").open || reward.open) return;
   reward.dataset.record = latest.id;
   reward.innerHTML = `<div class="reward-points">${icon("star")} ＋${latest.points} pt</div>
-    <div class="reward-mascot">${mikke("にっこりして跳ねるミッケ")}</div>
+    <div class="reward-mascot">${mikke(`にっこりして跳ねる${escape(mascotName())}`)}</div>
     <h2 id="reward-title">やったね！</h2><p>${escape(latest.name)}、おつかれさま！</p>
     <div class="actions">${button("reward-nav", "おへやへ", "primary", "home", 'data-page="home"')}
     ${button("reward-nav", "記録を見る", "secondary", "records", 'data-page="records"')}</div>
@@ -444,6 +704,7 @@ function tick() {
   const now = Date.now();
   if (reconcile(now)) render();
   updateClocks(now);
+  updateRoom(now);
   showReward();
 }
 function toggleTimer(now) {
@@ -462,8 +723,97 @@ function toggleTimer(now) {
     } else watch.since = now;
   }
 }
+const guideSteps = [
+  ["home", "おへや", '#nav [data-page="home"]', "つつくと、にっこり跳ねます。部屋は時間帯で明るさが変わります。"],
+  ["timer", "タイマー", '#nav [data-page="timer"]', "「5分だけ」を選んでスタート。集中が終わると5ポイント。長さの変更やストップウォッチも使えます。"],
+  ["routine", "ルーティン", '#nav [data-page="routine"]', "行動を順番に登録できます。時間で自動で進むか、自分で「完了」を押して進むかも選べます。"],
+  ["moon", "おやすみ", '#nav [data-page="sleep"]', "寝る時間と起きる時間の目標を決め、「おやすみ」「おはよう」で実際の時刻を記録できます。"],
+  ["records", "記録", '#nav [data-page="records"]', "集中・ルーティン・おやすみの記録を見返せます。"],
+  ["star", "ポイント交換所", "#header .points", "ためたポイントで、部屋に飾る家具や着せ替えと交換できます。"],
+];
+function nameSettings(step = "settings") {
+  const editor = byId("editor");
+  editor.classList.remove("walkthrough");
+  editor.dataset.intro = String(step !== "settings");
+  const mascotInput = `<label>わたしの名前<input name="mascot-name" maxlength="14" value="${escape(state.settings.mascot)}" placeholder="ミッケ"></label>`;
+  const ownerInput = `<label>あなたのお名前<input name="profile-name" maxlength="14" autocomplete="nickname" value="${escape(state.settings.name)}"></label>`;
+  if (step === "mascot") {
+    editor.innerHTML = `<h2 id="editor-title">はじめまして</h2>
+      <p class="name-intro">私に名前をつけてね。</p>
+      <form data-form="names" data-step="mascot">${mascotInput}
+      <button type="submit" class="primary">次へ</button></form>`;
+  } else if (step === "owner") {
+    editor.innerHTML = `<h2 id="editor-title">あなたのお名前を教えてね</h2>
+      <form data-form="names" data-step="owner">${ownerInput}
+      <p class="hint">名前はあとから左上のリボンで変えられます。</p>
+      <div class="actions">${button("guide-step", "あとで決める", "secondary", "", 'data-index="0" data-id="intro"')}
+      <button type="submit" class="primary">使い方を見る</button></div></form>`;
+  } else {
+    editor.innerHTML = `<h2 id="editor-title">お名前とおへやの設定</h2>
+      <form data-form="names" data-step="settings">${mascotInput}${ownerInput}
+      <label>おへやの名前<input name="room-name" maxlength="24" value="${escape(state.settings.room)}" placeholder="${escape(roomNameFor(state.settings.mascot))}"></label>
+      <fieldset><legend>おへやに置くもの</legend>${roomLayers.map(layer =>
+        `<label class="inline-check"><input type="checkbox" name="room-layer" value="${layer.id}" ${state.settings.layers.includes(layer.id) ? "checked" : ""}>${layer.title}</label>`).join("")}</fieldset>
+      <div class="actions">${button("close-editor", "戻る")}<button type="submit" class="primary">保存</button></div>
+      ${button("guide-step", "使い方を見直す", "plain", "", 'data-index="0"')}</form>`;
+  }
+  if (!editor.open) editor.showModal();
+}
+function showGuide(index, firstTime) {
+  const editor = byId("editor");
+  const [symbol, title, target, description] = guideSteps[index];
+  const source = firstTime ? 'data-id="intro"' : "";
+  const last = index === guideSteps.length - 1;
+  if (index === 0 && page !== "home") {
+    navigate("home");
+    render();
+  }
+  editor.dataset.intro = String(firstTime);
+  editor.classList.add("walkthrough");
+  editor.innerHTML = `<div id="guide-spotlight" aria-hidden="true"></div>
+    <div class="card guide" id="guide-popup">
+    <header class="spread"><span class="tag">使い方 · ${index + 1} / ${guideSteps.length}</span>
+      ${button("finish-guide", last ? "とじる" : "説明を閉じる", "guide-close", "", source)}</header>
+    ${tile(symbol)}<h2 id="editor-title" tabindex="-1">${title}</h2>
+    <p>${description}</p>
+    <div class="actions">
+      ${index ? button("guide-step", "戻る", "secondary", "", `data-index="${index - 1}" ${source}`) : ""}
+      ${last ? button("finish-guide", firstTime ? "はじめる" : "使い方を閉じる", "primary", "check", source) :
+        button("guide-step", "次へ", "primary", "", `data-index="${index + 1}" ${source}`)}
+    </div></div>`;
+  byId("guide-spotlight").dataset.target = target;
+  if (!editor.open) editor.showModal();
+  positionGuide();
+  byId("editor-title").focus({ preventScroll: true });
+}
+function positionGuide() {
+  const spotlight = byId("guide-spotlight");
+  if (!spotlight || !byId("editor").open) return;
+  const anchor = document.querySelector(spotlight.dataset.target);
+  if (!anchor) return;
+  const target = anchor.getBoundingClientRect();
+  const popup = byId("guide-popup");
+  Object.assign(spotlight.style, {
+    left: `${target.left - 3}px`, top: `${target.top - 3}px`,
+    width: `${target.width + 6}px`, height: `${target.height + 6}px`,
+  });
+  const preferredTop = target.top > window.innerHeight / 2 ? target.top - popup.offsetHeight - 15 : target.bottom + 15;
+  popup.style.top = `${Math.max(10, Math.min(preferredTop, window.innerHeight - popup.offsetHeight - 10))}px`;
+}
+function finishGuide(firstTime) {
+  if (firstTime) {
+    state.settings.introduced = true;
+    revealRoomIntro();
+    save();
+    render();
+  }
+  byId("editor").close();
+}
 function editAction(action, id, index) {
   switch (action) {
+    case "open-settings": nameSettings(); break;
+    case "guide-step": showGuide(index, id === "intro"); break;
+    case "finish-guide": finishGuide(id === "intro"); break;
     case "edit-preset": presetEditor(state.presets.find(item => item.id === id)); break;
     case "add-routine": routineEditor({ id: uid(), name: "", time: "07:00", days: [], scheduled: false, steps: [{ name: "", minutes: 1, auto: false }] }); break;
     case "edit-routine": routineEditor(state.routines.find(item => item.id === id)); break;
@@ -471,7 +821,7 @@ function editAction(action, id, index) {
     default: changeSteps(action, index);
   }
 }
-const editActions = new Set(["edit-preset", "add-routine", "edit-routine", "close-editor", "add-step", "remove-step", "move-step-up", "move-step-down"]);
+const editActions = new Set(["open-settings", "guide-step", "finish-guide", "edit-preset", "add-routine", "edit-routine", "close-editor", "add-step", "remove-step", "move-step-up", "move-step-down"]);
 function commitAndRender() {
   save();
   render();
@@ -493,14 +843,30 @@ document.addEventListener("click", event => {
   reconcile(now);
   switch (action) {
     case "navigate": navigate(destination); break;
+    case "redeem-good": changeGood(id, true); break;
+    case "toggle-good": changeGood(id, false); break;
+    case "start-decor":
+      navigate("home");
+      decorating = true;
+      selectedFurniture = undefined;
+      roomIntroUntil = roomMessageUntil = 0;
+      break;
+    case "finish-decor": decorating = false; break;
+    case "decor-item":
+      if (selectedFurniture === id) selectedFurniture = undefined;
+      if (roomLayers.some(layer => layer.id === id)) {
+        if (state.settings.layers.includes(id)) state.settings.layers = state.settings.layers.filter(layer => layer !== id);
+        else state.settings.layers.push(id);
+      } else changeGood(id, false);
+      break;
+    case "flip-furniture":
+      if (selectedFurniture) state.settings.flipped[selectedFurniture] = !state.settings.flipped[selectedFurniture];
+      break;
     case "greet":
+      if (decorating || now < ignoreGreetUntil) return;
       cheer();
       greeting = greeting === "きてくれて、うれしいな！" ? "きょうは、なにから始めよう？" : "きてくれて、うれしいな！";
-      break;
-    case "quick-start":
-      greeting = "";
-      timerMode = state.presets[0].id;
-      startPreset(state.presets[0], now);
+      roomMessageUntil = now + roomTextDuration;
       break;
     case "pick-timer": timerMode = id; break;
     case "start-timer":
@@ -547,6 +913,24 @@ document.addEventListener("submit", event => {
   if (!kind) return;
   event.preventDefault();
   const data = new FormData(form);
+  if (kind === "names") {
+    const step = form.dataset.step;
+    if (data.has("mascot-name")) state.settings.mascot = data.get("mascot-name").trim();
+    if (data.has("profile-name")) state.settings.name = data.get("profile-name").trim();
+    if (step !== "settings") {
+      save();
+      render();
+      if (step === "mascot") nameSettings("owner");
+      else showGuide(0, true);
+    } else {
+      state.settings.room = data.get("room-name").trim();
+      state.settings.layers = data.getAll("room-layer");
+      revealRoomIntro();
+      byId("editor").close();
+      commitAndRender();
+    }
+    return;
+  }
   if (kind === "sleep") {
     state.sleep = { bed: data.get("bed"), wake: data.get("wake") };
     save();
@@ -595,7 +979,18 @@ byId("reward").addEventListener("cancel", () => {
   acknowledgeReward();
   render();
 });
-byId("editor").addEventListener("close", showReward);
+byId("editor").addEventListener("close", () => {
+  byId("editor").classList.remove("walkthrough");
+  showReward();
+});
+byId("editor").addEventListener("cancel", event => {
+  if (byId("editor").dataset.intro !== "true" || state.settings.introduced) return;
+  event.preventDefault();
+  const step = byId("editor").querySelector('[data-form="names"]')?.dataset.step;
+  if (step === "mascot") nameSettings("owner");
+  else if (step === "owner") showGuide(0, true);
+  else finishGuide(true);
+});
 window.addEventListener("storage", event => {
   if (event.key !== key && event.key != null) return;
   state = load();
@@ -605,8 +1000,10 @@ window.addEventListener("storage", event => {
 });
 document.addEventListener("visibilitychange", tick);
 window.addEventListener("pageshow", tick);
+window.addEventListener("resize", () => { positionGuide(); applyRoomView(); });
 
 reconcile(Date.now());
 render();
+if (!state.settings.introduced) nameSettings(state.settings.mascot ? "owner" : "mascot");
 showReward();
 setInterval(tick, 250);
