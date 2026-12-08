@@ -33,6 +33,15 @@ FILES = {
     "/assets/shop-dresser.png",
     "/assets/shop-hat.png",
     "/assets/shop-scarf.png",
+    "/assets/shop-garland.png",
+    "/assets/shop-hanging-vine.png",
+    "/assets/shop-wall-prints.png",
+    "/assets/shop-shelf-books.png",
+    "/assets/shop-dome-lamp.png",
+    "/assets/shop-candle.png",
+    "/assets/shop-diffuser.png",
+    "/assets/shop-pillow-set.png",
+    "/assets/shop-bow-pillow.png",
 }
 
 

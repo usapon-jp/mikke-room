@@ -2,6 +2,9 @@
 
 const paths = {
   back: '<path d="m14.5 5.5-6.5 6.5 6.5 6.5"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5 9-5Zm9 9-9 5-9-5m18 4-9 5-9-5"/>',
+  flip: '<path d="M12 3v18M9 12H3l3-3m-3 3 3 3m9-3h6l-3-3m3 3-3 3"/>',
   home: '<path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2h-4v-6H9v6H5a2 2 0 0 1-2-2z"/>',
   timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 2h6m-3 0v3m5.5 1.5L19 5"/>',
   routine: '<rect x="4" y="5" width="16" height="16" rx="3"/><path d="M8 3v4m8-4v4m-8 7 3 3 5-5"/>',
@@ -45,9 +48,18 @@ const shopGroups = {
 const goods = [
   { id: "trailing-plant", title: "つるの観葉植物", group: "room", category: "small", placement: "shelf", position: { x: 83, y: 26 }, price: 5, asset: "assets/shop-plant.png" },
   { id: "bunny-lamp", title: "うさぎライト", group: "room", category: "small", placement: "shelf", position: { x: 90, y: 34.4 }, price: 5, asset: "assets/shop-lamp.png" },
+  { id: "shelf-books", title: "ラベンダーの本", group: "room", category: "small", placement: "shelf", position: { x: 79, y: 34.4 }, price: 5, asset: "assets/shop-shelf-books.png" },
+  { id: "dome-lamp", title: "ラベンダーのランプ", group: "room", category: "small", placement: "dresser-top", surfaceX: .18, position: { x: 65, y: 63 }, price: 10, asset: "assets/shop-dome-lamp.png" },
+  { id: "candle", title: "ハートのキャンドル", group: "room", category: "small", placement: "dresser-top", surfaceX: .59, position: { x: 76, y: 63 }, price: 5, asset: "assets/shop-candle.png" },
+  { id: "diffuser", title: "アロマディフューザー", group: "room", category: "small", placement: "dresser-top", surfaceX: .88, position: { x: 86, y: 63 }, price: 5, asset: "assets/shop-diffuser.png" },
+  { id: "garland", title: "ガーランドライト", group: "room", category: "small", placement: "wall", position: { x: 50, y: 8 }, price: 10, asset: "assets/shop-garland.png" },
+  { id: "hanging-vine", title: "壁のつる飾り", group: "room", category: "small", placement: "wall", position: { x: 15, y: 17.5 }, price: 5, asset: "assets/shop-hanging-vine.png" },
+  { id: "wall-prints", title: "雲とうさぎのミニ写真", group: "room", category: "small", placement: "wall", position: { x: 87, y: 21 }, price: 5, asset: "assets/shop-wall-prints.png" },
   { id: "gingham-curtain", title: "チェックのカーテン", group: "room", category: "curtain", placement: "window", position: { x: 10.5, y: 44.2 }, price: 10, asset: "assets/shop-curtain.png" },
   { id: "star-cushion", title: "星のクッション", group: "room", category: "furniture", price: 5, asset: "assets/shop-cushion.png" },
   { id: "rose-dresser", title: "ピンクのチェスト", group: "room", category: "furniture", placement: "floor", position: { x: 76, y: 66 }, price: 15, asset: "assets/shop-dresser.png" },
+  { id: "pillow-set", title: "クッションとブランケット", group: "room", category: "furniture", placement: "floor", position: { x: 20, y: 73 }, price: 15, asset: "assets/shop-pillow-set.png" },
+  { id: "bow-pillow", title: "リボンのクッション", group: "room", category: "furniture", placement: "floor", position: { x: 85, y: 76 }, price: 10, asset: "assets/shop-bow-pillow.png" },
   { id: "lavender-bow", title: "ラベンダーのリボン", group: "outfit", category: "ribbon", price: 10, asset: "assets/shop-bow.png" },
   { id: "nightcap", title: "ラベンダーのナイトキャップ", group: "outfit", category: "hat", price: 10, asset: "assets/shop-hat.png" },
   { id: "gingham-scarf", title: "いちご色のマフラー", group: "outfit", category: "neck", price: 10, asset: "assets/shop-scarf.png" },
@@ -121,9 +133,16 @@ const displayedGoods = group => goods.filter(item => item.group === group && sta
 const limit = (number, min, max) => Math.max(min, Math.min(number, max));
 function layerPosition(id, room) {
   const saved = state.settings.positions[id];
-  if (saved) return saved;
   const item = goodById(id);
-  if (room && (item?.placement === "shelf" || item?.placement === "window")) {
+  if (room && item?.placement === "dresser-top") {
+    const surface = dresserSurface(room);
+    if (surface) {
+      const fraction = saved?.surfaceX ?? item.surfaceX;
+      return { x: surface.left + fraction * (surface.right - surface.left), y: surface.y };
+    }
+  }
+  if (saved && "x" in saved) return saved;
+  if (room && ["shelf", "window", "wall"].includes(item?.placement)) {
     return roomPicturePoint(room, item.position.x, item.position.y);
   }
   return layerDefaults[id] ?? item.position;
@@ -135,7 +154,7 @@ function setLayerPosition(element, point) {
 function furnitureLayer(item, className) {
   const position = layerPosition(item.id);
   const selected = decorating && selectedFurniture === item.id;
-  return `<img class="${className}${selected ? " selected" : ""}" src="${item.asset}" alt="${item.title}" data-furniture="${item.id}"
+  return `<img class="${className}${selected ? " selected" : ""}" src="${item.asset}" alt="${item.title}" data-furniture="${item.id}"${item.placement ? ` data-placement="${item.placement}"` : ""}
     style="--layer-x:${position.x}%;--layer-y:${position.y}%;--layer-flip:${state.settings.flipped[item.id] ? -1 : 1}" draggable="false" ${decorating ? 'tabindex="0"' : ""}>`;
 }
 const clock = (ms, up = false) => {
@@ -280,7 +299,7 @@ function applyRoomView() {
   for (const element of room.querySelectorAll("[data-furniture].room-decoration")) {
     const id = element.dataset.furniture;
     const item = goodById(id);
-    if (item.placement !== "shelf" && item.placement !== "window") continue;
+    if (!["shelf", "window", "wall", "dresser-top"].includes(item.placement)) continue;
     const { x, y } = layerPosition(id, room);
     setLayerPosition(element, boundFurniture(element, x, y));
   }
@@ -323,6 +342,28 @@ function tableWallLimit(table) {
   const paddingBelowRearLeg = table.offsetHeight * (67 / 401);
   return floorLine + (paddingBelowRearLeg + 1) / room.clientHeight * 100;
 }
+function dresserSurface(room) {
+  const dresser = room.querySelector(".room-good-rose-dresser");
+  if (!dresser) return null;
+  const center = parseFloat(dresser.style.getPropertyValue("--layer-x"));
+  const bottom = parseFloat(dresser.style.getPropertyValue("--layer-y"));
+  const half = dresser.offsetWidth / room.clientWidth * 42;
+  const y = bottom - dresser.offsetHeight / room.clientHeight * 85;
+  return { left: center - half, right: center + half, y };
+}
+function moveDresserContents(room) {
+  for (const element of room.querySelectorAll('[data-placement="dresser-top"]')) {
+    setLayerPosition(element, layerPosition(element.dataset.furniture, room));
+  }
+}
+function rememberLayerPosition(element, position) {
+  const id = element.dataset.furniture;
+  const surface = element.dataset.placement === "dresser-top" ? dresserSurface(element.closest("#room")) : null;
+  state.settings.positions[id] = surface
+    ? { surfaceX: limit((position.x - surface.left) / (surface.right - surface.left), 0, 1) }
+    : position;
+  save();
+}
 function boundFurniture(element, x, y) {
   const room = element.closest("#room");
   const id = element.dataset.furniture;
@@ -337,6 +378,12 @@ function boundFurniture(element, x, y) {
     const right = roomPicturePoint(room, 24, 44.2);
     return x < (left.x + right.x) / 2 ? left : right;
   }
+  if (item?.placement === "wall") return { x: limit(x, 12, 88), y: limit(y, 8, 52) };
+  if (item?.placement === "dresser-top") {
+    const surface = dresserSurface(room);
+    if (surface) return { x: limit(x, surface.left, surface.right), y: surface.y };
+    return { x: limit(x, 15, 89), y: limit(y, 56, 94) };
+  }
   const wall = id === "table" ? tableWallLimit(element) : 65;
   return {
     x: limit(x, 15, 85),
@@ -349,7 +396,7 @@ function selectFurniture(element) {
     layer.classList.toggle("selected", layer === element);
   }
   const flip = byId("flip-furniture");
-  flip.disabled = false;
+  flip.hidden = false;
   flip.setAttribute("aria-label", `${element.alt}を左右反転`);
 }
 document.addEventListener("focusin", event => {
@@ -376,15 +423,18 @@ document.addEventListener("keydown", event => {
   const placement = goodById(id)?.placement;
   const next = boundFurniture(element, position.x + dx * (placement === "window" ? 5 : 1), position.y + dy * (placement === "shelf" ? 3 : 1));
   setLayerPosition(element, next);
-  state.settings.positions[id] = next;
-  save();
+  if (id === "rose-dresser") moveDresserContents(element.closest("#room"));
+  rememberLayerPosition(element, next);
 });
 document.addEventListener("pointerdown", event => {
   const room = event.target.closest("#room");
   if (!room) return;
   if (event.pointerType !== "mouse") roomPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   if (roomPointers.size === 2 && !roomGesture) {
-    if (furnitureDrag) setLayerPosition(furnitureDrag.element, furnitureDrag.start);
+    if (furnitureDrag) {
+      setLayerPosition(furnitureDrag.element, furnitureDrag.start);
+      if (furnitureDrag.id === "rose-dresser") moveDresserContents(room);
+    }
     furnitureDrag = undefined;
     const anchor = pairGeometry(room);
     roomGesture = {
@@ -422,6 +472,7 @@ document.addEventListener("pointermove", event => {
       drag.start.x + (event.clientX - drag.x) / (room.clientWidth * roomView.scale) * 100,
       drag.start.y + (event.clientY - drag.y) / (room.clientHeight * roomView.scale) * 100);
     setLayerPosition(drag.element, next);
+    if (drag.id === "rose-dresser") moveDresserContents(room);
   }
 });
 function endRoomPointer(event) {
@@ -434,12 +485,14 @@ function endRoomPointer(event) {
   }
   if (furnitureDrag?.pointer !== event.pointerId) return;
   const { id, element, start } = furnitureDrag;
-  if (event.type === "pointercancel") setLayerPosition(element, start);
+  if (event.type === "pointercancel") {
+    setLayerPosition(element, start);
+    if (id === "rose-dresser") moveDresserContents(element.closest("#room"));
+  }
   else {
     const x = parseFloat(element.style.getPropertyValue("--layer-x"));
     const y = parseFloat(element.style.getPropertyValue("--layer-y"));
-    state.settings.positions[id] = { x, y };
-    save();
+    rememberLayerPosition(element, { x, y });
   }
   furnitureDrag = undefined;
 }
@@ -473,7 +526,7 @@ function render() {
   app.classList.toggle("is-session", inSession);
   app.classList.toggle("is-home", page === "home");
   byId("header").hidden = inSession || page === "shop";
-  byId("header").innerHTML = page === "shop" ? "" : `<div class="brand">${button("open-settings", "", "brand-medallion", "ribbon", 'aria-label="お名前とおへやの設定"')}${page === "home" ? "" : escape(roomName())}</div>
+  byId("header").innerHTML = page === "shop" ? "" : decorating ? decorToolbar() : `<div class="brand">${button("open-settings", "", "brand-medallion", "ribbon", 'aria-label="お名前とおへやの設定"')}${page === "home" ? "" : escape(roomName())}</div>
     ${button("navigate", `<strong id="total">${pointBalance()}</strong> pt`, "points", "star", 'data-page="shop" aria-label="ポイント交換所を開く"')}`;
   byId("nav").innerHTML = menus.map(([id, label, symbol]) => {
     const current = id === page ? ' aria-current="page"' : "";
@@ -490,7 +543,6 @@ function render() {
 function renderHome() {
   const active = state.presetRun || state.stopwatch;
   const furniture = displayedGoods("room");
-  const ownedRoomGoods = goods.filter(item => item.group === "room" && state.shop.owned.includes(item.id));
   const message = greeting || (active ? "いっしょに、もうひとがんばり。" :
     lastFocus() ? "おかえり。今日のがんばり、見てたよ！" :
       state.settings.name ? `${escape(state.settings.name)}さん、いっしょにやってみる？` : "いっしょに、ちょっとだけやってみる？");
@@ -503,17 +555,20 @@ function renderHome() {
       <button type="button" class="mascot ${cheering ? "celebrate" : ""}" data-action="greet" aria-label="${escape(mascotName())}に話しかける">${mikke(`白くて丸い、大福みたいな${escape(mascotName())}`)}</button>
       ${furniture.map(item => furnitureLayer(item, `room-decoration room-good-${item.id}`)).join("")}
     </div>
-    ${decorating ? `<div class="decor-controls card" role="group" aria-label="模様替え">
-      <details class="decor-options"><summary>家具の表示</summary>
-      <div class="card decor-items"><p class="hint">置いた家具はドラッグで動かせます。</p>
-      <div class="actions">${[...roomLayers, ...ownedRoomGoods].map(item => {
+    ${decorating ? iconButton("flip-furniture", "左右反転", "flip", `id="flip-furniture" title="左右反転"${selectedFurniture ? "" : " hidden"}`) : ""}
+    </section>`;
+}
+function decorToolbar() {
+  const owned = goods.filter(item => item.group === "room" && state.shop.owned.includes(item.id));
+  return `<details class="decor-options">
+    <summary class="icon-button" aria-label="家具の表示" title="家具の表示">${icon("layers")}</summary>
+    <div class="card decor-items">
+      <div class="actions">${[...roomLayers, ...owned].map(item => {
         const visible = item.group ? state.shop.displayed.includes(item.id) : state.settings.layers.includes(item.id);
         return button("decor-item", item.title, "plain", "", `aria-pressed="${visible}" data-id="${item.id}"`);
-      }).join("")}</div></div></details>
-      ${button("flip-furniture", "左右反転", "secondary", "", `id="flip-furniture"${selectedFurniture ? "" : " disabled"}`)}
-      ${button("finish-decor", "完了", "primary", "check")}
-    </div>` : ""}
-    </section>`;
+      }).join("")}</div>
+    </div></details>
+    ${iconButton("finish-decor", "模様替えを終了", "close", 'title="模様替えを終了"')}`;
 }
 function renderTimer() {
   const run = state.presetRun;
@@ -674,7 +729,7 @@ function renderShop() {
     </section>
     <div class="shop-actions">
       ${button("start-decor", "模様替えモード", "plain", "pencil")}
-      ${button("navigate", "おへやで見る", "shop-room-link", "home", 'data-page="home"')}
+      ${button("navigate", "お部屋に戻る", "shop-room-link", "home", 'data-page="home"')}
     </div>
   </div>`;
 }
