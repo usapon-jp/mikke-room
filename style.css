@@ -157,7 +157,24 @@ h1 { font-size: clamp(20px, 5.3vw, 26px); letter-spacing: .10em; }
 }
 .room-good-trailing-plant { width: 15%; --layer-base: -67%; }
 .room-good-bunny-lamp { width: 10%; }
-.room-good-gingham-curtain { z-index: 0; width: 24%; }
+.room-good-gingham-curtain {
+  z-index: 0;
+  width: var(--curtain-width, 23%);
+  height: var(--curtain-height, 11%);
+  object-fit: fill;
+  filter: none;
+}
+.room-art:has(.room-good-gingham-curtain)::after {
+  content: "";
+  position: absolute;
+  top: var(--curtain-top, 31.55%);
+  left: var(--curtain-left, 5.8%);
+  width: var(--curtain-width, 23%);
+  height: 2px;
+  border-radius: 999px;
+  background: #ab7d86;
+  pointer-events: none;
+}
 .room-good-rose-dresser { width: 29%; aspect-ratio: 380 / 203; }
 .room-good-shelf-books { width: 10%; }
 .room-good-dome-lamp { z-index: 2; width: 12%; }

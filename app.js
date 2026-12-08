@@ -55,7 +55,7 @@ const goods = [
   { id: "garland", title: "ガーランドライト", group: "room", category: "small", placement: "wall", position: { x: 50, y: 8 }, price: 10, asset: "assets/shop-garland.png" },
   { id: "hanging-vine", title: "壁のつる飾り", group: "room", category: "small", placement: "wall", position: { x: 15, y: 17.5 }, price: 5, asset: "assets/shop-hanging-vine.png" },
   { id: "wall-prints", title: "雲とうさぎのミニ写真", group: "room", category: "small", placement: "wall", position: { x: 87, y: 21 }, price: 5, asset: "assets/shop-wall-prints.png" },
-  { id: "gingham-curtain", title: "チェックのカーテン", group: "room", category: "curtain", placement: "window", position: { x: 10.5, y: 44.2 }, price: 10, asset: "assets/shop-curtain.png" },
+  { id: "gingham-curtain", title: "チェックのカフェカーテン", group: "room", category: "curtain", placement: "window", position: { x: 17.3, y: 42.7 }, price: 10, asset: "assets/shop-cafe-curtain.png" },
   { id: "star-cushion", title: "星のクッション", group: "room", category: "furniture", price: 5, asset: "assets/shop-cushion.png" },
   { id: "rose-dresser", title: "ピンクのチェスト", group: "room", category: "furniture", placement: "floor", position: { x: 76, y: 66 }, price: 15, asset: "assets/shop-dresser.png" },
   { id: "pillow-set", title: "クッションとブランケット", group: "room", category: "furniture", placement: "floor", position: { x: 20, y: 73 }, price: 15, asset: "assets/shop-pillow-set.png" },
@@ -134,6 +134,7 @@ const limit = (number, min, max) => Math.max(min, Math.min(number, max));
 function layerPosition(id, room) {
   const saved = state.settings.positions[id];
   const item = goodById(id);
+  if (room && item?.placement === "window") return cafeCurtainFit(room).anchor;
   if (room && item?.placement === "dresser-top") {
     const surface = dresserSurface(room);
     if (surface) {
@@ -142,7 +143,7 @@ function layerPosition(id, room) {
     }
   }
   if (saved && "x" in saved) return saved;
-  if (room && ["shelf", "window", "wall"].includes(item?.placement)) {
+  if (room && ["shelf", "wall"].includes(item?.placement)) {
     return roomPicturePoint(room, item.position.x, item.position.y);
   }
   return layerDefaults[id] ?? item.position;
@@ -293,6 +294,14 @@ function applyRoomView() {
   roomView.y = limit(roomView.y, room.clientHeight * (1 - roomView.scale), 0);
   const art = room.querySelector(".room-art");
   art.style.transform = `translate3d(${roomView.x}px, ${roomView.y}px, 0) scale(${roomView.scale})`;
+  const curtain = room.querySelector(".room-good-gingham-curtain");
+  if (curtain) {
+    const fit = cafeCurtainFit(room);
+    art.style.setProperty("--curtain-left", `${fit.left}%`);
+    art.style.setProperty("--curtain-top", `${fit.top}%`);
+    art.style.setProperty("--curtain-width", `${fit.width}%`);
+    art.style.setProperty("--curtain-height", `${fit.height}%`);
+  }
   setLayerPosition(room.querySelector(".mascot"), mikkePosition);
   const table = room.querySelector(".room-table");
   if (table) table.style.setProperty("--table-wall-limit", `${tableWallLimit(table)}%`);
@@ -335,6 +344,15 @@ function roomPicturePoint(room, x, y) {
     y: ((clientHeight - artHeight) / 2 + artHeight * y / 100) / clientHeight * 100,
   };
 }
+function cafeCurtainFit(room) {
+  const topLeft = roomPicturePoint(room, 5.8, 31.55);
+  const bottomRight = roomPicturePoint(room, 28.85, 42.7);
+  return {
+    anchor: { x: (topLeft.x + bottomRight.x) / 2, y: bottomRight.y },
+    left: topLeft.x, top: topLeft.y,
+    width: bottomRight.x - topLeft.x, height: bottomRight.y - topLeft.y,
+  };
+}
 function tableWallLimit(table) {
   const room = table.closest("#room");
   const floorLine = roomPicturePoint(room, 0, 839 / 1536 * 100).y;
@@ -373,11 +391,7 @@ function boundFurniture(element, x, y) {
     const lower = roomPicturePoint(room, 93, 34.4);
     return { x: limit(x, upper.x, Math.min(lower.x, 94)), y: y < (upper.y + lower.y) / 2 ? upper.y : lower.y };
   }
-  if (item?.placement === "window") {
-    const left = roomPicturePoint(room, 10.5, 44.2);
-    const right = roomPicturePoint(room, 24, 44.2);
-    return x < (left.x + right.x) / 2 ? left : right;
-  }
+  if (item?.placement === "window") return cafeCurtainFit(room).anchor;
   if (item?.placement === "wall") return { x: limit(x, 12, 88), y: limit(y, 8, 52) };
   if (item?.placement === "dresser-top") {
     const surface = dresserSurface(room);
@@ -421,7 +435,7 @@ document.addEventListener("keydown", event => {
   const position = layerPosition(id, element.closest("#room"));
   const [dx, dy] = moves[event.key];
   const placement = goodById(id)?.placement;
-  const next = boundFurniture(element, position.x + dx * (placement === "window" ? 5 : 1), position.y + dy * (placement === "shelf" ? 3 : 1));
+  const next = boundFurniture(element, position.x + dx, position.y + dy * (placement === "shelf" ? 3 : 1));
   setLayerPosition(element, next);
   if (id === "rose-dresser") moveDresserContents(element.closest("#room"));
   rememberLayerPosition(element, next);
