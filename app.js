@@ -1,6 +1,7 @@
 "use strict";
 
 const paths = {
+  back: '<path d="m14.5 5.5-6.5 6.5 6.5 6.5"/>',
   home: '<path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2h-4v-6H9v6H5a2 2 0 0 1-2-2z"/>',
   timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 2h6m-3 0v3m5.5 1.5L19 5"/>',
   routine: '<rect x="4" y="5" width="16" height="16" rx="3"/><path d="M8 3v4m8-4v4m-8 7 3 3 5-5"/>',
@@ -355,6 +356,16 @@ document.addEventListener("focusin", event => {
   if (decorating && event.target.matches("#room [data-furniture]")) selectFurniture(event.target);
 });
 document.addEventListener("keydown", event => {
+  const tab = event.target.closest(".shop-tabs [role=tab]");
+  if (tab && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
+    const tabs = [...tab.parentElement.querySelectorAll("[role=tab]")];
+    const index = tabs.indexOf(tab);
+    const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 :
+      (index + (event.key === "ArrowLeft" ? -1 : 1) + tabs.length) % tabs.length;
+    event.preventDefault();
+    tabs[next].click();
+    return;
+  }
   const moves = { ArrowLeft: [-2, 0], ArrowRight: [2, 0], ArrowUp: [0, -2], ArrowDown: [0, 2] };
   const element = event.target;
   if (!decorating || !element.matches("#room [data-furniture]") || !moves[event.key]) return;
@@ -461,8 +472,8 @@ function render() {
   const app = document.querySelector(".app");
   app.classList.toggle("is-session", inSession);
   app.classList.toggle("is-home", page === "home");
-  byId("header").hidden = inSession;
-  byId("header").innerHTML = `<div class="brand">${button("open-settings", "", "brand-medallion", "ribbon", 'aria-label="お名前とおへやの設定"')}${page === "home" ? "" : escape(roomName())}</div>
+  byId("header").hidden = inSession || page === "shop";
+  byId("header").innerHTML = page === "shop" ? "" : `<div class="brand">${button("open-settings", "", "brand-medallion", "ribbon", 'aria-label="お名前とおへやの設定"')}${page === "home" ? "" : escape(roomName())}</div>
     ${button("navigate", `<strong id="total">${pointBalance()}</strong> pt`, "points", "star", 'data-page="shop" aria-label="ポイント交換所を開く"')}`;
   byId("nav").innerHTML = menus.map(([id, label, symbol]) => {
     const current = id === page ? ' aria-current="page"' : "";
@@ -621,45 +632,50 @@ function renderRecords() {
     </section>
   </div>`;
 }
+function shopTab(type, id, label, selected, panel, symbol = "") {
+  return button(`shop-${type}`, label, "shop-tab", symbol,
+    `role="tab" id="shop-${type}-${id}" aria-selected="${selected}" aria-controls="${panel}" tabindex="${selected ? 0 : -1}" data-id="${id}"`);
+}
 function renderShop() {
   const balance = pointBalance();
   const group = shopGroups[shopGroup];
   const category = shopCategories[shopGroup];
-  const categoryLabel = group.categories.find(([id]) => id === category)[1];
-  return `<div class="stack">
-    <header class="card shop-heading">
-      ${button("navigate", "戻る", "plain", "", `data-page="${shopReturn}"`)}
+  return `<div class="shop-page">
+    <header class="shop-heading">
+      ${button("navigate", "", "shop-back", "back", `data-page="${shopReturn}" aria-label="戻る"`)}
       <h1>ポイント交換所</h1>
-      <p class="reward-points">${icon("star")} ${balance} pt</p>
+      <p class="shop-balance reward-points"><span class="sr-only">使えるポイント</span>${icon("star")} <strong id="total">${balance}</strong> pt</p>
     </header>
-    <div class="actions shop-actions">
-      ${button("start-decor", "模様替えモード", "primary", "home")}
-      ${button("navigate", "おへやで見る", "secondary", "home", 'data-page="home"')}
-    </div>
-    <div class="shop-tabs" role="group" aria-label="交換の種類">
+    <div class="shop-tabs shop-mode-tabs" role="tablist" aria-label="交換の種類">
       ${Object.entries(shopGroups).map(([id, item]) =>
-        button("shop-group", item.label, "plain", "", `data-id="${id}" aria-pressed="${shopGroup === id}"`)).join("")}
+        shopTab("group", id, item.label, shopGroup === id, "shop-mode-panel", id === "room" ? "home" : "ribbon")).join("")}
     </div>
-    <div class="shop-tabs" role="group" aria-label="${group.label}の分類">
+    <section id="shop-mode-panel" class="shop-mode-panel" role="tabpanel" aria-labelledby="shop-group-${shopGroup}">
+    <div class="shop-tabs shop-category-tabs" role="tablist" aria-label="${group.label}の分類">
       ${group.categories.map(([id, label]) =>
-        button("shop-category", label, "plain", "", `data-id="${id}" aria-pressed="${category === id}"`)).join("")}
+        shopTab("category", id, label, category === id, "shop-category-panel")).join("")}
     </div>
-    <section class="shop-grid" aria-label="${categoryLabel}の交換品">
+    <section class="shop-grid" id="shop-category-panel" role="tabpanel" aria-labelledby="shop-category-${category}">
       ${goods.filter(item => item.group === shopGroup && item.category === category).map(item => {
         const owned = state.shop.owned.includes(item.id);
         const equipped = state.shop.displayed.includes(item.id);
         const control = owned ? button("toggle-good", item.group === "room" ? (equipped ? "しまう" : "飾る") : (equipped ? "はずす" : "つける"), "secondary", "", `data-id="${item.id}"`) :
-          button("redeem-good", balance >= item.price ? "交換する" : "ポイント不足", "primary", "",
+          button("redeem-good", balance >= item.price ? "交換する" : `あと ${item.price - balance} pt`, "primary shop-buy", "",
             `data-id="${item.id}" aria-label="${item.title}を交換する" ${balance < item.price ? "disabled" : ""}`);
         return `<article class="card shop-good">
-          <small>${owned ? (equipped ? (item.group === "room" ? "飾っています" : "着用中") : "交換済み") : categoryLabel}</small>
           <div class="shop-art"><img src="${item.asset}" alt=""></div>
           <h2>${item.title}</h2>
-          <p class="reward-points">${icon("star")} ${item.price} pt</p>
+          ${owned ? `<p class="shop-owned">${equipped ? (item.group === "room" ? "飾っています" : "着用中") : "交換済み"}</p>` :
+            `<p class="reward-points">${icon("star")} ${item.price} pt</p>`}
           ${control}
         </article>`;
       }).join("")}
     </section>
+    </section>
+    <div class="shop-actions">
+      ${button("start-decor", "模様替えモード", "plain", "pencil")}
+      ${button("navigate", "おへやで見る", "shop-room-link", "home", 'data-page="home"')}
+    </div>
   </div>`;
 }
 function changeGood(id, redeem) {
