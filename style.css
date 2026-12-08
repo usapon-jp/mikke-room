@@ -429,6 +429,34 @@ nav button[data-in-progress]::after {
 .shop-actions > button { padding-inline: 11px; }
 .shop-room-link { display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; color: var(--accent); font-size: 12px; }
 .shop-room-link svg { width: 17px; height: 17px; }
+.bgm-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px 5px 10px;
+  border: 1px solid #ebd9e5;
+  border-radius: 14px;
+  background: #fff8fa;
+  text-align: start;
+}
+.clock-card .bgm-strip { margin-top: 10px; }
+.bgm-strip .item-main { flex: 1; gap: 7px; }
+.bgm-strip .item-main svg { color: var(--accent); width: 18px; height: 18px; }
+.bgm-strip button { flex: none; padding-inline: 9px; }
+.session-view:has(.bgm-strip) .clock-dial { width: min(100%, clamp(155px, calc(100dvh - 410px), 282px)); }
+.bgm-picker { display: grid; gap: 12px; }
+.bgm-picker h2 svg { width: 19px; height: 19px; color: var(--accent); }
+.bgm-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.bgm-picker button { padding-inline: 7px; }
+.bgm-tracks { display: grid; gap: 5px; }
+.bgm-track { display: flex; align-items: center; gap: 5px; }
+.bgm-track .bgm-track-name { flex: 1; justify-content: start; min-width: 0; text-align: start; }
+.bgm-track-name span, .bgm-order span { overflow-wrap: anywhere; }
+.bgm-list-actions { margin-top: 7px; }
+.bgm-order { display: grid; gap: 5px; margin-block: 6px 0; padding-inline-start: 18px; }
+.bgm-order li { display: grid; grid-template-columns: 1fr 44px 44px; gap: 4px; align-items: center; font-size: 12px; }
+.bgm-picker summary { cursor: pointer; padding-block: 7px; color: var(--accent); font-size: 13px; }
+.bgm-volume input[type="range"] { accent-color: var(--accent); }
 dialog {
   width: min(calc(100% - 28px), 423px); max-height: 87dvh; max-height: min(87dvh, calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 30px)); overflow: auto; padding: 18px; border: 1px solid var(--line);
   border-radius: 24px; background: #fff9f8; color: var(--ink); box-shadow: 0 15px 60px #55345855;

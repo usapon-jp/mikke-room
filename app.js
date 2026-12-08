@@ -1,6 +1,7 @@
 "use strict";
 
 const paths = {
+  music: '<path d="M9 17V6l10-2v11M9 9l10-2"/><ellipse cx="6" cy="17" rx="3" ry="2"/><ellipse cx="16" cy="15" rx="3" ry="2"/>',
   back: '<path d="m14.5 5.5-6.5 6.5 6.5 6.5"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   layers: '<path d="m12 3 9 5-9 5-9-5 9-5Zm9 9-9 5-9-5m18 4-9 5-9-5"/>',
@@ -228,6 +229,7 @@ function reconcile(now) {
   const run = state.presetRun;
   if (run && run.paused == null && now >= run.end) {
     if (run.phase === "work") {
+      timerBgm.stop();
       record({ id: run.id, type: "focus", name: run.preset.name, at: run.end, duration: run.span, points: 5 });
       if (run.preset.rest) {
         run.phase = "rest";
@@ -601,7 +603,7 @@ function renderTimer() {
     return `<section class="card session-view" aria-labelledby="session-title">
       <header class="session-heading"><p class="session-status">${icon(resting ? "moon" : "timer")}${status}</p><h1 id="session-title">${title}</h1></header>
       <div class="session-clock">${dial("dial", "timer-value", label)}</div>
-      <div class="session-footer"><div class="actions">${controls}</div>${next}</div>
+      <div class="session-footer"><div class="actions">${controls}</div>${next}${resting ? "" : timerBgmStrip()}</div>
     </section>`;
   }
   const isWatch = timerMode === "watch";
@@ -613,10 +615,192 @@ function renderTimer() {
   ).join("");
   return banner("タイマー", "集中した時間を記録しよう") + `<div class="stack">
     <section class="card clock-card"><h2>${title}</h2>${dial("dial", "timer-value", isWatch ? "計測" : "集中")}
-    <div class="actions">${button("start-timer", "スタート", "primary", "play", `data-id="${timerMode}"`)}</div></section>
+    <div class="actions">${button("start-timer", "スタート", "primary", "play", `data-id="${timerMode}"`)}</div>${timerBgmStrip()}</section>
     <section class="card"><div class="section-head"><h2>タイマーを選ぶ</h2></div><div class="list">${picks}
     <div class="row"><button type="button" class="picker item-main" data-action="pick-timer" data-id="watch" aria-pressed="${isWatch}">${tile("timer", "green")}<span><strong>ストップウォッチ</strong><small>かかった時間をはかる</small></span></button></div>
     </div></section></div>`;
+}
+function timerBgmRunning() {
+  const run = state.presetRun;
+  return (run?.phase === "work" && run.paused == null) || state.stopwatch?.since != null;
+}
+function startTimerBgm() {
+  if (timerBgmRunning() && timerBgm.prefs().enabled) timerBgm.play("timer");
+}
+function timerBgmStrip() {
+  const { enabled, mode } = timerBgm.prefs();
+  const summary = mode === "one" ? timerBgm.selected().name : timerBgm.activeList()?.name || "ぜんぶの曲";
+  const needsPlay = enabled && timerBgmRunning() && timerBgm.paused();
+  return `<div class="bgm-strip">
+    <div class="item-main">${icon("music")}<div><strong>BGM</strong><small>${escape(summary)}</small></div></div>
+    ${needsPlay ? iconButton("bgm-start", "BGMを再生", "play") : ""}
+    ${button("bgm-toggle", enabled ? "オン" : "オフ", "plain", "", `aria-label="タイマーのBGM" aria-pressed="${enabled}"`)}
+    ${button("bgm-open", "選ぶ", "secondary", "", 'aria-label="BGMを選ぶ"')}
+  </div>`;
+}
+const bgmModes = [["one", "1曲くり返し"], ["all", "順番"], ["shuffle", "シャッフル"]];
+let bgmListEdit = "";
+let bgmDeleteList = false;
+let bgmNotice = "";
+function bgmListRows(tracks, list) {
+  return tracks.map(track => {
+    const prefs = timerBgm.prefs();
+    const selected = prefs.mode === "one" ? timerBgm.selected().id === track.id : list?.ids.includes(track.id);
+    const previewing = timerBgm.playback()?.kind === "preview" && timerBgm.playback()?.track === track.id;
+    return `<div class="bgm-track">
+      ${iconButton("bgm-preview", `${escape(track.name)}を${previewing ? "停止" : "試聴"}`, previewing ? "pause" : "play", `data-id="${escape(track.id)}"`)}
+      ${button("bgm-track", `${selected ? icon("check") : ""}<span>${escape(track.name)}</span>`, "plain bgm-track-name", "",
+        `aria-pressed="${Boolean(selected)}" data-id="${escape(track.id)}"`)}
+      ${track.previous ? '<small>前のタイマー</small>' : track.blob ? iconButton("bgm-remove", `${escape(track.name)}を削除`, "minus", `data-id="${escape(track.id)}"`) : ""}
+    </div>`;
+  }).join("");
+}
+function renderBgmPicker() {
+  const editor = byId("editor");
+  const { mode, lists, volume } = timerBgm.prefs();
+  const active = timerBgm.activeList();
+  const tracks = timerBgm.tracks();
+  const selected = timerBgm.currentTracks();
+  const importOpen = editor.querySelector(".bgm-import")?.open;
+  const orderOpen = editor.querySelector(".bgm-order-details")?.open;
+  const scroll = editor.scrollTop;
+  editor.dataset.intro = "false";
+  editor.innerHTML = `<div class="bgm-picker">
+    <div class="spread"><h2 id="editor-title">${icon("music")} BGMを選ぶ</h2>${iconButton("close-editor", "BGM設定を閉じる", "close")}</div>
+    <div class="bgm-modes" role="group" aria-label="流し方">${bgmModes.map(([id, label]) =>
+      button("bgm-mode", label, "plain", "", `data-id="${id}" aria-pressed="${mode === id}"`)).join("")}</div>
+    ${mode === "one" ? "" : `<fieldset><legend>プレイリスト</legend>
+      <label>使うリスト<select data-bgm-list>${lists.map(list =>
+        `<option value="${escape(list.id)}" ${active?.id === list.id ? "selected" : ""}>${escape(list.name)}</option>`).join("")}</select></label>
+      <div class="actions bgm-list-actions">
+        ${button("bgm-list-edit", "新しく作る", "plain", "", `data-id="new" ${lists.length >= 12 ? "disabled" : ""}`)}
+        ${active ? button("bgm-list-edit", "名前を変更", "plain", "", 'data-id="rename"') : ""}
+        ${active && lists.length > 1 ? button("bgm-list-delete", bgmDeleteList ? "削除を確定" : "削除", "plain") : ""}
+      </div>
+      ${bgmListEdit ? `<form data-form="bgm-list"><label>リストの名前
+      <input name="list-name" maxlength="16" required value="${bgmListEdit === "rename" ? escape(active.name) : ""}"></label>
+      <div class="actions">${button("bgm-list-edit", "戻る", "secondary", "", 'data-id=""')}<button type="submit" class="primary">保存</button></div></form>` : ""}
+    </fieldset>`}
+    ${mode !== "one" && !selected.length ? '<p class="hint">プレイリストに入れる曲を選んでください。</p>' : ""}
+    <div class="bgm-tracks" aria-label="曲の一覧">${bgmListRows(tracks, active)}</div>
+    ${mode === "all" && selected.length > 1 ? `<details class="bgm-order-details" ${orderOpen ? "open" : ""}><summary>再生順を並べ替える</summary>
+      <ol class="bgm-order">${selected.map((track, index) => `<li><span>${escape(track.name)}</span>
+      ${iconButton("bgm-order", "上へ", "up", `data-id="${escape(track.id)}" data-index="-1" ${index === 0 ? "disabled" : ""}`)}
+      ${iconButton("bgm-order", "下へ", "down", `data-id="${escape(track.id)}" data-index="1" ${index === selected.length - 1 ? "disabled" : ""}`)}</li>`).join("")}</ol></details>` : ""}
+    <label class="bgm-volume">音量<input type="range" data-bgm-volume min="0" max="1" step=".05" value="${volume}"></label>
+    <details class="bgm-import" ${importOpen ? "open" : ""}><summary>曲を追加する</summary>
+      <div class="actions bgm-list-actions">${button("bgm-import", "曲や動画", "plain", "plus", 'data-id="file"')}
+      ${button("bgm-import", "前のタイマーの書き出し", "plain", "", 'data-id="library"')}</div>
+      <input type="file" id="bgm-file" accept="audio/*,video/*,.m4a,.mp3,.aac,.wav,.ogg,.mp4,.mov" hidden>
+      <input type="file" id="bgm-library" accept=".json,application/json" hidden>
+    </details>
+    <p class="hint" id="bgm-notice" role="status" ${bgmNotice ? "" : "hidden"}>${escape(bgmNotice)}</p>
+  </div>`;
+  if (!editor.open) editor.showModal();
+  editor.scrollTop = scroll;
+}
+function bgmMessage(message) {
+  bgmNotice = message;
+  byId("announcer").textContent = message;
+  const notice = byId("bgm-notice");
+  if (notice) { notice.textContent = message; notice.hidden = !message; }
+}
+function changeBgmList(list) {
+  timerBgm.set({ lists: timerBgm.prefs().lists.map(existing => existing.id === list.id ? list : existing) });
+}
+function applyBgmChoice() {
+  if (timerBgm.playback()?.kind === "preview") timerBgm.stop();
+  startTimerBgm();
+  render();
+  renderBgmPicker();
+}
+function chooseBgm(action, id, direction) {
+  const prefs = timerBgm.prefs();
+  const list = timerBgm.activeList();
+  bgmMessage("");
+  if (action === "bgm-mode") {
+    if (id !== "one" && !list) {
+      const all = { id: timerBgm.idFor(), name: "ぜんぶの曲", ids: timerBgm.tracks().map(track => track.id) };
+      timerBgm.set({ lists: [all], listId: all.id });
+    }
+    bgmListEdit = "";
+    bgmDeleteList = false;
+    timerBgm.set({ mode: id });
+  } else if (action === "bgm-track") {
+    if (prefs.mode === "one") timerBgm.set({ selected: id });
+    else if (list) changeBgmList({ ...list, ids: list.ids.includes(id) ? list.ids.filter(track => track !== id) : [...list.ids, id] });
+  } else if (action === "bgm-order") {
+    const ids = [...list.ids];
+    const from = ids.indexOf(id);
+    const to = from + direction;
+    if (from >= 0 && to >= 0 && to < ids.length) [ids[from], ids[to]] = [ids[to], ids[from]];
+    changeBgmList({ ...list, ids });
+  } else if (action === "bgm-list-edit") {
+    bgmListEdit = id;
+    bgmDeleteList = false;
+    renderBgmPicker();
+    return;
+  } else if (action === "bgm-list-delete") {
+    if (!bgmDeleteList) { bgmDeleteList = true; renderBgmPicker(); return; }
+    const lists = prefs.lists.filter(item => item.id !== list.id);
+    timerBgm.set({ lists, listId: lists[0]?.id ?? null });
+    bgmDeleteList = false;
+  }
+  applyBgmChoice();
+}
+async function updateBgmLibrary(operation) {
+  const editor = byId("editor");
+  editor.dataset.bgmBusy = "true";
+  bgmMessage("読み込み中…");
+  try {
+    const message = await operation();
+    bgmMessage(message);
+  } catch {
+    bgmMessage("読み込めませんでした。ファイルや空き容量を確認してください。");
+  } finally {
+    delete editor.dataset.bgmBusy;
+    if (editor.open && editor.querySelector(".bgm-picker")) renderBgmPicker();
+    render();
+  }
+}
+function handleBgmAction(action, id, index) {
+  const editor = byId("editor");
+  switch (action) {
+    case "bgm-open":
+      bgmNotice = "";
+      bgmListEdit = "";
+      bgmDeleteList = false;
+      renderBgmPicker();
+      break;
+    case "bgm-toggle": {
+      const enabled = !timerBgm.prefs().enabled;
+      timerBgm.set({ enabled });
+      if (enabled) startTimerBgm();
+      else timerBgm.stop();
+      render();
+      break;
+    }
+    case "bgm-start": startTimerBgm(); render(); break;
+    case "bgm-preview":
+      bgmMessage("");
+      if (timerBgm.playback()?.kind === "preview" && timerBgm.playback()?.track === id) timerBgm.stop();
+      else timerBgm.play("preview", id);
+      renderBgmPicker();
+      break;
+    case "bgm-import":
+      if (!editor.dataset.bgmBusy) byId(`bgm-${id}`).click();
+      break;
+    case "bgm-remove":
+      if (editor.dataset.bgmBusy) break;
+      if (timerBgm.playback()?.tracks.some(track => track.id === id)) timerBgm.stop();
+      updateBgmLibrary(async () => {
+        await timerBgm.remove(id);
+        if (!timerBgm.playback()) startTimerBgm();
+        return "曲を削除しました。";
+      });
+      break;
+    default: chooseBgm(action, id, Number(index));
+  }
 }
 function renderRoutine() {
   const run = state.routineRun;
@@ -894,6 +1078,10 @@ function toggleTimer(now) {
       watch.since = null;
     } else watch.since = now;
   }
+  if (timerBgmRunning()) {
+    if (timerBgm.playback()?.kind === "timer") timerBgm.resume();
+    else startTimerBgm();
+  } else timerBgm.pause();
 }
 const guideSteps = [
   ["home", "おへや", '#nav [data-page="home"]', "つつくと、にっこり跳ねます。部屋は時間帯で明るさが変わります。"],
@@ -1003,6 +1191,11 @@ document.addEventListener("click", event => {
   const target = event.target.closest("button[data-action]");
   if (!target) return;
   const { action, id, index, page: destination } = target.dataset;
+  if (action.startsWith("bgm-")) {
+    reconcile(Date.now());
+    handleBgmAction(action, id, index);
+    return;
+  }
   if (action === "poke-mikke") {
     pokeMikke(target);
     return;
@@ -1051,15 +1244,17 @@ document.addEventListener("click", event => {
     case "start-timer":
       if (id === "watch" && !state.presetRun && !state.stopwatch) state.stopwatch = { id: uid(), since: now, elapsed: 0 };
       else if (id !== "watch") startPreset(state.presets.find(preset => preset.id === id), now);
+      startTimerBgm();
       break;
     case "toggle-timer": toggleTimer(now); break;
-    case "cancel-timer": state.presetRun = null; break;
+    case "cancel-timer": state.presetRun = null; timerBgm.stop(); break;
     case "finish-watch": {
       const watch = state.stopwatch;
       if (!watch) break;
       const duration = watchTime(watch, now);
       if (duration >= 1000) record({ id: watch.id, type: "watch", name: "ストップウォッチ", at: now, duration });
       state.stopwatch = null;
+      timerBgm.stop();
       byId("announcer").textContent = duration >= 1000 ? "計測を記録しました。" : "計測は1秒未満でした。";
       break;
     }
@@ -1092,6 +1287,20 @@ document.addEventListener("submit", event => {
   if (!kind) return;
   event.preventDefault();
   const data = new FormData(form);
+  if (kind === "bgm-list") {
+    const name = data.get("list-name").trim();
+    if (!name) return;
+    const { lists } = timerBgm.prefs();
+    if (bgmListEdit === "new" && lists.length < 12) {
+      const list = { id: timerBgm.idFor(), name, ids: [] };
+      timerBgm.set({ lists: [...lists, list], listId: list.id });
+    } else if (bgmListEdit === "rename" && timerBgm.activeList()) {
+      changeBgmList({ ...timerBgm.activeList(), name });
+    }
+    bgmListEdit = "";
+    applyBgmChoice();
+    return;
+  }
   if (kind === "names") {
     const step = form.dataset.step;
     if (data.has("mascot-name")) state.settings.mascot = data.get("mascot-name").trim();
@@ -1150,15 +1359,44 @@ document.addEventListener("submit", event => {
   commitAndRender();
 });
 document.addEventListener("input", event => {
+  if (event.target.matches("[data-bgm-volume]")) timerBgm.set({ volume: Number(event.target.value) });
   if (event.target.name === "day" || event.target.name === "scheduled") {
     byId("editor").querySelector('input[name="day"]')?.setCustomValidity("");
   } else event.target.setCustomValidity?.("");
+});
+document.addEventListener("change", event => {
+  const field = event.target;
+  if (field.matches("[data-bgm-list]")) {
+    timerBgm.set({ listId: field.value });
+    bgmListEdit = "";
+    bgmDeleteList = false;
+    applyBgmChoice();
+    return;
+  }
+  if (field.id !== "bgm-file" && field.id !== "bgm-library") return;
+  const file = field.files[0];
+  if (!file || byId("editor").dataset.bgmBusy) return;
+  updateBgmLibrary(async () => {
+    if (field.id === "bgm-library") {
+      const count = await timerBgm.importLibrary(file);
+      return count ? `${count}曲を取り込みました。` : "取り込める曲がありませんでした。";
+    }
+    const track = await timerBgm.importFile(file);
+    return `「${track.name}」を取り込みました。`;
+  });
 });
 byId("reward").addEventListener("cancel", () => {
   acknowledgeReward();
   render();
 });
 byId("editor").addEventListener("close", () => {
+  if (byId("editor").querySelector(".bgm-picker")) {
+    if (timerBgm.playback()?.kind === "preview") {
+      timerBgm.stop();
+      startTimerBgm();
+    }
+    render();
+  }
   byId("editor").classList.remove("walkthrough");
   showReward();
 });
@@ -1171,8 +1409,18 @@ byId("editor").addEventListener("cancel", event => {
   else finishGuide(true);
 });
 window.addEventListener("storage", event => {
+  if (event.key === "mikke-timer-bgm") {
+    timerBgm.refresh();
+    if (!timerBgm.prefs().enabled && timerBgm.playback()?.kind === "timer") timerBgm.stop();
+    render();
+    return;
+  }
   if (event.key !== key && event.key != null) return;
   state = load();
+  if (!timerBgmRunning() && timerBgm.playback()?.kind === "timer") {
+    if (state.presetRun?.phase === "work" || state.stopwatch) timerBgm.pause();
+    else timerBgm.stop();
+  }
   if (byId("reward").open && byId("reward").dataset.record === state.shownReward) byId("reward").close();
   tick();
   render();
@@ -1182,7 +1430,12 @@ window.addEventListener("pageshow", tick);
 window.addEventListener("resize", () => { positionGuide(); applyRoomView(); });
 
 reconcile(Date.now());
+timerBgm.onError(bgmMessage);
 render();
 if (!state.settings.introduced) nameSettings(state.settings.mascot ? "owner" : "mascot");
 showReward();
+timerBgm.ready().then(() => {
+  if (page === "timer") render();
+  if (byId("editor").open && byId("editor").querySelector(".bgm-picker")) renderBgmPicker();
+});
 setInterval(tick, 250);

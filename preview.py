@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import re
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -12,6 +13,11 @@ FILES = {
     "/index.html",
     "/style.css",
     "/app.js",
+    "/timer-bgm.js",
+    "/assets/audio/study-bgm-1.mp3",
+    "/assets/audio/study-bgm-2.mp3",
+    "/assets/audio/study-bgm-3.mp3",
+    "/assets/audio/study-bgm-4.mp3",
     "/assets/room.jpg",
     "/assets/room-day.jpg",
     "/assets/room-night.jpg",
@@ -47,10 +53,50 @@ FILES = {
 
 class PreviewHandler(SimpleHTTPRequestHandler):
     def send_head(self):
-        if urlsplit(self.path).path not in FILES:
+        path = urlsplit(self.path).path
+        self.audio_bytes = None
+        if path not in FILES:
             self.send_error(404)
             return None
+        if path.startswith("/assets/audio/") and self.headers.get("Range"):
+            return self.send_audio_range(path)
         return super().send_head()
+
+    def send_audio_range(self, path):
+        media = (ROOT / path.lstrip("/")).open("rb")
+        size = os.fstat(media.fileno()).st_size
+        match = re.fullmatch(r"bytes=(\d{0,18})-(\d{0,18})", self.headers["Range"].strip())
+        if match and any(match.groups()):
+            start_text, end_text = match.groups()
+            start = int(start_text) if start_text else max(0, size - int(end_text))
+            end = min(int(end_text), size - 1) if start_text and end_text else size - 1
+            if 0 <= start <= end:
+                media.seek(start)
+                self.audio_bytes = end - start + 1
+                self.send_response(206)
+                self.send_header("Content-Type", self.guess_type(path))
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+                self.send_header("Content-Length", str(self.audio_bytes))
+                self.end_headers()
+                return media
+        media.close()
+        self.send_response(416)
+        self.send_header("Content-Range", f"bytes */{size}")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+        return None
+
+    def copyfile(self, source, output):
+        if self.audio_bytes is None:
+            return super().copyfile(source, output)
+        remaining = self.audio_bytes
+        while remaining:
+            data = source.read(min(65536, remaining))
+            if not data:
+                break
+            output.write(data)
+            remaining -= len(data)
 
     def end_headers(self):
         self.send_header("Cache-Control", "no-cache")
