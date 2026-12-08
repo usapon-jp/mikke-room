@@ -36,11 +36,22 @@ const layerDefaults = {
   "star-cushion": { x: 76, y: 90.5 },
 };
 const initialSettings = () => ({ mascot: "", name: "", room: "", introduced: false, layers: roomLayers.map(layer => layer.id), positions: {}, flipped: {} });
-const initialShop = () => ({ owned: [], furniture: null, outfit: null });
+const initialShop = () => ({ owned: [], displayed: [] });
+const shopGroups = {
+  room: { label: "おへや", categories: [["small", "小物"], ["curtain", "カーテン"], ["furniture", "家具"]] },
+  outfit: { label: "着せ替え", categories: [["ribbon", "リボン"], ["hat", "帽子"], ["neck", "首もと"]] },
+};
 const goods = [
-  { id: "star-cushion", title: "星のクッション", slot: "furniture", category: "家具", price: 5, asset: "assets/shop-cushion.png" },
-  { id: "lavender-bow", title: "ラベンダーのリボン", slot: "outfit", category: "着せ替え", price: 10, asset: "assets/shop-bow.png" },
+  { id: "trailing-plant", title: "つるの観葉植物", group: "room", category: "small", placement: "shelf", position: { x: 83, y: 26 }, price: 5, asset: "assets/shop-plant.png" },
+  { id: "bunny-lamp", title: "うさぎライト", group: "room", category: "small", placement: "shelf", position: { x: 90, y: 34.4 }, price: 5, asset: "assets/shop-lamp.png" },
+  { id: "gingham-curtain", title: "チェックのカーテン", group: "room", category: "curtain", placement: "window", position: { x: 10.5, y: 44.2 }, price: 10, asset: "assets/shop-curtain.png" },
+  { id: "star-cushion", title: "星のクッション", group: "room", category: "furniture", price: 5, asset: "assets/shop-cushion.png" },
+  { id: "rose-dresser", title: "ピンクのチェスト", group: "room", category: "furniture", placement: "floor", position: { x: 76, y: 66 }, price: 15, asset: "assets/shop-dresser.png" },
+  { id: "lavender-bow", title: "ラベンダーのリボン", group: "outfit", category: "ribbon", price: 10, asset: "assets/shop-bow.png" },
+  { id: "nightcap", title: "ラベンダーのナイトキャップ", group: "outfit", category: "hat", price: 10, asset: "assets/shop-hat.png" },
+  { id: "gingham-scarf", title: "いちご色のマフラー", group: "outfit", category: "neck", price: 10, asset: "assets/shop-scarf.png" },
 ];
+const goodById = id => goods.find(item => item.id === id);
 const initial = () => ({
   presets: [
     { id: "five", name: "5分だけ", work: 5, rest: 0 },
@@ -59,7 +70,10 @@ const initial = () => ({
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(key));
-    return saved ? { ...saved, settings: { ...initialSettings(), ...saved.settings }, shop: { ...initialShop(), ...saved.shop } } : initial();
+    if (!saved) return initial();
+    const owned = saved.shop?.owned ?? [];
+    const displayed = (saved.shop?.displayed ?? [saved.shop?.furniture, saved.shop?.outfit]).filter(id => owned.includes(id));
+    return { ...saved, settings: { ...initialSettings(), ...saved.settings }, shop: { owned, displayed } };
   }
   catch { return initial(); }
 }
@@ -67,6 +81,8 @@ let state = load();
 let timerMode = state.presetRun?.preset.id ?? (state.stopwatch ? "watch" : "five");
 let page = state.presetRun || state.stopwatch ? "timer" : state.routineRun ? "routine" : "home";
 let shopReturn = "home";
+let shopGroup = "room";
+const shopCategories = { room: "small", outfit: "ribbon" };
 let routineChoice = state.routineRun?.routine.id ?? state.routines[0]?.id;
 let cheering = false;
 let cheerTimeout;
@@ -100,9 +116,17 @@ const roomNameFor = mascot => mascot ? `${mascot}のおへや` : defaultRoomName
 const roomName = () => state.settings.room || roomNameFor(state.settings.mascot);
 const pointTotal = () => state.records.reduce((sum, record) => sum + (record.points || 0), 0);
 const pointBalance = () => pointTotal() - goods.reduce((used, item) => used + (state.shop.owned.includes(item.id) ? item.price : 0), 0);
-const displayedItem = slot => goods.find(item => item.id === state.shop[slot] && item.slot === slot);
+const displayedGoods = group => goods.filter(item => item.group === group && state.shop.displayed.includes(item.id));
 const limit = (number, min, max) => Math.max(min, Math.min(number, max));
-const layerPosition = id => state.settings.positions[id] ?? layerDefaults[id];
+function layerPosition(id, room) {
+  const saved = state.settings.positions[id];
+  if (saved) return saved;
+  const item = goodById(id);
+  if (room && (item?.placement === "shelf" || item?.placement === "window")) {
+    return roomPicturePoint(room, item.position.x, item.position.y);
+  }
+  return layerDefaults[id] ?? item.position;
+}
 function setLayerPosition(element, point) {
   element.style.setProperty("--layer-x", `${point.x}%`);
   element.style.setProperty("--layer-y", `${point.y}%`);
@@ -131,7 +155,7 @@ const iconButton = (action, label, symbol, args = "") =>
 const banner = (title, label, mood) =>
   `<div class="page-banner"><h1>${title}</h1><p>${label}</p>${mood ? mikkeButton(mood) : '<img class="banner-art" src="assets/mikke.png" alt="">'}</div>`;
 function mikke(alt, resting = false) {
-  const outfit = displayedItem("outfit");
+  const outfit = displayedGoods("outfit");
   return `<span class="mikke-sprite">
   <img class="mikke-body" src="assets/mikke-body.png" alt="${alt}" width="500" height="418">
   <img class="mikke-expression mikke-neutral" src="assets/mikke-${resting ? "sleepy" : "neutral"}.png" alt="">
@@ -139,7 +163,7 @@ function mikke(alt, resting = false) {
   ${resting
     ? '<img class="mikke-expression mikke-reaction mikke-side-eye" src="assets/mikke-side-eye.png" alt="">'
     : '<img class="mikke-expression mikke-reaction" src="assets/mikke-happy.png" alt="">'}
-  ${outfit ? `<img class="mikke-outfit" src="${outfit.asset}" alt="">` : ""}
+  ${outfit.map(item => `<img class="mikke-outfit mikke-outfit-${item.category}" src="${item.asset}" alt="${item.title}">`).join("")}
 </span>`;
 }
 const mikkeButton = mood => button("poke-mikke", mikke("", mood === "sleepy"), "mikke-button", "",
@@ -252,6 +276,13 @@ function applyRoomView() {
   setLayerPosition(room.querySelector(".mascot"), mikkePosition);
   const table = room.querySelector(".room-table");
   if (table) table.style.setProperty("--table-wall-limit", `${tableWallLimit(table)}%`);
+  for (const element of room.querySelectorAll("[data-furniture].room-decoration")) {
+    const id = element.dataset.furniture;
+    const item = goodById(id);
+    if (item.placement !== "shelf" && item.placement !== "window") continue;
+    const { x, y } = layerPosition(id, room);
+    setLayerPosition(element, boundFurniture(element, x, y));
+  }
 }
 function followRoomView(room) {
   const x = (room.clientWidth * .52 - roomView.x) / (room.clientWidth * roomView.scale) * 100;
@@ -274,17 +305,38 @@ function pairGeometry(room) {
     distance: Math.max(1, Math.hypot(second.x - first.x, second.y - first.y)),
   };
 }
-function tableWallLimit(table) {
-  const { clientWidth, clientHeight } = table.closest("#room");
+function roomPicturePoint(room, x, y) {
+  const { clientWidth, clientHeight } = room;
   // The two backgrounds are 960 × 1440, centered and cropped with cover.
   const artHeight = Math.max(clientHeight, clientWidth * 1.5);
-  const floorLine = (clientHeight - artHeight) / 2 + artHeight * (839 / 1536);
+  const artWidth = artHeight / 1.5;
+  return {
+    x: ((clientWidth - artWidth) / 2 + artWidth * x / 100) / clientWidth * 100,
+    y: ((clientHeight - artHeight) / 2 + artHeight * y / 100) / clientHeight * 100,
+  };
+}
+function tableWallLimit(table) {
+  const room = table.closest("#room");
+  const floorLine = roomPicturePoint(room, 0, 839 / 1536 * 100).y;
   // The center rear leg ends 67 px above the bottom of the 401 px table sprite.
   const paddingBelowRearLeg = table.offsetHeight * (67 / 401);
-  return (floorLine + paddingBelowRearLeg + 1) / clientHeight * 100;
+  return floorLine + (paddingBelowRearLeg + 1) / room.clientHeight * 100;
 }
 function boundFurniture(element, x, y) {
-  const wall = element.dataset.furniture === "table" ? tableWallLimit(element) : 65;
+  const room = element.closest("#room");
+  const id = element.dataset.furniture;
+  const item = goodById(id);
+  if (item?.placement === "shelf") {
+    const upper = roomPicturePoint(room, 77, 26);
+    const lower = roomPicturePoint(room, 93, 34.4);
+    return { x: limit(x, upper.x, Math.min(lower.x, 94)), y: y < (upper.y + lower.y) / 2 ? upper.y : lower.y };
+  }
+  if (item?.placement === "window") {
+    const left = roomPicturePoint(room, 10.5, 44.2);
+    const right = roomPicturePoint(room, 24, 44.2);
+    return x < (left.x + right.x) / 2 ? left : right;
+  }
+  const wall = id === "table" ? tableWallLimit(element) : 65;
   return {
     x: limit(x, 15, 85),
     y: limit(y, wall, 94),
@@ -308,9 +360,10 @@ document.addEventListener("keydown", event => {
   if (!decorating || !element.matches("#room [data-furniture]") || !moves[event.key]) return;
   event.preventDefault();
   const id = element.dataset.furniture;
-  const position = layerPosition(id);
+  const position = layerPosition(id, element.closest("#room"));
   const [dx, dy] = moves[event.key];
-  const next = boundFurniture(element, position.x + dx, position.y + dy);
+  const placement = goodById(id)?.placement;
+  const next = boundFurniture(element, position.x + dx * (placement === "window" ? 5 : 1), position.y + dy * (placement === "shelf" ? 3 : 1));
   setLayerPosition(element, next);
   state.settings.positions[id] = next;
   save();
@@ -335,7 +388,7 @@ document.addEventListener("pointerdown", event => {
   if (!decorating || !element || roomGesture) return;
   selectFurniture(element);
   const id = element.dataset.furniture;
-  const position = layerPosition(id);
+  const position = layerPosition(id, room);
   const start = boundFurniture(element, position.x, position.y);
   furnitureDrag = { id, element, start, pointer: event.pointerId, x: event.clientX, y: event.clientY };
   room.setPointerCapture(event.pointerId);
@@ -425,7 +478,8 @@ function render() {
 }
 function renderHome() {
   const active = state.presetRun || state.stopwatch;
-  const furniture = displayedItem("furniture");
+  const furniture = displayedGoods("room");
+  const ownedRoomGoods = goods.filter(item => item.group === "room" && state.shop.owned.includes(item.id));
   const message = greeting || (active ? "いっしょに、もうひとがんばり。" :
     lastFocus() ? "おかえり。今日のがんばり、見てたよ！" :
       state.settings.name ? `${escape(state.settings.name)}さん、いっしょにやってみる？` : "いっしょに、ちょっとだけやってみる？");
@@ -436,16 +490,17 @@ function renderHome() {
       ${roomLayers.filter(layer => state.settings.layers.includes(layer.id)).map(layer =>
         furnitureLayer(layer, `room-layer room-${layer.id}`)).join("")}
       <button type="button" class="mascot ${cheering ? "celebrate" : ""}" data-action="greet" aria-label="${escape(mascotName())}に話しかける">${mikke(`白くて丸い、大福みたいな${escape(mascotName())}`)}</button>
-      ${furniture ? furnitureLayer(furniture, "room-decoration") : ""}
+      ${furniture.map(item => furnitureLayer(item, `room-decoration room-good-${item.id}`)).join("")}
     </div>
-    ${decorating ? `<div class="decor-controls card">
-      <div class="spread"><h2>模様替え</h2>${button("finish-decor", "完了", "primary", "check")}</div>
-      <p class="hint">家具をドラッグすると移動できます。</p>
-      <div class="actions">${[...roomLayers, ...goods.filter(item => item.slot === "furniture" && state.shop.owned.includes(item.id))].map(item => {
-        const visible = item.slot ? state.shop.furniture === item.id : state.settings.layers.includes(item.id);
+    ${decorating ? `<div class="decor-controls card" role="group" aria-label="模様替え">
+      <details class="decor-options"><summary>家具の表示</summary>
+      <div class="card decor-items"><p class="hint">置いた家具はドラッグで動かせます。</p>
+      <div class="actions">${[...roomLayers, ...ownedRoomGoods].map(item => {
+        const visible = item.group ? state.shop.displayed.includes(item.id) : state.settings.layers.includes(item.id);
         return button("decor-item", item.title, "plain", "", `aria-pressed="${visible}" data-id="${item.id}"`);
-      }).join("")}</div>
+      }).join("")}</div></div></details>
       ${button("flip-furniture", "左右反転", "secondary", "", `id="flip-furniture"${selectedFurniture ? "" : " disabled"}`)}
+      ${button("finish-decor", "完了", "primary", "check")}
     </div>` : ""}
     </section>`;
 }
@@ -568,21 +623,36 @@ function renderRecords() {
 }
 function renderShop() {
   const balance = pointBalance();
+  const group = shopGroups[shopGroup];
+  const category = shopCategories[shopGroup];
+  const categoryLabel = group.categories.find(([id]) => id === category)[1];
   return `<div class="stack">
     <header class="card shop-heading">
       ${button("navigate", "戻る", "plain", "", `data-page="${shopReturn}"`)}
       <h1>ポイント交換所</h1>
       <p class="reward-points">${icon("star")} ${balance} pt</p>
     </header>
-    <section class="shop-grid" aria-label="交換できる品">
-      ${goods.map(item => {
+    <div class="actions shop-actions">
+      ${button("start-decor", "模様替えモード", "primary", "home")}
+      ${button("navigate", "おへやで見る", "secondary", "home", 'data-page="home"')}
+    </div>
+    <div class="shop-tabs" role="group" aria-label="交換の種類">
+      ${Object.entries(shopGroups).map(([id, item]) =>
+        button("shop-group", item.label, "plain", "", `data-id="${id}" aria-pressed="${shopGroup === id}"`)).join("")}
+    </div>
+    <div class="shop-tabs" role="group" aria-label="${group.label}の分類">
+      ${group.categories.map(([id, label]) =>
+        button("shop-category", label, "plain", "", `data-id="${id}" aria-pressed="${category === id}"`)).join("")}
+    </div>
+    <section class="shop-grid" aria-label="${categoryLabel}の交換品">
+      ${goods.filter(item => item.group === shopGroup && item.category === category).map(item => {
         const owned = state.shop.owned.includes(item.id);
-        const equipped = state.shop[item.slot] === item.id;
-        const control = owned ? button("toggle-good", equipped ? (item.slot === "furniture" ? "しまう" : "はずす") : (item.slot === "furniture" ? "飾る" : "つける"), "secondary", "", `data-id="${item.id}"`) :
+        const equipped = state.shop.displayed.includes(item.id);
+        const control = owned ? button("toggle-good", item.group === "room" ? (equipped ? "しまう" : "飾る") : (equipped ? "はずす" : "つける"), "secondary", "", `data-id="${item.id}"`) :
           button("redeem-good", balance >= item.price ? "交換する" : "ポイント不足", "primary", "",
             `data-id="${item.id}" aria-label="${item.title}を交換する" ${balance < item.price ? "disabled" : ""}`);
         return `<article class="card shop-good">
-          <small>${item.category}${owned ? " · 交換済み" : ""}</small>
+          <small>${owned ? (equipped ? (item.group === "room" ? "飾っています" : "着用中") : "交換済み") : categoryLabel}</small>
           <div class="shop-art"><img src="${item.asset}" alt=""></div>
           <h2>${item.title}</h2>
           <p class="reward-points">${icon("star")} ${item.price} pt</p>
@@ -590,22 +660,25 @@ function renderShop() {
         </article>`;
       }).join("")}
     </section>
-    ${button("start-decor", "模様替えモード", "primary", "home")}
-    ${button("navigate", "おへやで見る", "secondary", "home", 'data-page="home"')}
   </div>`;
 }
 function changeGood(id, redeem) {
   if (storageAvailable) state = load();
-  const item = goods.find(option => option.id === id);
+  const item = goodById(id);
   if (!item) return;
   const owned = state.shop.owned.includes(id);
   if (redeem) {
     if (owned || pointBalance() < item.price) return;
     state.shop.owned.push(id);
-    state.shop[item.slot] = id;
     byId("announcer").textContent = `${item.title}と交換しました。`;
-  } else if (owned) {
-    state.shop[item.slot] = state.shop[item.slot] === id ? null : id;
+  } else if (!owned) return;
+  if (!redeem && state.shop.displayed.includes(id)) {
+    state.shop.displayed = state.shop.displayed.filter(displayed => displayed !== id);
+  } else {
+    if (item.group === "outfit") {
+      state.shop.displayed = state.shop.displayed.filter(displayed => goodById(displayed)?.category !== item.category);
+    }
+    state.shop.displayed.push(id);
   }
 }
 
@@ -847,6 +920,13 @@ document.addEventListener("click", event => {
   const { action, id, index, page: destination } = target.dataset;
   if (action === "poke-mikke") {
     pokeMikke(target);
+    return;
+  }
+  if (action === "shop-group" || action === "shop-category") {
+    if (action === "shop-group") shopGroup = id;
+    else shopCategories[shopGroup] = id;
+    render();
+    byId("main").querySelector(`[data-action="${action}"][data-id="${id}"]`)?.focus({ preventScroll: true });
     return;
   }
   if (editActions.has(action)) {

@@ -27,6 +27,12 @@ FILES = {
     "/assets/mikke-side-eye.png",
     "/assets/shop-cushion.png",
     "/assets/shop-bow.png",
+    "/assets/shop-plant.png",
+    "/assets/shop-lamp.png",
+    "/assets/shop-curtain.png",
+    "/assets/shop-dresser.png",
+    "/assets/shop-hat.png",
+    "/assets/shop-scarf.png",
 }
 
 
