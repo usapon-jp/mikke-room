@@ -250,6 +250,8 @@ function applyRoomView() {
   const art = room.querySelector(".room-art");
   art.style.transform = `translate3d(${roomView.x}px, ${roomView.y}px, 0) scale(${roomView.scale})`;
   setLayerPosition(room.querySelector(".mascot"), mikkePosition);
+  const table = room.querySelector(".room-table");
+  if (table) table.style.setProperty("--table-wall-limit", `${tableWallLimit(table)}%`);
 }
 function followRoomView(room) {
   const x = (room.clientWidth * .52 - roomView.x) / (room.clientWidth * roomView.scale) * 100;
@@ -272,11 +274,20 @@ function pairGeometry(room) {
     distance: Math.max(1, Math.hypot(second.x - first.x, second.y - first.y)),
   };
 }
-function moveFurniture(drag, x, y) {
-  setLayerPosition(drag.element, {
+function tableWallLimit(table) {
+  const { clientWidth, clientHeight } = table.closest("#room");
+  // The two backgrounds are 960 × 1440, centered and cropped with cover.
+  const artHeight = Math.max(clientHeight, clientWidth * 1.5);
+  const floorLine = (clientHeight - artHeight) / 2 + artHeight * (839 / 1536);
+  const paddingBelowFeet = table.offsetHeight * (8 / 401);
+  return (floorLine + paddingBelowFeet + 1) / clientHeight * 100;
+}
+function boundFurniture(element, x, y) {
+  const wall = element.dataset.furniture === "table" ? tableWallLimit(element) : 65;
+  return {
     x: limit(x, 15, 85),
-    y: limit(y, 65, 94),
-  });
+    y: limit(y, wall, 94),
+  };
 }
 function selectFurniture(element) {
   selectedFurniture = element.dataset.furniture;
@@ -298,7 +309,7 @@ document.addEventListener("keydown", event => {
   const id = element.dataset.furniture;
   const position = layerPosition(id);
   const [dx, dy] = moves[event.key];
-  const next = { x: limit(position.x + dx, 15, 85), y: limit(position.y + dy, 65, 94) };
+  const next = boundFurniture(element, position.x + dx, position.y + dy);
   setLayerPosition(element, next);
   state.settings.positions[id] = next;
   save();
@@ -323,7 +334,8 @@ document.addEventListener("pointerdown", event => {
   if (!decorating || !element || roomGesture) return;
   selectFurniture(element);
   const id = element.dataset.furniture;
-  const start = layerPosition(id);
+  const position = layerPosition(id);
+  const start = boundFurniture(element, position.x, position.y);
   furnitureDrag = { id, element, start, pointer: event.pointerId, x: event.clientX, y: event.clientY };
   room.setPointerCapture(event.pointerId);
 });
@@ -341,9 +353,10 @@ document.addEventListener("pointermove", event => {
     roomGesture.changed ||= Math.abs(roomView.x - origin.x) + Math.abs(roomView.y - origin.y) > 4 || Math.abs(roomView.scale - origin.scale) > .025;
   } else if (furnitureDrag?.pointer === event.pointerId) {
     const drag = furnitureDrag;
-    moveFurniture(drag,
+    const next = boundFurniture(drag.element,
       drag.start.x + (event.clientX - drag.x) / (room.clientWidth * roomView.scale) * 100,
       drag.start.y + (event.clientY - drag.y) / (room.clientHeight * roomView.scale) * 100);
+    setLayerPosition(drag.element, next);
   }
 });
 function endRoomPointer(event) {

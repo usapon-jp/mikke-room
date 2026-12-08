@@ -151,7 +151,13 @@ h1 { font-size: clamp(20px, 5.3vw, 26px); letter-spacing: .10em; }
   transform: translate(-50%, -100%) scaleX(var(--layer-flip, 1));
 }
 .room-rug { width: 88%; }
-.room-table { z-index: 2; width: 34%; filter: drop-shadow(0 3px 2px #90636340); }
+.room-table {
+  z-index: 2;
+  top: max(var(--layer-y), var(--table-wall-limit, 55%));
+  width: 34%;
+  aspect-ratio: 520 / 401;
+  filter: drop-shadow(0 3px 2px #90636340);
+}
 .is-decorating [data-furniture] { pointer-events: auto; cursor: grab; }
 .is-decorating [data-furniture].selected { outline: 2px dashed #795479; outline-offset: 2px; border-radius: 12px; }
 .is-decorating .mascot { pointer-events: none; }
