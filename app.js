@@ -164,10 +164,10 @@ function setLayerPosition(element, point) {
   element.style.setProperty("--layer-x", `${point.x}%`);
   element.style.setProperty("--layer-y", `${point.y}%`);
 }
-function furnitureLayer(item, className) {
+function furnitureLayer(item, className, asset = item.asset) {
   const position = layerPosition(item.id);
   const selected = decorating && selectedFurniture === item.id;
-  return `<img class="${className}${selected ? " selected" : ""}" src="${item.asset}" alt="${item.title}" data-furniture="${item.id}"${item.placement ? ` data-placement="${item.placement}"` : ""}
+  return `<img class="${className}${selected ? " selected" : ""}" src="${asset}" alt="${item.title}" data-furniture="${item.id}"${item.placement ? ` data-placement="${item.placement}"` : ""}
     style="--layer-x:${position.x}%;--layer-y:${position.y}%;--layer-flip:${state.settings.flipped[item.id] ? -1 : 1}" draggable="false" ${decorating ? 'tabindex="0"' : ""}>`;
 }
 const clock = (ms, up = false) => {
@@ -444,7 +444,7 @@ function pairGeometry(room) {
 }
 function roomPicturePoint(room, x, y) {
   const { clientWidth, clientHeight } = room;
-  // The two backgrounds are 960 × 1440, centered and cropped with cover.
+  // All room backgrounds are 960 × 1440, centered and cropped with cover.
   const artHeight = Math.max(clientHeight, clientWidth * 1.5);
   const artWidth = artHeight / 1.5;
   return {
@@ -669,13 +669,15 @@ function renderHome() {
     lastFocus() ? "おかえり。今日のがんばり、見てたよ！" :
       state.settings.name ? `${escape(state.settings.name)}さん、いっしょにやってみる？` : "いっしょに、ちょっとだけやってみる？");
   const theme = roomTheme();
-  const accent = roomAccentChoice();
-  return `<section class="room" id="room" data-theme="${theme}" data-accent="${accent === "match" ? theme : accent}" data-light="${roomLight(Date.now())}">
+  const choice = roomAccentChoice();
+  const accent = choice === "match" ? theme : choice;
+  const tableAsset = accent === "original" ? undefined : "assets/room-table-" + accent + ".png";
+  return `<section class="room" id="room" data-theme="${theme}" data-accent="${accent}" data-light="${roomLight(Date.now())}">
     <div class="scene-title">${icon("ribbon")}<h1>${escape(roomName())}</h1><p>きょうも、いっしょに。</p></div>
     <div class="bubble" id="greeting">${message}</div>
     <div class="room-art ${decorating ? "is-decorating" : ""}">
       ${roomLayers.filter(layer => state.settings.layers.includes(layer.id)).map(layer =>
-        furnitureLayer(layer, `room-layer room-${layer.id}`)).join("")}
+        furnitureLayer(layer, `room-layer room-${layer.id}`, layer.id === "table" ? tableAsset : undefined)).join("")}
       <button type="button" class="mascot ${cheering ? "celebrate" : ""}" data-action="greet" aria-label="${escape(mascotName())}に話しかける">${mikke(isDaikon() ? `大根の姿の${escape(mascotName())}` : `白くて丸い、大福みたいな${escape(mascotName())}`)}</button>
       ${furniture.map(item => furnitureLayer(item, `room-decoration room-good-${item.id}`)).join("")}
     </div>

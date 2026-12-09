@@ -54,12 +54,11 @@ svg { width: 21px; height: 21px; flex: none; vertical-align: middle; }
 .points svg, .reward-points svg { color: #a36726; fill: #edbb71; width: 15px; height: 15px; }
 main { padding-inline: 15px; }
 .room {
-  --room-art: url("assets/room-day.jpg");
-  --room-light: linear-gradient(145deg, #a091bc48, #4630634d);
-  --room-accessory-tone: saturate(1);
-  --room-rug-tone: var(--room-accessory-tone);
-  --wall-tint: #c4ad98e8;
-  --floor-tint: #b99479eb;
+  --room-day: url("assets/room-beige-day.jpg");
+  --room-night: url("assets/room-beige-night.jpg");
+  --room-art: var(--room-day);
+  --room-light: linear-gradient(145deg, #28253824, transparent 70%);
+  --room-rug-tone: saturate(1);
   --room-frame: #fdf7ed;
   --room-card: #fff5e8ee;
   --room-ink: #745e50;
@@ -84,44 +83,35 @@ main { padding-inline: 15px; }
   content: "";
   position: absolute;
   inset: 0;
-  background: var(--room-light), linear-gradient(var(--wall-tint) 0 54.5%, var(--floor-tint) 54.5%), var(--room-art) center / cover no-repeat;
-  background-blend-mode: normal, color, normal;
+  background: var(--room-light), var(--room-art) center / cover no-repeat;
   pointer-events: none;
 }
 .room[data-theme="blue"] {
-  --wall-tint: #91a6b8eb;
-  --floor-tint: #bb9e87eb;
+  --room-day: url("assets/room-blue-day.jpg");
+  --room-night: url("assets/room-blue-night.jpg");
   --room-frame: #edf1f2;
   --room-card: #f2f7f8ed;
   --room-ink: #496372;
   --room-ribbon: #728f9f;
 }
 .room[data-theme="green"] {
-  --wall-tint: #819b79fa;
-  --floor-tint: #b4a087f5;
+  --room-day: url("assets/room-green-day.jpg");
+  --room-night: url("assets/room-green-night.jpg");
   --room-frame: #f0f2e8;
   --room-card: #f4f6e9ed;
   --room-ink: #51684c;
   --room-ribbon: #839677;
 }
-.room[data-theme="green"] .room-art::before {
-  background: linear-gradient(var(--wall-tint) 0 54.5%, var(--floor-tint) 54.5%), var(--room-light), var(--room-art) center / cover no-repeat;
-  background-blend-mode: color, normal, normal;
+.room[data-accent="beige"] { --room-rug-tone: grayscale(1) sepia(.18); }
+.room[data-accent="blue"] { --room-rug-tone: grayscale(1) sepia(.18) hue-rotate(165deg); }
+.room[data-accent="green"] { --room-rug-tone: grayscale(1) sepia(.08); }
+.room[data-light="night"] {
+  --room-art: var(--room-night);
+  --room-light: linear-gradient(150deg, #201b3a42, #24203712);
 }
-.room[data-theme="green"][data-light="evening"] {
-  --room-light: linear-gradient(135deg, #e3bd894d, #c294752e 48%, #7c725842);
-}
-.room[data-accent="beige"] { --room-accessory-tone: grayscale(.8) sepia(.28); }
-.room[data-accent="blue"] { --room-accessory-tone: grayscale(.84) sepia(.38) hue-rotate(151deg) saturate(.9); }
-.room[data-accent="green"] {
-  --room-accessory-tone: grayscale(.78) sepia(.4) hue-rotate(53deg) saturate(.9);
-  --room-rug-tone: grayscale(1) sepia(.16);
-}
-.room[data-light="night"] { --room-art: url("assets/room-night.jpg"); }
-.room[data-light="dawn"] { --room-light: linear-gradient(145deg, #61579768, #a986bb48 48%, #f4b1b43b); }
-.room[data-light="morning"] { --room-light: linear-gradient(125deg, #ffdfab70, transparent 67%); }
-.room[data-light="day"] { --room-light: linear-gradient(145deg, #fffbf04a, transparent 65%); }
-.room[data-light="evening"] { --room-light: linear-gradient(135deg, #ec995a77, #d28b9166 46%, #a0669b40); }
+.room[data-light="morning"] { --room-light: linear-gradient(125deg, #fff0d738, transparent 67%); }
+.room[data-light="day"] { --room-light: linear-gradient(145deg, #fffaf022, transparent 65%); }
+.room[data-light="evening"] { --room-light: linear-gradient(135deg, #ffcc952b, transparent 53%, #2c243733); }
 .scene-title, .bubble { pointer-events: none; transition: opacity .3s ease; }
 .scene-title.tucked, .bubble.tucked { opacity: 0; }
 .scene-title {
@@ -198,7 +188,7 @@ h1 { font-size: clamp(20px, 5.3vw, 26px); letter-spacing: .10em; }
 .mikke-sprite .mikke-outfit-hat { left: 29%; top: -25%; width: 51%; transform: rotate(7deg); }
 .mikke-sprite .mikke-outfit-neck { left: 18%; top: 61%; width: 62%; }
 .mikke-sprite:has(.mikke-outfit-neck) .mikke-outfit-ribbon { left: 73%; top: 47%; width: 23%; }
-.room-decoration { z-index: 1; width: 16%; filter: var(--room-accessory-tone) drop-shadow(0 3px 2px #90636340); }
+.room-decoration { z-index: 1; width: 16%; filter: drop-shadow(0 3px 2px #90636340); }
 .room-layer, .room-decoration {
   position: absolute;
   pointer-events: none;
@@ -213,7 +203,6 @@ h1 { font-size: clamp(20px, 5.3vw, 26px); letter-spacing: .10em; }
   width: var(--curtain-width, 23%);
   height: var(--curtain-height, 11%);
   object-fit: fill;
-  filter: var(--room-accessory-tone);
 }
 .room-art:has(.room-good-gingham-curtain)::after {
   content: "";
@@ -231,13 +220,13 @@ h1 { font-size: clamp(20px, 5.3vw, 26px); letter-spacing: .10em; }
 .room-good-dome-lamp { z-index: 2; width: 12%; }
 .room-good-candle { z-index: 2; width: 5%; }
 .room-good-diffuser { z-index: 2; width: 6%; }
-.room-good-garland { z-index: 0; width: 104%; filter: var(--room-accessory-tone); }
+.room-good-garland { z-index: 0; width: 104%; }
 .room-good-hanging-vine { width: 18%; }
 .room-good-wall-prints { width: 14%; }
 .room-good-pillow-set { width: 33%; }
 .room-good-bow-pillow { width: 25%; }
 .room[data-light="night"] :is(.room-good-garland, .room-good-dome-lamp, .room-good-bunny-lamp, .room-good-candle) {
-  filter: var(--room-accessory-tone) drop-shadow(0 0 6px #ffcf83a0);
+  filter: drop-shadow(0 0 6px #ffcf83a0);
 }
 .room-rug { width: 88%; filter: var(--room-rug-tone); }
 .room-table {
@@ -245,7 +234,7 @@ h1 { font-size: clamp(20px, 5.3vw, 26px); letter-spacing: .10em; }
   top: max(var(--layer-y), var(--table-wall-limit, 55%));
   width: 34%;
   aspect-ratio: 520 / 401;
-  filter: var(--room-accessory-tone) drop-shadow(0 3px 2px #90636340);
+  filter: drop-shadow(0 3px 2px #90636340);
 }
 .is-decorating [data-furniture] { pointer-events: auto; cursor: grab; }
 .is-decorating [data-furniture].selected { outline: 2px dashed #795479; outline-offset: 2px; border-radius: 12px; }
@@ -273,7 +262,7 @@ h1 { font-size: clamp(20px, 5.3vw, 26px); letter-spacing: .10em; }
 }
 .decor-items .actions > button { flex: 1 1 92px; padding-inline: 5px; }
 .room[data-light="night"] .room-layer, .room[data-light="dawn"] .room-layer {
-  filter: var(--room-accessory-tone) brightness(.9) saturate(.87) drop-shadow(0 3px 2px #70547135);
+  filter: brightness(.9) saturate(.87) drop-shadow(0 3px 2px #70547135);
 }
 .room:is([data-light="night"], [data-light="dawn"]) .room-rug {
   filter: var(--room-rug-tone) brightness(.9) saturate(.87) drop-shadow(0 3px 2px #70547135);
