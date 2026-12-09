@@ -170,6 +170,18 @@ h1 { font-size: clamp(20px, 5.3vw, 26px); letter-spacing: .10em; }
 }
 .mikke-sprite { display: block; position: relative; transform-origin: 50% 98%; }
 .mikke-sprite img { width: 100%; height: auto; }
+.mikke-sprite .daikon-body {
+  /* Follow the inked lower edge of the 500 × 425 sprite past the pale spill. */
+  clip-path: polygon(
+    0% 0%, 100% 0%, 100% 84%, 96.8% 84%,
+    96.2% 87.29%, 96% 89.65%, 95.6% 91.29%, 95% 92.24%,
+    94% 93.18%, 92.8% 93.88%, 91% 94.35%, 88.8% 94.59%,
+    86.8% 94.35%, 84.8% 93.88%, 82.4% 93.18%, 80.6% 93.18%,
+    78% 93.88%, 75.6% 94.59%, 73.2% 95.29%, 69.8% 96%,
+    66.2% 96.47%, 61.8% 96.94%, 56.4% 96.94%, 52% 96.71%,
+    49.4% 96.47%, 47% 96%, 43.8% 100%, 0% 100%
+  );
+}
 .mikke-sprite .daikon-hand {
   position: absolute;
   left: 62.78%;
@@ -384,7 +396,7 @@ h1 { font-size: clamp(20px, 5.3vw, 26px); letter-spacing: .10em; }
   border-radius: 50%;
   background: var(--nav-mark);
 }
-.page-banner { min-height: 124px; position: relative; display: grid; align-content: center; overflow: hidden; border-radius: 24px; padding: 17px; background: linear-gradient(90deg, #f8e9f2 15%, #f8e9f2e8 40%, #f8e9f25e 100%), url("assets/room.jpg") center 43% / cover; border: 2px solid #fff8fa; box-shadow: 0 0 0 1px var(--line); }
+.page-banner { min-height: 124px; position: relative; display: grid; align-content: center; overflow: hidden; border-radius: 24px; padding: 17px; background: #fbf5f3; border: 2px solid #fff8fa; box-shadow: 0 0 0 1px var(--line); }
 .page-banner h1, .page-banner p { position: relative; z-index: 1; width: fit-content; max-width: calc(100% - 94px); }
 .page-banner p { margin-top: 4px; color: var(--sub); font-size: 12px; letter-spacing: .04em; }
 .page-banner .banner-art, .page-banner .mikke-button {

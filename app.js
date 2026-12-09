@@ -205,7 +205,7 @@ function mikke(alt, resting = false) {
   }
   const daikon = character === "daikon";
   return `<span class="mikke-sprite">
-  <img class="mikke-body" src="assets/${character}-body.png" alt="${alt}" width="500" height="${daikon ? 425 : 418}">
+  <img class="mikke-body${daikon ? " daikon-body" : ""}" src="assets/${character}-body.png" alt="${alt}" width="500" height="${daikon ? 425 : 418}">
   ${daikon ? '<img class="daikon-hand" src="assets/daikon-hand.png" alt="">' : ""}
   <img class="mikke-expression mikke-neutral" src="assets/${character}-${resting ? daikon ? "blink" : "sleepy" : "neutral"}.png" alt="">
   ${resting ? "" : `<img class="mikke-expression mikke-blink" src="assets/${character}-blink.png" alt="">`}
