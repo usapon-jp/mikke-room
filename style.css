@@ -530,3 +530,13 @@ legend { font-size: 12px; font-weight: 500; }
 @media (max-height: 710px) {
   .topbar { min-height: 58px; padding-block: calc(6px + env(safe-area-inset-top)) 6px; }
 }
+
+.routine-reminder { margin-bottom: 12px; }
+.routine-reminder h2 { font-size: 16px; }
+.routine-video-fields { display: grid; gap: 6px; }
+.routine-video-name { overflow-wrap: anywhere; }
+.routine-video-fields button { justify-self: start; }
+#routine-player h2 { overflow-wrap: anywhere; }
+#routine-player video { width: 100%; max-height: 65dvh; margin-block: 10px; background: #211b20; }
+#routine-player .actions { justify-content: end; }
+#routine-player form { margin-top: 0; }

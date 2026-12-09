@@ -19,6 +19,7 @@ FILES = {
     "/style.css",
     "/app.js",
     "/timer-bgm.js",
+    "/routine-video.js",
     "/assets/audio/study-bgm-1.mp3",
     "/assets/audio/study-bgm-2.mp3",
     "/assets/audio/study-bgm-3.mp3",

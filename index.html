@@ -9,7 +9,7 @@
   <link rel="icon" href="assets/mikke-face.png">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/mikke-icon-180.png">
-  <link rel="stylesheet" href="style.css?v=timer-bgm-5">
+  <link rel="stylesheet" href="style.css?v=routine-video-1">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="ja_JP">
   <meta property="og:title" content="ミッケのおへや">
@@ -22,7 +22,8 @@
   <meta name="twitter:card" content="summary_large_image">
   <title>ミッケのおへや</title>
   <script src="timer-bgm.js?v=timer-bgm-5" defer></script>
-  <script src="app.js?v=timer-bgm-5" defer></script>
+  <script src="routine-video.js?v=1" defer></script>
+  <script src="app.js?v=routine-video-1" defer></script>
 </head>
 <body>
   <div class="app">
@@ -32,6 +33,12 @@
   </div>
   <dialog id="editor" aria-labelledby="editor-title"></dialog>
   <dialog id="reward" aria-labelledby="reward-title"></dialog>
+  <dialog id="routine-player" aria-labelledby="routine-player-title">
+    <h2 id="routine-player-title"></h2>
+    <video controls playsinline preload="metadata" hidden></video>
+    <p id="routine-player-status" role="status" class="hint"></p>
+    <div class="actions"><form method="dialog"><button>閉じる</button></form></div>
+  </dialog>
   <div id="announcer" class="sr-only" role="status"></div>
 </body>
 </html>

@@ -92,6 +92,7 @@ function load() {
   catch { return initial(); }
 }
 let state = load();
+let routineVideoDraft;
 let timerMode = state.presetRun?.preset.id ?? (state.stopwatch ? "watch" : "five");
 let page = state.presetRun || state.stopwatch ? "timer" : state.routineRun ? "routine" : "home";
 let shopReturn = "home";
@@ -115,12 +116,17 @@ const mikkePosition = { x: 52.5, y: 85 };
 let followTimeout;
 
 function save() {
-  try { localStorage.setItem(key, JSON.stringify(state)); }
+  try {
+    localStorage.setItem(key, JSON.stringify(state));
+    storageAvailable = true;
+    return true;
+  }
   catch {
     storageAvailable = false;
     byId("announcer").textContent = "端末への保存ができません。この画面を閉じると記録が消えます。";
     const warning = byId("storage-warning");
     if (warning) warning.hidden = false;
+    return false;
   }
 }
 const uid = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -212,7 +218,16 @@ function startRoutine(routine, now) {
   routineChoice = routine.id;
   state.routineRun = { id: uid(), routine, index: 0, started: now, end: now + routine.steps[0].minutes * minute };
   state.startedDays[routine.id] = dateKey(now);
+  delete state.routineReminders?.[routine.id];
 }
+function clearRoutineRun() {
+  const video = state.routineRun?.routine.video;
+  state.routineRun = null;
+  if (video && !state.routines.some(routine => routine.video?.id === video.id)) {
+    routineVideos.remove(video.id).catch(() => {});
+  }
+}
+
 function advanceStep(now) {
   const run = state.routineRun;
   run.index += 1;
@@ -220,10 +235,74 @@ function advanceStep(now) {
   if (step) run.end = now + step.minutes * minute;
   else {
     record({ id: run.id, type: "routine", name: run.routine.name, at: now, steps: run.index });
-    state.routineRun = null;
+    clearRoutineRun();
     byId("announcer").textContent = "ルーティンを完了しました。";
   }
 }
+function routineReminder(now) {
+  return state.routines.find(routine => routine.video &&
+    state.routineReminders?.[routine.id] === dateKey(now));
+}
+
+function renderRoutineReminder(now) {
+  const routine = routineReminder(now);
+  const waiting = Boolean(state.routineRun);
+  if (!routine) return "";
+  return `<section class="card routine-reminder" aria-label="ルーティンのお知らせ">
+    <h2>${escape(routine.name)}の時間です</h2>
+    ${waiting ? '<p class="hint">実行中のルーティンが終わると開始できます。</p>' : ""}
+    <div class="actions">${button("start-routine", "動画を見て始める", "primary", "play", `data-id="${escape(routine.id)}" ${waiting ? "disabled" : ""}`)}
+    ${button("dismiss-routine-reminder", "閉じる", "plain", "", `data-id="${escape(routine.id)}"`)}</div>
+  </section>`;
+}
+
+async function playRoutineVideo(routine, start) {
+  const dialog = byId("routine-player");
+  if (dialog.open) return;
+  const video = dialog.querySelector("video");
+  const status = byId("routine-player-status");
+  byId("routine-player-title").textContent = routine.name;
+  status.textContent = "動画を読み込んでいます…";
+  dialog.showModal();
+  const attempt = new AbortController();
+  let videoURL;
+  dialog.addEventListener("close", () => {
+    attempt.abort();
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+    video.hidden = true;
+    if (videoURL) URL.revokeObjectURL(videoURL);
+    showReward();
+  }, { once: true });
+
+  try {
+    const file = await routineVideos.get(routine.video.id);
+    if (!dialog.open || attempt.signal.aborted) return;
+    if (!file) throw new Error("Video missing");
+    videoURL = URL.createObjectURL(file);
+    video.hidden = false;
+    video.src = videoURL;
+    video.addEventListener("error", () => {
+      status.textContent = "この動画を再生できません。編集画面から別の動画に入れ替えてください。";
+    }, { signal: attempt.signal });
+    video.addEventListener("playing", () => {
+      status.textContent = "";
+      if (start && !state.routineRun) {
+        startRoutine(routine, Date.now());
+        navigate("routine");
+        commitAndRender();
+      }
+    }, { once: true, signal: attempt.signal });
+    await video.play();
+  } catch (error) {
+    if (!dialog.open || attempt.signal.aborted) return;
+    status.textContent = error.name === "NotAllowedError"
+      ? "動画の再生ボタンを押してください。"
+      : "この動画を再生できません。編集画面から別の動画に入れ替えてください。";
+  }
+}
+
 function reconcile(now) {
   let changed = false;
   const run = state.presetRun;
@@ -247,12 +326,31 @@ function reconcile(now) {
   const today = new Date(now);
   const weekday = (today.getDay() + 6) % 7;
   const time = `${String(today.getHours()).padStart(2, "0")}:${String(today.getMinutes()).padStart(2, "0")}`;
-  if (!state.routineRun && document.visibilityState === "visible") {
-    const scheduled = state.routines.find(routine => routine.scheduled && routine.time === time && routine.days.includes(weekday) && state.startedDays[routine.id] !== dateKey(now));
-    if (scheduled) {
-      startRoutine(scheduled, now);
-      if (!sessionActive(page) && !byId("editor").open && !byId("reward").open) navigate("routine");
-      byId("announcer").textContent = `${scheduled.name}を開始しました。`;
+  const day = dateKey(now);
+  for (const [id, reminderDay] of Object.entries(state.routineReminders ?? {})) {
+    if (reminderDay === day) continue;
+    delete state.routineReminders[id];
+    changed = true;
+  }
+  if (document.visibilityState === "visible") {
+    const scheduled = state.routines.filter(routine => routine.scheduled && routine.time === time &&
+      routine.days.includes(weekday) && state.startedDays[routine.id] !== day);
+    const videoRoutines = scheduled.filter(routine => routine.video);
+    if (videoRoutines.length) {
+      state.routineReminders ??= {};
+      for (const routine of videoRoutines) {
+        state.routineReminders[routine.id] = day;
+        state.startedDays[routine.id] = day;
+      }
+      navigator.vibrate?.([250, 120, 250]);
+      byId("announcer").textContent = `${videoRoutines[0].name}の時間です。`;
+      changed = true;
+    }
+    const plain = scheduled.find(routine => !routine.video);
+    if (plain && !state.routineRun && !byId("routine-player").open) {
+      startRoutine(plain, now);
+      if (!sessionActive(page) && !byId("editor").open && !byId("reward").open && !byId("routine-player").open) navigate("routine");
+      byId("announcer").textContent = `${plain.name}を開始しました。`;
       changed = true;
     }
   }
@@ -550,7 +648,7 @@ function render() {
     return button("navigate", `<span>${label}</span>`, "", symbol, `data-page="${id}"${current}${active}`);
   }).join("");
   byId("main").innerHTML = `<p id="storage-warning" role="status" class="hint" ${storageAvailable ? "hidden" : ""}>端末に保存できません。この画面を閉じると記録が消えます。</p>` +
-    ({ home: renderHome, timer: renderTimer, routine: renderRoutine, sleep: renderSleep, records: renderRecords, shop: renderShop })[page]();
+    renderRoutineReminder(Date.now()) + ({ home: renderHome, timer: renderTimer, routine: renderRoutine, sleep: renderSleep, records: renderRecords, shop: renderShop })[page]();
   updateClocks(Date.now());
   updateRoom(Date.now());
   applyRoomView();
@@ -818,6 +916,7 @@ function renderRoutine() {
       <div class="session-clock">${dial("routine-dial", "routine-value", step.auto ? "時間になると自動で進みます" : "手動で完了", mikkeButton("ready"))}</div>
       <div class="session-footer">
         <div class="actions">${step.auto ? "" : button("complete-step", finish, "primary", "check")}${button("cancel-routine", "中止")}</div>
+        ${routine.video ? button("replay-routine-video", "動画を再生", "secondary", "play") : ""}
         <div class="session-next">${icon(next ? "routine" : "check")}
           <span>${next ? `次は ${escape(next.name)}` : "最後のステップ"}</span>${next ? `<small>${next.minutes}分</small>` : ""}
         </div>
@@ -829,12 +928,13 @@ function renderRoutine() {
   return banner("ルーティン", "行動を順番に進めよう", "ready") + `<div class="stack">
     <section class="card"><div class="section-head"><h2>${escape(routine.name)}</h2>
     ${iconButton("edit-routine", "ルーティンを編集", "pencil", `data-id="${escape(routine.id)}"`)}</div>
-    <div class="tags"><span class="tag">${days}</span><span class="tag">${escape(routine.time)}</span><span class="tag">${routine.scheduled ? "時刻に自動開始" : "手動で開始"}</span></div>
+    <div class="tags"><span class="tag">${days}</span><span class="tag">${escape(routine.time)}</span><span class="tag">${routine.scheduled ? (routine.video ? "時刻にお知らせ" : "時刻に自動開始") : "手動で開始"}</span></div>
     <div class="list">${routine.steps.map((step, index) =>
       `<div class="row"><div class="item-main">${tile("routine")}
         <div><strong>${index + 1}. ${escape(step.name)}</strong><small>${step.minutes}分 · ${step.auto ? "自動進行" : "手動完了"}</small></div></div></div>`
     ).join("")}</div>
-    <div class="actions routine-actions">${button("start-routine", "今すぐ始める", "primary", "play", `data-id="${escape(routine.id)}"`)}</div></section>
+    ${routine.video ? `<p class="hint routine-video-name">動画　${escape(routine.video.name)}</p>` : ""}
+    <div class="actions routine-actions">${button("start-routine", routine.video ? "動画を見て始める" : "今すぐ始める", "primary", "play", `data-id="${escape(routine.id)}"`)}</div></section>
     <section class="card"><div class="section-head"><h2>ルーティン一覧</h2>${iconButton("add-routine", "ルーティンを追加", "plus")}</div>
       <div class="list">${state.routines.map(item => `<div class="row">${button("pick-routine", escape(item.name), "plain", "routine", `data-id="${escape(item.id)}" aria-pressed="${item.id === routine.id}"`)}<small>${escape(item.time)} · ${item.steps.length}ステップ</small></div>`).join("")}</div></section>
     </div>`;
@@ -978,7 +1078,7 @@ function updateClocks(now) {
 function showReward() {
   const latest = lastFocus();
   const reward = byId("reward");
-  if (!latest || state.shownReward === latest.id || document.visibilityState !== "visible" || byId("editor").open || reward.open) return;
+  if (!latest || state.shownReward === latest.id || document.visibilityState !== "visible" || byId("editor").open || reward.open || byId("routine-player").open) return;
   reward.dataset.record = latest.id;
   reward.innerHTML = `<div class="reward-points">${icon("star")} ＋${latest.points} pt</div>
     <div class="reward-mascot">${mikke(`にっこりして跳ねる${escape(mascotName())}`)}</div>
@@ -1011,6 +1111,7 @@ function readDraft() {
   return {
     id: form.dataset.id, name: data.get("name"), time: data.get("time"),
     days: data.getAll("day").map(Number), scheduled: data.has("scheduled"),
+    video: state.routines.find(item => item.id === form.dataset.id)?.video,
     steps: data.getAll("step-name").map((name, index) => ({
       name, minutes: data.getAll("step-minutes")[index], auto: data.getAll("step-mode")[index] === "auto",
     })),
@@ -1024,7 +1125,14 @@ function routineEditor(routine, focusIndex) {
     <fieldset><legend>曜日</legend><div class="day-pills">${weekdays.map((day, index) =>
       `<label>${day}<input type="checkbox" name="day" value="${index}" ${routine.days.includes(index) ? "checked" : ""}></label>`).join("")}</div></fieldset>
     <label>開始時刻<input type="time" name="time" required value="${escape(routine.time)}"></label>
-    <label class="inline-check"><input type="checkbox" name="scheduled" ${routine.scheduled ? "checked" : ""}>画面を開いているとき、設定時刻に自動開始</label>
+    <label class="inline-check"><input type="checkbox" name="scheduled" ${routine.scheduled ? "checked" : ""}>画面を開いているとき、設定時刻にお知らせ・開始</label>
+    <div class="routine-video-fields">
+      <label>ルーティン動画（1本）<input type="file" name="routine-video" accept="video/*,.mp4,.mov,.m4v,.webm"></label>
+      <p id="routine-video-name" class="hint routine-video-name"></p>
+      ${button("remove-routine-video", "動画を外す", "plain", "minus", 'id="remove-routine-video" hidden')}
+      <p class="hint">動画付きの場合は、時刻になるとお知らせし、再生するまで待ちます。</p>
+      <p id="routine-video-error" class="hint" role="status"></p>
+    </div>
     <fieldset><legend>行動の順番</legend>${routine.steps.map((step, index) => `
       <div class="step-fields"><div class="spread"><strong>ステップ ${index + 1}</strong><div class="step-buttons">
       ${iconButton("move-step-up", `ステップ ${index + 1} を上へ`, "up", `data-index="${index}" ${index === 0 ? "disabled" : ""}`)}
@@ -1036,9 +1144,16 @@ function routineEditor(routine, focusIndex) {
       <option value="auto" ${step.auto ? "selected" : ""}>自動進行</option></select></label></div></div>`).join("")}</fieldset>
     ${button("add-step", "行動を追加", "plain", "plus", routine.steps.length >= 20 ? "disabled" : "")}
     <div class="actions">${button("close-editor", "戻る")}<button type="submit" class="primary">保存</button></div></form>`;
+  updateRoutineVideoDraft(routine);
   if (!editor.open) editor.showModal();
   if (focusIndex != null) editor.querySelectorAll('input[name="step-name"]')[focusIndex]?.focus();
 }
+function updateRoutineVideoDraft(routine) {
+  const name = routineVideoDraft === null ? "" : routineVideoDraft?.name ?? routine.video?.name;
+  byId("routine-video-name").textContent = name || "動画なし";
+  byId("remove-routine-video").hidden = !name;
+}
+
 function changeSteps(action, index) {
   const draft = readDraft();
   const steps = draft.steps;
@@ -1086,7 +1201,7 @@ function toggleTimer(now) {
 const guideSteps = [
   ["home", "おへや", '#nav [data-page="home"]', "つつくと、にっこり跳ねます。部屋は時間帯で明るさが変わります。"],
   ["timer", "タイマー", '#nav [data-page="timer"]', "「5分だけ」を選んでスタート。集中が終わると5ポイント。長さの変更やストップウォッチも使えます。"],
-  ["routine", "ルーティン", '#nav [data-page="routine"]', "行動を順番に登録できます。時間で自動で進むか、自分で「完了」を押して進むかも選べます。"],
+  ["routine", "ルーティン", '#nav [data-page="routine"]', "行動を順番に登録できます。動画を1本登録すると、設定時刻のお知らせから動画を見て始められます。"],
   ["moon", "おやすみ", '#nav [data-page="sleep"]', "寝る時間と起きる時間の目標を決め、「おやすみ」「おはよう」で実際の時刻を記録できます。"],
   ["records", "記録", '#nav [data-page="records"]', "集中・ルーティン・おやすみの記録を見返せます。"],
   ["star", "ポイント交換所", "#header .points", "ためたポイントで、部屋に飾る家具や着せ替えと交換できます。"],
@@ -1191,6 +1306,14 @@ document.addEventListener("click", event => {
   const target = event.target.closest("button[data-action]");
   if (!target) return;
   const { action, id, index, page: destination } = target.dataset;
+  if (byId("editor").dataset.routineBusy) return;
+  if (action === "remove-routine-video") {
+    routineVideoDraft = null;
+    byId("editor").querySelector('[name="routine-video"]').value = "";
+    byId("routine-video-error").textContent = "";
+    updateRoutineVideoDraft(readDraft());
+    return;
+  }
   if (action.startsWith("bgm-")) {
     reconcile(Date.now());
     handleBgmAction(action, id, index);
@@ -1208,6 +1331,7 @@ document.addEventListener("click", event => {
     return;
   }
   if (editActions.has(action)) {
+    if (action === "add-routine" || action === "edit-routine") routineVideoDraft = undefined;
     editAction(action, id, Number(index));
     return;
   }
@@ -1259,13 +1383,21 @@ document.addEventListener("click", event => {
       break;
     }
     case "pick-routine": routineChoice = id; break;
-    case "start-routine": startRoutine(state.routines.find(item => item.id === id), now); break;
+    case "start-routine": {
+      if (state.routineRun) break;
+      const routine = state.routines.find(item => item.id === id);
+      if (routine.video) playRoutineVideo(routine, true);
+      else startRoutine(routine, now);
+      break;
+    }
+    case "replay-routine-video": playRoutineVideo(state.routineRun.routine, false); break;
+    case "dismiss-routine-reminder": delete state.routineReminders?.[id]; break;
     case "complete-step": {
       const run = state.routineRun;
       if (run && !run.routine.steps[run.index].auto) advanceStep(now);
       break;
     }
-    case "cancel-routine": state.routineRun = null; break;
+    case "cancel-routine": clearRoutineRun(); break;
     case "sleep-log": {
       const name = id === "bed" ? "おやすみ" : "おはよう";
       if (!state.records.some(item => item.type === id && now - item.at < 1000)) record({ id: uid(), type: id, name, at: now });
@@ -1281,7 +1413,7 @@ document.addEventListener("click", event => {
   }
   commitAndRender();
 });
-document.addEventListener("submit", event => {
+document.addEventListener("submit", async event => {
   const form = event.target;
   const kind = form.dataset.form;
   if (!kind) return;
@@ -1350,9 +1482,43 @@ document.addEventListener("submit", event => {
     }
     draft.name = draft.name.trim();
     draft.steps = draft.steps.map(step => ({ ...step, name: step.name.trim(), minutes: Number(step.minutes) }));
-    const existing = state.routines.findIndex(item => item.id === draft.id);
-    if (existing === -1) state.routines.push(draft);
-    else state.routines[existing] = draft;
+    const editor = byId("editor");
+    if (editor.dataset.routineBusy) return;
+    const previousVideo = draft.video;
+    const file = routineVideoDraft;
+    if (file === null) delete draft.video;
+    if (file) {
+      draft.video = { id: uid(), name: file.name };
+      editor.dataset.routineBusy = "true";
+      const controls = [...form.elements].filter(control => !control.disabled);
+      controls.forEach(control => { control.disabled = true; });
+      byId("routine-video-error").textContent = "動画を保存しています…";
+      try {
+        await routineVideos.put(draft.video.id, file);
+      } catch {
+        byId("routine-video-error").textContent = "動画を保存できませんでした。端末の空き容量を確認するか、短い動画を選んでください。";
+        return;
+      } finally {
+        delete editor.dataset.routineBusy;
+        controls.forEach(control => { control.disabled = false; });
+      }
+    }
+    const previousRoutines = state.routines;
+    const existing = previousRoutines.find(item => item.id === draft.id);
+    state.routines = existing ? previousRoutines.map(item => item.id === draft.id ? draft : item) : [...previousRoutines, draft];
+    if (!save()) {
+      state.routines = previousRoutines;
+      if (file) routineVideos.remove(draft.video.id).catch(() => {});
+      byId("routine-video-error").textContent = "ルーティンを保存できませんでした。";
+      return;
+    }
+    if (previousVideo && previousVideo.id !== draft.video?.id && previousVideo.id !== state.routineRun?.routine.video?.id) {
+      routineVideos.remove(previousVideo.id).catch(() => {});
+    }
+    if (!draft.video || !draft.scheduled || draft.time !== existing?.time ||
+        !draft.days.includes((new Date().getDay() + 6) % 7)) {
+      delete state.routineReminders?.[draft.id];
+    }
     routineChoice = draft.id;
   }
   byId("editor").close();
@@ -1366,6 +1532,16 @@ document.addEventListener("input", event => {
 });
 document.addEventListener("change", event => {
   const field = event.target;
+  if (field.name === "routine-video") {
+    const file = field.files[0];
+    if (!file) return;
+    const accepted = routineVideos.accepts(file);
+    if (accepted) routineVideoDraft = file;
+    field.value = "";
+    byId("routine-video-error").textContent = accepted ? "" : "再生できる動画ファイルを選んでください。";
+    updateRoutineVideoDraft(readDraft());
+    return;
+  }
   if (field.matches("[data-bgm-list]")) {
     timerBgm.set({ listId: field.value });
     bgmListEdit = "";
@@ -1401,6 +1577,10 @@ byId("editor").addEventListener("close", () => {
   showReward();
 });
 byId("editor").addEventListener("cancel", event => {
+  if (byId("editor").dataset.routineBusy) {
+    event.preventDefault();
+    return;
+  }
   if (byId("editor").dataset.intro !== "true" || state.settings.introduced) return;
   event.preventDefault();
   const step = byId("editor").querySelector('[data-form="names"]')?.dataset.step;
