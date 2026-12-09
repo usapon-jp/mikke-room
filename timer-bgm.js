@@ -6,6 +6,8 @@ const timerBgm = (() => {
     name: `やさしいBGM ${number}`,
     source: `assets/audio/study-bgm-${number}.mp3`,
   }));
+  const names = new Intl.Collator("ja", { numeric: true });
+  const compareNames = (left, right) => names.compare(left.name, right.name);
   const metaKey = "mikke-timer-bgm";
   const defaults = { enabled: false, selected: standard[0].id, volume: .6, mode: "one", lists: [], listId: null };
   function readSettings() {
@@ -67,7 +69,7 @@ const timerBgm = (() => {
       transact(ownDatabase, "readonly", target => target.getAll()).catch(() => []),
       ...previousSources.map(source => readPrevious(...source)),
     ]);
-    library = [...standard, ...own, ...previous.flat()];
+    library = [...standard, ...own, ...previous.flat()].sort(compareNames);
   }
   let loading = refreshLibrary();
   function set(changes) {
@@ -77,6 +79,11 @@ const timerBgm = (() => {
     if (player) player.volume = settings.volume;
   }
   const tracks = () => library;
+  function idsByName(ids) {
+    const order = new Map(library.map((track, index) => [track.id, index]));
+    return [...ids].sort((left, right) =>
+      (order.get(left) ?? library.length) - (order.get(right) ?? library.length));
+  }
   const activeList = () => settings.lists.find(list => list.id === settings.listId);
   const selected = () => library.find(track => track.id === settings.selected) ?? standard[0];
   const currentTracks = () => {
@@ -188,7 +195,7 @@ const timerBgm = (() => {
     return files;
   }
   async function importFiles(files) {
-    const ordered = [...files].sort((left, right) => left.name.localeCompare(right.name, "ja", { numeric: true }));
+    const ordered = [...files].sort(compareNames);
     const entries = [];
     for (const file of ordered) {
       const video = videoFile(file);
@@ -302,7 +309,7 @@ const timerBgm = (() => {
     settings = readSettings();
     if (player) player.volume = settings.volume;
   }
-  return { tracks, prefs: () => settings, activeList, currentTracks, selected, set, refresh, ready: () => loading,
+  return { tracks, idsByName, prefs: () => settings, activeList, currentTracks, selected, set, refresh, ready: () => loading,
     filesFromZip, importFiles, importLibrary, remove, play, pause: () => player?.pause(), resume, stop,
     playback: () => playback, paused: () => !player || player.paused, onError: handler => { error = handler; }, idFor };
 })();

@@ -830,6 +830,7 @@ function renderBgmPicker() {
     ${mode !== "one" && !selected.length ? '<p class="hint">プレイリストに入れる曲を選んでください。</p>' : ""}
     <div class="bgm-tracks" aria-label="曲の一覧">${bgmListRows(tracks, active)}</div>
     ${mode === "all" && selected.length > 1 ? `<details class="bgm-order-details" ${orderOpen ? "open" : ""}><summary>再生順を並べ替える</summary>
+      ${button("bgm-order-name", "名前順に並べる", "plain")}
       <ol class="bgm-order">${selected.map((track, index) => `<li><span>${escape(track.name)}</span>
       ${iconButton("bgm-order", "上へ", "up", `data-id="${escape(track.id)}" data-index="-1" ${index === 0 ? "disabled" : ""}`)}
       ${iconButton("bgm-order", "下へ", "down", `data-id="${escape(track.id)}" data-index="1" ${index === selected.length - 1 ? "disabled" : ""}`)}</li>`).join("")}</ol></details>` : ""}
@@ -877,6 +878,10 @@ function chooseBgm(action, id, direction) {
   } else if (action === "bgm-track") {
     if (prefs.mode === "one") timerBgm.set({ selected: id });
     else if (list) changeBgmList({ ...list, ids: list.ids.includes(id) ? list.ids.filter(track => track !== id) : [...list.ids, id] });
+  } else if (action === "bgm-order-name") {
+    if (!list) return;
+    changeBgmList({ ...list, ids: timerBgm.idsByName(list.ids) });
+    bgmMessage("再生順を名前順に並べました。");
   } else if (action === "bgm-order") {
     const ids = [...list.ids];
     const from = ids.indexOf(id);
