@@ -798,10 +798,8 @@ function renderBgmPicker() {
     <label class="bgm-volume">音量<input type="range" data-bgm-volume min="0" max="1" step=".05" value="${volume}"></label>
     <details class="bgm-import" ${importOpen ? "open" : ""}><summary>曲を追加する</summary>
       <div class="actions bgm-list-actions">${button("bgm-import", "曲や動画", "plain", "plus", 'data-id="file"')}
-      ${button("bgm-import", "BGMファイルを読み込む", "plain", "", 'data-id="library"')}
-      ${button("bgm-import-manabi", "まなびタウンから引き継ぐ", "plain")}</div>
+      ${button("bgm-import", "前のタイマーの書き出し", "plain", "", 'data-id="library"')}</div>
       <input type="file" id="bgm-file" accept="audio/*,video/*,.m4a,.mp3,.aac,.wav,.ogg,.mp4,.mov" hidden>
-      <p class="hint">学びタウンの「ミッケ用に書き出す」で保存したBGMファイルを読み込めます。</p>
       <input type="file" id="bgm-library" accept=".json,application/json" hidden>
     </details>
     <p class="hint" id="bgm-notice" role="status" ${bgmNotice ? "" : "hidden"}>${escape(bgmNotice)}</p>
@@ -900,24 +898,6 @@ function handleBgmAction(action, id, index) {
     case "bgm-import":
       if (!editor.dataset.bgmBusy) byId(`bgm-${id}`).click();
       break;
-    case "bgm-import-manabi": {
-      if (editor.dataset.bgmBusy) break;
-      updateBgmLibrary(async () => {
-        const result = await timerBgm.importManabiPlaylists();
-        if (result.status === "not-found") return "このブラウザにプレイリストが見つかりません。学びタウンで書き出したファイルを「BGMファイルを読み込む」から選んでください。";
-        if (result.listId) {
-          timerBgm.set({ listId: result.listId, mode: result.mode });
-          if (timerBgm.playback()?.kind === "preview") timerBgm.stop();
-          startTimerBgm();
-        }
-        const imported = result.added ? `${result.added}件のプレイリストを取り込みました。` :
-          result.listId ? "プレイリストは取り込み済みです。" : "";
-        const missing = result.missing ? `曲が見つからないリストが${result.missing}件あります。` : "";
-        const full = result.full ? "プレイリストの保存枠がいっぱいです。" : "";
-        return imported + missing + full;
-      });
-      break;
-    }
     case "bgm-remove":
       if (editor.dataset.bgmBusy) break;
       if (timerBgm.playback()?.tracks.some(track => track.id === id)) timerBgm.stop();
@@ -1613,11 +1593,8 @@ document.addEventListener("change", event => {
   if (!file || byId("editor").dataset.bgmBusy) return;
   updateBgmLibrary(async () => {
     if (field.id === "bgm-library") {
-      const result = await timerBgm.importLibrary(file);
-      if (typeof result === "number") return result ? `${result}曲を取り込みました。` : "取り込める曲がありませんでした。";
-      if (result.choice) { timerBgm.set(result.choice); applyBgmChoice(); }
-      const skipped = result.skipped ? ` ${result.skipped}件は曲の不足または保存枠の上限で取り込めませんでした。` : "";
-      return `学びタウンから${result.tracks}曲、プレイリスト${result.lists}件を取り込みました。${skipped}`;
+      const count = await timerBgm.importLibrary(file);
+      return count ? `${count}曲を取り込みました。` : "取り込める曲がありませんでした。";
     }
     const track = await timerBgm.importFile(file);
     return `「${track.name}」を取り込みました。`;

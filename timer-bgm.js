@@ -16,9 +16,8 @@ const timerBgm = (() => {
   let library = standard;
   const ownDatabase = "mikke-timer-audio";
   const store = "tracks";
-  const manabiMetaKey = "manabi-bgm-meta";
   const previousSources = [
-    ["manabi-bgm", manabiMetaKey, state => state?.tracks],
+    ["manabi-bgm", "manabi-bgm-meta", state => state?.tracks],
     ["tama-study-timer-bgm", "tama-study-timer-state-v1", state => state?.sound?.customTracks],
     ["usapon-timer-bgm", "usapon-timer-state-v1", state => state?.sound?.customTracks],
   ];
@@ -68,8 +67,7 @@ const timerBgm = (() => {
       transact(ownDatabase, "readonly", target => target.getAll()).catch(() => []),
       ...previousSources.map(source => readPrevious(...source)),
     ]);
-    const copied = new Set(own.map(track => track.id));
-    library = [...standard, ...own, ...previous.flat().filter(track => !copied.has(track.id))];
+    library = [...standard, ...own, ...previous.flat()];
   }
   let loading = refreshLibrary();
   function set(changes) {
@@ -144,7 +142,6 @@ const timerBgm = (() => {
   }
   async function importLibrary(file) {
     const data = JSON.parse(await file.text());
-    if (data?.format === "manabi-bgm-library-v1") return importManabiFile(data);
     const tracks = data?.customTracks ?? data?.sound?.customTracks ?? data?.data?.sound?.customTracks ?? [];
     const entries = [];
     for (const track of tracks) {
@@ -155,89 +152,6 @@ const timerBgm = (() => {
     }
     await addTracks(entries);
     return entries.length;
-  }
-  async function importManabiPlaylists() {
-    const meta = JSON.parse(localStorage.getItem(manabiMetaKey));
-    const source = Array.isArray(meta?.lists) ? meta.lists : Array.isArray(meta?.playlist)
-      ? [{ id: "list-1", name: "わたしのリスト", ids: meta.playlist }] : [];
-    const sourceLists = source.filter(list => Array.isArray(list?.ids) && list.ids.length);
-    if (!sourceLists.length) return { status: "not-found" };
-
-    await loading;
-    const tracksById = new Map(library.map(track => [track.id, track]));
-    const addedLists = [];
-    const copies = new Map();
-    const existingIds = new Set(settings.lists.map(list => list.id));
-    const available = [];
-    let missing = 0;
-    let full = 0;
-
-    for (const [index, list] of sourceLists.entries()) {
-      const id = `manabi-list:${list.id || index}`;
-      if (existingIds.has(id)) {
-        available.push({ sourceId: list.id, id });
-        continue;
-      }
-      const tracks = list.ids.map(sourceId => tracksById.get(sourceId) ??
-        previousSources.map(([db]) => tracksById.get(`${db}:${sourceId}`)).find(Boolean));
-      if (tracks.some(track => !track)) { missing++; continue; }
-      if (settings.lists.length + addedLists.length >= 12) { full++; continue; }
-
-      for (const track of tracks) {
-        if (!track.previous) continue;
-        const { id: trackId, name, kind, blob } = track;
-        copies.set(trackId, { id: trackId, name, kind, blob });
-      }
-      const name = String(list.name || "").trim().slice(0, 16) || "まなびタウンのリスト";
-      addedLists.push({ id, name, ids: tracks.map(track => track.id) });
-      existingIds.add(id);
-      available.push({ sourceId: list.id, id });
-    }
-    await addTracks([...copies.values()]);
-    if (addedLists.length) set({ lists: [...settings.lists, ...addedLists] });
-    return {
-      status: "found", added: addedLists.length, missing, full,
-      listId: available.find(list => list.sourceId === meta.listId)?.id ?? available[0]?.id,
-      mode: meta.mode === "shuffle" ? "shuffle" : "all",
-    };
-  }
-  async function importManabiFile(data) {
-    if (!Array.isArray(data.customTracks) || !Array.isArray(data.lists)) throw new Error("Invalid Manabi BGM file");
-    const trackIds = new Map(standard.map(track => [track.id, track.id]));
-    const entries = [];
-    for (const track of data.customTracks) {
-      if (typeof track?.id !== "string" || trackIds.has(track.id) ||
-          !/^data:(?:audio\/|video\/|application\/(?:octet-stream|ogg)[;,])/i.test(track.dataUrl ?? "")) continue;
-      const id = `manabi-file:${track.id}`;
-      const blob = await (await fetch(track.dataUrl)).blob();
-      entries.push({ id, name: String(track.name || "学びタウンの曲").slice(0, 40),
-        kind: track.kind === "video" ? "video" : "audio", blob });
-      trackIds.set(track.id, id);
-    }
-    const lists = [...settings.lists];
-    const imported = [];
-    let skipped = 0;
-    for (const list of data.lists) {
-      if (typeof list?.id !== "string" || !Array.isArray(list.ids) || !list.ids.length) continue;
-      const id = `manabi-file-list:${list.id}`;
-      const index = lists.findIndex(list => list.id === id);
-      const ids = list.ids.map(id => trackIds.get(id));
-      if (ids.some(id => !id) || (index < 0 && lists.length >= 12)) { skipped++; continue; }
-      const item = { id, name: String(list.name || "").trim().slice(0, 16) || "学びタウンのリスト", ids };
-      if (index < 0) lists.push(item);
-      else lists[index] = item;
-      imported.push(item);
-    }
-    await addTracks(entries);
-    set({ lists });
-    const active = imported.find(list => list.id === `manabi-file-list:${data.listId}`) ?? imported[0];
-    const mode = data.mode === "shuffle" ? "shuffle" : data.mode === "all" ? "all" : "one";
-    const selected = trackIds.get(data.selected);
-    return { tracks: entries.length, lists: imported.length, skipped, choice: active || selected ? {
-      selected: selected ?? active.ids[0],
-      listId: active?.id ?? null,
-      mode: active ? mode : "one",
-    } : null };
   }
   async function remove(id) {
     await transact(ownDatabase, "readwrite", target => target.delete(id));
@@ -330,6 +244,6 @@ const timerBgm = (() => {
     if (player) player.volume = settings.volume;
   }
   return { tracks, prefs: () => settings, activeList, currentTracks, selected, set, refresh, ready: () => loading,
-    importFile, importLibrary, importManabiPlaylists, remove, play, pause: () => player?.pause(), resume, stop,
+    importFile, importLibrary, remove, play, pause: () => player?.pause(), resume, stop,
     playback: () => playback, paused: () => !player || player.paused, onError: handler => { error = handler; }, idFor };
 })();
