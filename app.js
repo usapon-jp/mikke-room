@@ -795,40 +795,62 @@ function bgmListRows(tracks, list) {
     const previewing = timerBgm.playback()?.kind === "preview" && timerBgm.playback()?.track === track.id;
     return `<div class="bgm-track">
       ${iconButton("bgm-preview", `${escape(track.name)}を${previewing ? "停止" : "試聴"}`, previewing ? "pause" : "play", `data-id="${escape(track.id)}"`)}
-      ${button("bgm-track", `${selected ? icon("check") : ""}<span>${escape(track.name)}</span>`, "plain bgm-track-name", "",
+      ${button("bgm-track", `<span class="bgm-track-check" aria-hidden="true">${selected ? icon("check") : ""}</span><span>${escape(track.name)}</span>`, "plain bgm-track-name", "",
         `aria-pressed="${Boolean(selected)}" data-id="${escape(track.id)}"`)}
       ${track.previous ? '<small>前のタイマー</small>' : track.blob ? iconButton("bgm-remove", `${escape(track.name)}を削除`, "minus", `data-id="${escape(track.id)}"`) : ""}
     </div>`;
   }).join("");
 }
+const normalizedBgmListName = name => name.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+function bgmListOptionLabel(list, lists, trackIds) {
+  const matches = lists.filter(item => normalizedBgmListName(item.name) === normalizedBgmListName(list.name));
+  const number = matches.length > 1 ? ` #${matches.indexOf(list) + 1}` : "";
+  const count = list.ids.filter(id => trackIds.has(id)).length;
+  return `${list.name}${number}（${count}曲）`;
+}
 function renderBgmPicker() {
   const editor = byId("editor");
   const { mode, lists, volume } = timerBgm.prefs();
   const active = timerBgm.activeList();
-  const tracks = timerBgm.tracks();
+  const trackIds = new Set(timerBgm.tracks().map(track => track.id));
+  const openAlbums = new Set([...editor.querySelectorAll("[data-bgm-album][open]")].map(group => group.dataset.bgmAlbum));
   const selected = timerBgm.currentTracks();
   const importOpen = editor.querySelector(".bgm-import")?.open;
   const orderOpen = editor.querySelector(".bgm-order-details")?.open;
   const scroll = editor.scrollTop;
   editor.dataset.intro = "false";
   editor.innerHTML = `<div class="bgm-picker">
-    <div class="spread"><h2 id="editor-title">${icon("music")} BGMを選ぶ</h2>${iconButton("close-editor", "BGM設定を閉じる", "close")}</div>
+    <div class="spread"><h2 id="editor-title">${icon("music")} BGMを選ぶ</h2>${button("close-editor", "完了", "secondary", "", 'aria-label="BGM設定を完了して閉じる"')}</div>
     <div class="bgm-modes" role="group" aria-label="流し方">${bgmModes.map(([id, label]) =>
       button("bgm-mode", label, "plain", "", `data-id="${id}" aria-pressed="${mode === id}"`)).join("")}</div>
-    ${mode === "one" ? "" : `<fieldset><legend>プレイリスト</legend>
-      <label>使うリスト<select data-bgm-list>${lists.map(list =>
-        `<option value="${escape(list.id)}" ${active?.id === list.id ? "selected" : ""}>${escape(list.name)}</option>`).join("")}</select></label>
+    <fieldset><legend>プレイリスト</legend>
+      ${bgmListEdit ? `<form data-form="bgm-list"><label>${bgmListEdit === "new" ? "新しいプレイリストの名前" : "変更後の名前"}
+        <input name="list-name" maxlength="16" required value="${bgmListEdit === "rename" ? escape(active?.name ?? "") : ""}"></label>
+        <p class="hint" id="bgm-name-error" role="alert" hidden></p>
+        <div class="actions bgm-list-actions">${button("bgm-list-edit", "キャンセル", "plain", "", 'data-id=""')}
+        <button type="submit" class="primary">${bgmListEdit === "new" ? "作成" : "名前を保存"}</button></div></form>` : `
+      ${mode !== "one" && lists.length ? `<label>再生・編集するリスト<select data-bgm-list>
+${lists.map(list =>
+          `<option value="${escape(list.id)}" ${active?.id === list.id ? "selected" : ""}>${escape(bgmListOptionLabel(list, lists, trackIds))}</option>`).join("")}</select></label>` : ""}
       <div class="actions bgm-list-actions">
-        ${button("bgm-list-edit", "新しく作る", "plain", "", `data-id="new" ${lists.length >= 12 ? "disabled" : ""}`)}
-        ${active ? button("bgm-list-edit", "名前を変更", "plain", "", 'data-id="rename"') : ""}
-        ${active && lists.length > 1 ? button("bgm-list-delete", bgmDeleteList ? "削除を確定" : "削除", "plain") : ""}
-      </div>
-      ${bgmListEdit ? `<form data-form="bgm-list"><label>リストの名前
-      <input name="list-name" maxlength="16" required value="${bgmListEdit === "rename" ? escape(active.name) : ""}"></label>
-      <div class="actions">${button("bgm-list-edit", "戻る", "secondary", "", 'data-id=""')}<button type="submit" class="primary">保存</button></div></form>` : ""}
-    </fieldset>`}
-    ${mode !== "one" && !selected.length ? '<p class="hint">プレイリストに入れる曲を選んでください。</p>' : ""}
-    <div class="bgm-tracks" aria-label="曲の一覧">${bgmListRows(tracks, active)}</div>
+        ${button("bgm-list-edit", "新しいリストを作る", "plain", "plus", `data-id="new" ${lists.length >= 12 ? "disabled" : ""}`)}
+        ${mode === "one" && lists.length ? button("bgm-mode", "リストを使う", "plain", "", 'data-id="all"') : ""}
+        ${mode !== "one" && active ? button("bgm-list-edit", "名前を変更", "plain", "", 'data-id="rename"') : ""}
+        ${mode !== "one" && active && lists.length > 1 ? button("bgm-list-delete", bgmDeleteList ? "削除を確定" : "削除", "plain") : ""}
+      </div>`}
+    </fieldset>
+    <section class="bgm-albums" aria-labelledby="bgm-albums-title" ${bgmListEdit ? "hidden" : ""}>
+      <div class="spread bgm-albums-heading"><h3 id="bgm-albums-title">曲のアルバム</h3>
+      ${active && mode !== "one" ? `<small>${selected.length}曲入り</small>` : ""}</div>
+      <p class="hint">${mode === "one" ? "アルバムを開いて、流したい曲を選びます。"
+        : active ? "曲名をタップしてリストに追加・解除できます。変更は自動で保存されます。"
+        : "曲を選んでまとめるには、新しいリストを作ります。"}</p>
+      ${timerBgm.albums().map(album => `<details class="bgm-album" data-bgm-album="${escape(album.id)}" ${openAlbums.has(album.id) ? "open" : ""}>
+        <summary><span>${escape(album.name)}</span><small>
+        ${active && mode !== "one" ? `${album.tracks.filter(track => active.ids.includes(track.id)).length} / ` : ""}${album.tracks.length}曲</small></summary>
+        <div class="bgm-tracks">${bgmListRows(album.tracks, active)}</div>
+      </details>`).join("")}
+    </section>
     ${mode === "all" && selected.length > 1 ? `<details class="bgm-order-details" ${orderOpen ? "open" : ""}><summary>再生順を並べ替える</summary>
       ${button("bgm-order-name", "名前順に並べる", "plain")}
       <ol class="bgm-order">${selected.map((track, index) => `<li><span>${escape(track.name)}</span>
@@ -892,6 +914,7 @@ function chooseBgm(action, id, direction) {
     bgmListEdit = id;
     bgmDeleteList = false;
     renderBgmPicker();
+    byId("editor").querySelector('[name="list-name"]')?.focus();
     return;
   } else if (action === "bgm-list-delete") {
     if (!bgmDeleteList) { bgmDeleteList = true; renderBgmPicker(); return; }
@@ -1485,9 +1508,17 @@ document.addEventListener("submit", async event => {
     const name = data.get("list-name").trim();
     if (!name) return;
     const { lists } = timerBgm.prefs();
+    const editingId = bgmListEdit === "rename" ? timerBgm.activeList()?.id : null;
+    if (lists.some(list => list.id !== editingId && normalizedBgmListName(list.name) === normalizedBgmListName(name))) {
+      const error = byId("bgm-name-error");
+      error.textContent = "同じ名前のリストがあります。別の名前にしてください。";
+      error.hidden = false;
+      form.elements["list-name"].focus();
+      return;
+    }
     if (bgmListEdit === "new" && lists.length < 12) {
       const list = { id: timerBgm.idFor(), name, ids: [] };
-      timerBgm.set({ lists: [...lists, list], listId: list.id });
+      timerBgm.set({ lists: [...lists, list], listId: list.id, mode: timerBgm.prefs().mode === "one" ? "all" : timerBgm.prefs().mode });
     } else if (bgmListEdit === "rename" && timerBgm.activeList()) {
       changeBgmList({ ...timerBgm.activeList(), name });
     }
@@ -1647,17 +1678,14 @@ document.addEventListener("change", event => {
       catch { return "ZIPを開けませんでした。「おへやのBGM18曲.zip」を選んでください。"; }
       if (!sources.length) return "ZIPの中にMP3が見つかりませんでした。";
     }
-    const tracks = await timerBgm.importFiles(sources);
+    const albumName = field.id === "bgm-zip" ? files[0].name.replace(/\.zip$/i, "")
+      : sources.length > 1 ? `取り込んだ${sources.length}曲` : "";
+    const tracks = await timerBgm.importFiles(sources, albumName);
     if (tracks.length === 1) {
       timerBgm.set({ selected: tracks[0].id });
       return `「${tracks[0].name}」を取り込みました。`;
     }
-    const { lists } = timerBgm.prefs();
-    if (lists.length >= 12) return `${tracks.length}曲を曲の一覧に追加しました。`;
-    const list = { id: timerBgm.idFor(), name: `取り込んだ${tracks.length}曲`, ids: tracks.map(track => track.id) };
-    timerBgm.set({ lists: [...lists, list] });
-    timerBgm.set({ listId: list.id, mode: timerBgm.prefs().mode === "shuffle" ? "shuffle" : "all" });
-    return `${tracks.length}曲を取り込み、プレイリストにまとめました。`;
+    return `「${albumName}」アルバムに${tracks.length}曲を追加しました。`;
   });
 });
 byId("reward").addEventListener("cancel", () => {

@@ -592,9 +592,19 @@ h1 { font-size: clamp(20px, 5.3vw, 26px); letter-spacing: .10em; }
 .bgm-picker h2 svg { width: 19px; height: 19px; color: var(--accent); }
 .bgm-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
 .bgm-picker button { padding-inline: 7px; }
+.bgm-albums { display: grid; gap: 7px; min-inline-size: 0; }
+.bgm-albums[hidden] { display: none; }
+.bgm-albums-heading { gap: 8px; }
+.bgm-albums-heading h3 { margin: 0; font-size: 15px; }
+.bgm-albums .hint { margin: 0 0 3px; }
+.bgm-album { border: 1px solid var(--border, #e4cfdc); border-radius: 12px; padding: 2px 8px 4px; }
+.bgm-picker .bgm-album > summary { min-height: 42px; padding-block: 11px; overflow-wrap: anywhere; }
+.bgm-album summary small { float: inline-end; margin-inline-start: 6px; white-space: nowrap; }
 .bgm-tracks { display: grid; gap: 5px; }
 .bgm-track { display: flex; align-items: center; gap: 5px; }
 .bgm-track .bgm-track-name { flex: 1; justify-content: start; min-width: 0; text-align: start; }
+.bgm-track-check { display: grid; place-items: center; flex: 0 0 19px; height: 19px; border: 1px solid currentColor; border-radius: 5px; }
+.bgm-track-check svg { width: 14px; height: 14px; }
 .bgm-track-name span, .bgm-order span { overflow-wrap: anywhere; }
 .bgm-list-actions { margin-top: 7px; }
 .bgm-order { display: grid; gap: 5px; margin-block: 6px 0; padding-inline-start: 18px; }

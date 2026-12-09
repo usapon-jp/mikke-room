@@ -79,6 +79,28 @@ const timerBgm = (() => {
     if (player) player.volume = settings.volume;
   }
   const tracks = () => library;
+  function albums() {
+    const groups = new Map();
+    const legacy = new Map();
+    for (const list of settings.lists) {
+      if (!/^取り込んだ\d+曲/.test(list.name)) continue;
+      for (const id of list.ids) legacy.set(id, { id: list.id, name: list.name });
+    }
+    const numbered = library.filter(track => /^\d{2} /.test(track.name) && track.blob && !track.album);
+    const oldArchive = numbered.length === 18 && numbered.every((track, index) =>
+      track.name.startsWith(String(index + 1).padStart(2, "0") + " "));
+    for (const track of library) {
+      const album = track.source ? { id: "standard", name: "最初から入っている曲" }
+        : track.album ?? (track.id.startsWith("room-archive-") || oldArchive && numbered.includes(track)
+          ? { id: "archive", name: "おへやのBGM18曲" }
+          : legacy.get(track.id) ?? (track.previous
+            ? { id: "previous", name: "前のタイマーの曲" }
+            : { id: "imported", name: "取り込んだ曲" }));
+      if (!groups.has(album.id)) groups.set(album.id, { ...album, tracks: [] });
+      groups.get(album.id).tracks.push(track);
+    }
+    return [...groups.values()].sort((left, right) => Number(right.id === "standard") - Number(left.id === "standard"));
+  }
   function idsByName(ids) {
     const order = new Map(library.map((track, index) => [track.id, index]));
     return [...ids].sort((left, right) =>
@@ -194,14 +216,15 @@ const timerBgm = (() => {
     }
     return files;
   }
-  async function importFiles(files) {
+  async function importFiles(files, albumName) {
     const ordered = [...files].sort(compareNames);
     const entries = [];
+    const album = albumName ? { id: idFor(), name: albumName } : undefined;
     for (const file of ordered) {
       const video = videoFile(file);
       const blob = video ? await videoAudio(file) : file;
       entries.push({ id: idFor(), name: file.name.replace(/\.[^.]+$/, "").slice(0, 40) || "取り込んだ曲",
-        kind: video && blob === file ? "video" : "audio", blob });
+        kind: video && blob === file ? "video" : "audio", blob, ...(album ? { album } : {}) });
     }
     await addTracks(entries);
     return entries;
@@ -309,7 +332,7 @@ const timerBgm = (() => {
     settings = readSettings();
     if (player) player.volume = settings.volume;
   }
-  return { tracks, idsByName, prefs: () => settings, activeList, currentTracks, selected, set, refresh, ready: () => loading,
+  return { tracks, albums, idsByName, prefs: () => settings, activeList, currentTracks, selected, set, refresh, ready: () => loading,
     filesFromZip, importFiles, importLibrary, remove, play, pause: () => player?.pause(), resume, stop,
     playback: () => playback, paused: () => !player || player.paused, onError: handler => { error = handler; }, idFor };
 })();
