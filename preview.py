@@ -11,6 +11,11 @@ ROOT = Path(__file__).resolve().parent
 FILES = {
     "/",
     "/index.html",
+    "/manifest.webmanifest",
+    "/assets/mikke-share.jpg",
+    "/assets/mikke-icon-180.png",
+    "/assets/mikke-icon-192.png",
+    "/assets/mikke-icon-512.png",
     "/style.css",
     "/app.js",
     "/timer-bgm.js",
