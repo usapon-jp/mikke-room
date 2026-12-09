@@ -1149,6 +1149,25 @@ function scheduleTime(minutes) {
   return `${day === 0 ? "" : day === 1 ? "翌日 " : `${day}日後 `}${hh}:${mm}`;
 }
 
+function routineEndEstimates(run, now) {
+  const { steps } = run.routine;
+  const step = steps[run.index];
+  const stepEnd = run.end ?? now + step.minutes * minute;
+  const laterMinutes = steps.slice(run.index + 1).reduce((sum, item) => sum + item.minutes, 0);
+  const routineEnd = Math.max(now, stepEnd) + laterMinutes * minute;
+  const dayNumber = date => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  const today = dayNumber(new Date(now));
+  const format = value => {
+    const date = new Date(value);
+    const daysAhead = Math.round((dayNumber(date) - today) / (1440 * minute));
+    return scheduleTime(daysAhead * 1440 + date.getHours() * 60 + date.getMinutes());
+  };
+  return {
+    step: stepEnd <= now ? "この行動は完了待ち" : `この行動 ${format(stepEnd)}まで`,
+    routine: `セット終了予定 ${format(routineEnd)}`,
+  };
+}
+
 function renderRoutine() {
   const run = state.routineRun;
   if (run) {
@@ -1162,7 +1181,13 @@ function renderRoutine() {
         <p class="session-context">${escape(routine.name)} <span>·</span> ${index + 1} / ${routine.steps.length}</p>
         <h1 id="session-title">${escape(step.name)}</h1>
       </header>
-      <div class="session-clock">${dial("routine-dial", "routine-value", run.end == null ? "開始待ち" : step.auto ? "時間になると自動で進みます" : "手動で完了", mikkeButton("ready"))}</div>
+      <div class="session-clock routine-session-clock">
+        ${dial("routine-dial", "routine-value", run.end == null ? "開始待ち" : step.auto ? "時間になると自動で進みます" : "手動で完了", mikkeButton("ready"))}
+        <div class="routine-session-estimates">
+          <small id="routine-step-end"></small>
+          <small id="routine-set-end"></small>
+        </div>
+      </div>
       <div class="session-footer">
         <div class="actions">${step.auto || run.end == null ? "" : button("complete-step", finish, "primary", "check")}${button("cancel-routine", "中止")}${routineMusicButton(routine, step, index)}</div>
         ${step.video ? `<div class="actions">${button("replay-routine-video", run.end == null ? "動画を開いて始める" : step.video.url ? "動画リンクを開く" : "動画を再生", "secondary", "play")}
@@ -1328,6 +1353,11 @@ function updateClocks(now) {
     const label = byId("routine-dial-label");
     const caption = run.end == null ? "開始待ち" : !remaining ? "完了待ち" : step.auto ? "時間になると自動で進みます" : "手動で完了";
     if (label.textContent !== caption) label.textContent = caption;
+    const estimates = routineEndEstimates(run, now);
+    const stepEnd = byId("routine-step-end");
+    const setEnd = byId("routine-set-end");
+    if (stepEnd.textContent !== estimates.step) stepEnd.textContent = estimates.step;
+    if (setEnd.textContent !== estimates.routine) setEnd.textContent = estimates.routine;
     byId("routine-dial").style.setProperty("--progress", `${100 * (1 - remaining / (step.minutes * minute))}%`);
   }
 }
