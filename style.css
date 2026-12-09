@@ -212,9 +212,10 @@ h1 { font-size: clamp(20px, 5.3vw, 26px); letter-spacing: .10em; }
   width: var(--curtain-width, 23%);
   height: 2px;
   border-radius: 999px;
-  background: #ab7d86;
+  background: #b28b67;
   pointer-events: none;
 }
+.room[data-accent="original"] .room-art:has(.room-good-gingham-curtain)::after { background: #ab7d86; }
 .room-good-rose-dresser { width: 29%; aspect-ratio: 380 / 203; }
 .room-good-shelf-books { width: 10%; }
 .room-good-dome-lamp { z-index: 2; width: 12%; }

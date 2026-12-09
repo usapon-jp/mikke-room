@@ -18,6 +18,7 @@ FILES = {
     "/assets/mikke-icon-512.png",
     "/style.css",
     "/app.js",
+    "/shop-colors.js",
     "/timer-bgm.js",
     "/routine-video.js",
     "/assets/audio/study-bgm-1.mp3",

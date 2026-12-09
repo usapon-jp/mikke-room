@@ -51,8 +51,8 @@ const shopGroups = {
 const goods = [
   { id: "trailing-plant", title: "つるの観葉植物", group: "room", category: "small", placement: "shelf", position: { x: 83, y: 26 }, price: 5, asset: "assets/shop-plant.png" },
   { id: "bunny-lamp", title: "うさぎライト", group: "room", category: "small", placement: "shelf", position: { x: 90, y: 34.4 }, price: 5, asset: "assets/shop-lamp.png" },
-  { id: "shelf-books", title: "ラベンダーの本", group: "room", category: "small", placement: "shelf", position: { x: 79, y: 34.4 }, price: 5, asset: "assets/shop-shelf-books.png" },
-  { id: "dome-lamp", title: "ラベンダーのランプ", group: "room", category: "small", placement: "dresser-top", surfaceX: .18, position: { x: 65, y: 63 }, price: 10, asset: "assets/shop-dome-lamp.png" },
+  { id: "shelf-books", title: "棚に飾る本", group: "room", category: "small", placement: "shelf", position: { x: 79, y: 34.4 }, price: 5, asset: "assets/shop-shelf-books.png" },
+  { id: "dome-lamp", title: "ドームランプ", group: "room", category: "small", placement: "dresser-top", surfaceX: .18, position: { x: 65, y: 63 }, price: 10, asset: "assets/shop-dome-lamp.png" },
   { id: "candle", title: "ハートのキャンドル", group: "room", category: "small", placement: "dresser-top", surfaceX: .59, position: { x: 76, y: 63 }, price: 5, asset: "assets/shop-candle.png" },
   { id: "diffuser", title: "アロマディフューザー", group: "room", category: "small", placement: "dresser-top", surfaceX: .88, position: { x: 86, y: 63 }, price: 5, asset: "assets/shop-diffuser.png" },
   { id: "garland", title: "ガーランドライト", group: "room", category: "small", placement: "wall", position: { x: 50, y: 8 }, price: 10, asset: "assets/shop-garland.png" },
@@ -60,7 +60,7 @@ const goods = [
   { id: "wall-prints", title: "雲とうさぎのミニ写真", group: "room", category: "small", placement: "wall", position: { x: 87, y: 21 }, price: 5, asset: "assets/shop-wall-prints.png" },
   { id: "gingham-curtain", title: "チェックのカフェカーテン", group: "room", category: "curtain", placement: "window", position: { x: 17.3, y: 42.7 }, price: 10, asset: "assets/shop-cafe-curtain.png" },
   { id: "star-cushion", title: "星のクッション", group: "room", category: "furniture", price: 5, asset: "assets/shop-cushion.png" },
-  { id: "rose-dresser", title: "ピンクのチェスト", group: "room", category: "furniture", placement: "floor", position: { x: 76, y: 66 }, price: 15, asset: "assets/shop-dresser.png" },
+  { id: "rose-dresser", title: "引き出しのチェスト", group: "room", category: "furniture", placement: "floor", position: { x: 76, y: 66 }, price: 15, asset: "assets/shop-dresser.png" },
   { id: "pillow-set", title: "クッションとブランケット", group: "room", category: "furniture", placement: "floor", position: { x: 20, y: 73 }, price: 15, asset: "assets/shop-pillow-set.png" },
   { id: "bow-pillow", title: "リボンのクッション", group: "room", category: "furniture", placement: "floor", position: { x: 85, y: 76 }, price: 10, asset: "assets/shop-bow-pillow.png" },
   { id: "lavender-bow", title: "ラベンダーのリボン", group: "outfit", category: "ribbon", price: 10, asset: "assets/shop-bow.png" },
@@ -137,6 +137,10 @@ const mascotName = () => state.settings.mascot || "ミッケ";
 const isDaikon = () => state.settings.daikonUnlocked && state.settings.character === "daikon";
 const roomTheme = () => Object.hasOwn(roomThemes, state.settings.roomTheme) ? state.settings.roomTheme : isDaikon() ? "green" : "beige";
 const roomAccentChoice = () => Object.hasOwn(roomAccentChoices, state.settings.roomAccent) ? state.settings.roomAccent : "match";
+const roomAccent = () => {
+  const choice = roomAccentChoice();
+  return choice === "match" ? roomTheme() : choice;
+};
 const roomNameFor = mascot => mascot ? `${mascot}のおへや` : defaultRoomName;
 const roomName = () => state.settings.room || roomNameFor(state.settings.mascot);
 const pointTotal = () => state.records.reduce((sum, record) => sum + (record.points || 0), 0);
@@ -167,7 +171,7 @@ function setLayerPosition(element, point) {
 function furnitureLayer(item, className, asset = item.asset) {
   const position = layerPosition(item.id);
   const selected = decorating && selectedFurniture === item.id;
-  return `<img class="${className}${selected ? " selected" : ""}" src="${asset}" alt="${item.title}" data-furniture="${item.id}"${item.placement ? ` data-placement="${item.placement}"` : ""}
+  return `<img class="${className}${selected ? " selected" : ""}" src="${asset}" alt="${item.title}" data-furniture="${item.id}"${item.group === "room" ? ` data-shop-color="${item.id}"` : ""}${item.placement ? ` data-placement="${item.placement}"` : ""}
     style="--layer-x:${position.x}%;--layer-y:${position.y}%;--layer-flip:${state.settings.flipped[item.id] ? -1 : 1}" draggable="false" ${decorating ? 'tabindex="0"' : ""}>`;
 }
 const clock = (ms, up = false) => {
@@ -657,6 +661,7 @@ function render() {
   }).join("");
   byId("main").innerHTML = `<p id="storage-warning" role="status" class="hint" ${storageAvailable ? "hidden" : ""}>端末に保存できません。この画面を閉じると記録が消えます。</p>` +
     renderRoutineReminder(Date.now()) + ({ home: renderHome, timer: renderTimer, routine: renderRoutine, sleep: renderSleep, records: renderRecords, shop: renderShop })[page]();
+  if (page === "home" || page === "shop") shopColors.apply(byId("main"), roomAccent());
   updateClocks(Date.now());
   updateRoom(Date.now());
   applyRoomView();
@@ -669,8 +674,7 @@ function renderHome() {
     lastFocus() ? "おかえり。今日のがんばり、見てたよ！" :
       state.settings.name ? `${escape(state.settings.name)}さん、いっしょにやってみる？` : "いっしょに、ちょっとだけやってみる？");
   const theme = roomTheme();
-  const choice = roomAccentChoice();
-  const accent = choice === "match" ? theme : choice;
+  const accent = roomAccent();
   const tableAsset = accent === "original" ? undefined : "assets/room-table-" + accent + ".png";
   return `<section class="room" id="room" data-theme="${theme}" data-accent="${accent}" data-light="${roomLight(Date.now())}">
     <div class="scene-title">${icon("ribbon")}<h1>${escape(roomName())}</h1><p>きょうも、いっしょに。</p></div>
@@ -1028,7 +1032,7 @@ function renderShop() {
           button("redeem-good", balance >= item.price ? "交換する" : `あと ${item.price - balance} pt`, "primary shop-buy", "",
             `data-id="${item.id}" aria-label="${item.title}を交換する" ${balance < item.price ? "disabled" : ""}`);
         return `<article class="card shop-good">
-          <div class="shop-art"><img src="${item.asset}" alt=""></div>
+          <div class="shop-art"><img src="${item.asset}" alt=""${item.group === "room" ? ` data-shop-color="${item.id}"` : ""}></div>
           <h2>${item.title}</h2>
           ${owned ? `<p class="shop-owned">${equipped ? (item.group === "room" ? "飾っています" : "着用中") : "交換済み"}</p>` :
             `<p class="reward-points">${icon("star")} ${item.price} pt</p>`}
