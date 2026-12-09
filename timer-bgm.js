@@ -106,14 +106,14 @@ const timerBgm = (() => {
     return [...ids].sort((left, right) =>
       (order.get(left) ?? library.length) - (order.get(right) ?? library.length));
   }
-  const activeList = () => settings.lists.find(list => list.id === settings.listId);
-  const selected = () => library.find(track => track.id === settings.selected) ?? standard[0];
-  const currentTracks = () => {
-    if (settings.mode === "one") return [selected()];
-    const list = activeList();
+  const activeList = (choice = settings) => settings.lists.find(list => list.id === choice.listId);
+  const selected = (choice = settings) => library.find(track => track.id === choice.selected) ?? standard[0];
+  const currentTracks = (choice = settings) => {
+    if (choice.mode === "one") return [selected(choice)];
+    const list = activeList(choice);
     return list
       ? list.ids.map(id => library.find(track => track.id === id)).filter(Boolean)
-      : library;
+      : choice.listId ? [] : library;
   };
   async function addTracks(entries) {
     if (!entries.length) return;
@@ -282,7 +282,7 @@ const timerBgm = (() => {
   function playMedia(media) {
     media.play().catch(() => {
       if (media === player && !media.paused) return;
-      if (media === player) error?.("BGMを再生できませんでした。別の曲をお試しください。");
+      if (media === player) error?.("BGMの再生ボタンを押すか、別の曲をお試しください。");
     });
   }
   function startTrack(track) {
@@ -312,16 +312,16 @@ const timerBgm = (() => {
     if (!queue.length) queue = mode === "shuffle" ? shuffle(tracks, track) : [...tracks];
     startTrack(queue.shift());
   }
-  function play(kind, trackId) {
+  function play(kind, trackId, choice = settings) {
     const tracks = trackId
       ? library.filter(track => track.id === trackId)
-      : currentTracks();
+      : currentTracks(choice);
     if (!tracks.length) {
       stop();
       error?.("再生する曲を選んでください。");
       return;
     }
-    const mode = trackId ? "one" : settings.mode;
+    const mode = trackId ? "one" : choice.mode;
     stop();
     playback = { kind, tracks, mode };
     queue = mode === "shuffle" ? shuffle(tracks) : [...tracks];

@@ -5,7 +5,7 @@ const routineVideos = (() => {
     return new Promise((resolve, reject) => {
       const request = indexedDB.open("mikke-routine-videos", 1);
       request.onupgradeneeded = () => request.result.createObjectStore("videos");
-      request.onsuccess = () => resolve(request.result);
+      request.onsuccess = () => resolve(request?.result);
       request.onerror = () => reject(request.error);
     });
   }
@@ -16,7 +16,7 @@ const routineVideos = (() => {
       return await new Promise((resolve, reject) => {
         const transaction = db.transaction("videos", mode);
         const request = operation(transaction.objectStore("videos"));
-        transaction.oncomplete = () => resolve(request.result);
+        transaction.oncomplete = () => resolve(request?.result);
         transaction.onabort = () => reject(transaction.error);
       });
     } finally {
@@ -26,7 +26,9 @@ const routineVideos = (() => {
 
   return {
     get: id => access("readonly", store => store.get(id)),
-    put: (id, file) => access("readwrite", store => store.put(file, id)),
+    putFiles: files => access("readwrite", store => {
+      for (const { id, file } of files) store.put(file, id);
+    }),
     remove: id => access("readwrite", store => store.delete(id)),
     accepts: file => file.size > 0 && (file.type.startsWith("video/") || /\.(mp4|mov|m4v|webm)$/i.test(file.name)),
   };

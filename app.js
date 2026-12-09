@@ -85,10 +85,21 @@ const initial = () => ({
   shop: initialShop(),
   records: [], presetRun: null, stopwatch: null, routineRun: null, shownReward: null, startedDays: {},
 });
+function migrateRoutineVideo(routine) {
+  if (!routine?.video || !routine.steps.length) return;
+  const step = routine.steps.find(item => item.name.includes("ストレッチ") && !item.video)
+    ?? routine.steps.find(item => !item.video);
+  if (!step) return;
+  step.video = routine.video;
+  delete routine.video;
+}
+
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(key));
     if (!saved) return initial();
+    saved.routines?.forEach(migrateRoutineVideo);
+    migrateRoutineVideo(saved.routineRun?.routine);
     const owned = saved.shop?.owned ?? [];
     const displayed = (saved.shop?.displayed ?? [saved.shop?.furniture, saved.shop?.outfit]).filter(id => owned.includes(id));
     return { ...saved, settings: { ...initialSettings(), ...saved.settings }, shop: { owned, displayed } };
@@ -96,7 +107,7 @@ function load() {
   catch { return initial(); }
 }
 let state = load();
-let routineVideoDraft;
+const routineVideoDrafts = new Map();
 let timerMode = state.presetRun?.preset.id ?? (state.stopwatch ? "watch" : "five");
 let page = state.presetRun || state.stopwatch ? "timer" : state.routineRun ? "routine" : "home";
 let shopReturn = "home";
@@ -202,11 +213,11 @@ const iconButton = (action, label, symbol, args = "") =>
 const banner = (title, label, mood) =>
   `<div class="page-banner"><h1>${title}</h1><p>${label}</p>${mood || selectedCharacter() !== "mikke" ? mikkeButton(mood || "ready") : '<img class="banner-art" src="assets/mikke.png" alt="">'}</div>`;
 function mikke(alt, resting = false, seated = false) {
-  const outfit = displayedGoods("outfit").map(item => `<img class="mikke-outfit mikke-outfit-${item.category}" src="${item.asset}" alt="${item.title}">`).join("");
   const character = selectedCharacter();
   if (character === "girl") {
     return `<span class="mikke-sprite girl-sprite"><img class="mikke-body" src="assets/girl-${seated ? "seated" : "standing"}.png" alt="${alt}"></span>`;
   }
+  const outfit = displayedGoods("outfit").map(item => `<img class="mikke-outfit mikke-outfit-${item.category}" src="${item.asset}" alt="${item.title}">`).join("");
   if (character === "bunny") {
     return `<span class="mikke-sprite bunny-sprite${resting ? " bunny-resting" : ""}">
       <img class="mikke-body" src="assets/bunny-body.png" alt="${alt}" width="442" height="560">
@@ -250,12 +261,21 @@ function startRoutine(routine, now) {
   state.routineRun = { id: uid(), routine, index: 0, started: now, end: now + routine.steps[0].minutes * minute };
   state.startedDays[routine.id] = dateKey(now);
   delete state.routineReminders?.[routine.id];
+  syncSessionBgm();
 }
 function clearRoutineRun() {
-  const video = state.routineRun?.routine.video;
+  const routine = state.routineRun?.routine;
   state.routineRun = null;
-  if (video && !state.routines.some(routine => routine.video?.id === video.id)) {
-    routineVideos.remove(video.id).catch(() => {});
+  syncSessionBgm();
+  removeUnusedRoutineVideos(routine);
+}
+
+function removeUnusedRoutineVideos(routine) {
+  const current = [...state.routines, state.routineRun?.routine].filter(Boolean);
+  const ids = new Set(current.flatMap(item => item.steps.map(step => step.video?.id)));
+  for (const step of routine?.steps ?? []) {
+    const id = step.video?.id;
+    if (id && !ids.has(id)) routineVideos.remove(id).catch(() => {});
   }
 }
 
@@ -263,7 +283,10 @@ function advanceStep(now) {
   const run = state.routineRun;
   run.index += 1;
   const step = run.routine.steps[run.index];
-  if (step) run.end = now + step.minutes * minute;
+  if (step) {
+    run.end = step.video ? null : now + step.minutes * minute;
+    syncSessionBgm();
+  }
   else {
     record({ id: run.id, type: "routine", name: run.routine.name, at: now, steps: run.index });
     clearRoutineRun();
@@ -271,8 +294,25 @@ function advanceStep(now) {
   }
 }
 function routineReminder(now) {
-  return state.routines.find(routine => routine.video &&
+  return state.routines.find(routine => routine.steps[0].video &&
     state.routineReminders?.[routine.id] === dateKey(now));
+}
+
+function routineVideoUrl(value) {
+  try {
+    const url = new URL(value);
+    if (["https:", "http:"].includes(url.protocol) && !url.username && !url.password) return url;
+  } catch {
+    // Incomplete links stay in the editor for correction.
+  }
+  return null;
+}
+
+function openRoutineVideoLink(video) {
+  const url = routineVideoUrl(video.url);
+  if (!url) return false;
+  window.open(url.href, "_blank", "noopener,noreferrer");
+  return true;
 }
 
 function renderRoutineReminder(now) {
@@ -282,19 +322,20 @@ function renderRoutineReminder(now) {
   return `<section class="card routine-reminder" aria-label="ルーティンのお知らせ">
     <h2>${escape(routine.name)}の時間です</h2>
     ${waiting ? '<p class="hint">実行中のルーティンが終わると開始できます。</p>' : ""}
-    <div class="actions">${button("start-routine", "動画を見て始める", "primary", "play", `data-id="${escape(routine.id)}" ${waiting ? "disabled" : ""}`)}
+    <div class="actions">${button("start-routine", routine.steps[0].video.url ? "動画を開いて始める" : "動画を見て始める", "primary", "play", `data-id="${escape(routine.id)}" ${waiting ? "disabled" : ""}`)}
     ${button("dismiss-routine-reminder", "閉じる", "plain", "", `data-id="${escape(routine.id)}"`)}</div>
   </section>`;
 }
 
-async function playRoutineVideo(routine, start) {
+async function playRoutineVideo(step, onPlaying) {
   const dialog = byId("routine-player");
   if (dialog.open) return;
   const video = dialog.querySelector("video");
   const status = byId("routine-player-status");
-  byId("routine-player-title").textContent = routine.name;
+  byId("routine-player-title").textContent = step.name;
   status.textContent = "動画を読み込んでいます…";
   dialog.showModal();
+  syncSessionBgm();
   const attempt = new AbortController();
   let videoURL;
   dialog.addEventListener("close", () => {
@@ -304,11 +345,13 @@ async function playRoutineVideo(routine, start) {
     video.load();
     video.hidden = true;
     if (videoURL) URL.revokeObjectURL(videoURL);
+    syncSessionBgm();
+    render();
     showReward();
   }, { once: true });
 
   try {
-    const file = await routineVideos.get(routine.video.id);
+    const file = await routineVideos.get(step.video.id);
     if (!dialog.open || attempt.signal.aborted) return;
     if (!file) throw new Error("Video missing");
     videoURL = URL.createObjectURL(file);
@@ -319,11 +362,7 @@ async function playRoutineVideo(routine, start) {
     }, { signal: attempt.signal });
     video.addEventListener("playing", () => {
       status.textContent = "";
-      if (start && !state.routineRun) {
-        startRoutine(routine, Date.now());
-        navigate("routine");
-        commitAndRender();
-      }
+      onPlaying?.();
     }, { once: true, signal: attempt.signal });
     await video.play();
   } catch (error) {
@@ -339,7 +378,6 @@ function reconcile(now) {
   const run = state.presetRun;
   if (run && run.paused == null && now >= run.end) {
     if (run.phase === "work") {
-      timerBgm.stop();
       record({ id: run.id, type: "focus", name: run.preset.name, at: run.end, duration: run.span, points: 5 });
       if (run.preset.rest) {
         run.phase = "rest";
@@ -350,13 +388,13 @@ function reconcile(now) {
     if (run.phase === "rest" && now >= run.end) state.presetRun = null;
     changed = true;
   }
-  while (state.routineRun && now >= state.routineRun.end && state.routineRun.routine.steps[state.routineRun.index].auto) {
+  while (state.routineRun?.end != null && now >= state.routineRun.end && state.routineRun.routine.steps[state.routineRun.index].auto) {
     advanceStep(state.routineRun.end);
     changed = true;
   }
   const today = new Date(now);
   const weekday = (today.getDay() + 6) % 7;
-  const time = `${String(today.getHours()).padStart(2, "0")}:${String(today.getMinutes()).padStart(2, "0")}`;
+  const time = localClockTime(today);
   const day = dateKey(now);
   for (const [id, reminderDay] of Object.entries(state.routineReminders ?? {})) {
     if (reminderDay === day) continue;
@@ -366,7 +404,7 @@ function reconcile(now) {
   if (document.visibilityState === "visible") {
     const scheduled = state.routines.filter(routine => routine.scheduled && routine.time === time &&
       routine.days.includes(weekday) && state.startedDays[routine.id] !== day);
-    const videoRoutines = scheduled.filter(routine => routine.video);
+    const videoRoutines = scheduled.filter(routine => routine.steps[0].video);
     if (videoRoutines.length) {
       state.routineReminders ??= {};
       for (const routine of videoRoutines) {
@@ -377,7 +415,7 @@ function reconcile(now) {
       byId("announcer").textContent = `${videoRoutines[0].name}の時間です。`;
       changed = true;
     }
-    const plain = scheduled.find(routine => !routine.video);
+    const plain = scheduled.find(routine => !routine.steps[0].video);
     if (plain && !state.routineRun && !byId("routine-player").open) {
       startRoutine(plain, now);
       if (!sessionActive(page) && !byId("editor").open && !byId("reward").open && !byId("routine-player").open) navigate("routine");
@@ -385,7 +423,10 @@ function reconcile(now) {
       changed = true;
     }
   }
-  if (changed) save();
+  if (changed) {
+    syncSessionBgm();
+    save();
+  }
   return changed;
 }
 function navigate(destination) {
@@ -764,39 +805,116 @@ function renderTimer() {
     <div class="actions">${button("start-timer", "スタート", "primary", "play", `data-id="${timerMode}"`)}</div>${timerBgmStrip()}</section>
     <section class="card"><div class="section-head"><h2>タイマーを選ぶ</h2></div><div class="list">${picks}
     <div class="row"><button type="button" class="picker item-main" data-action="pick-timer" data-id="watch" aria-pressed="${isWatch}">${tile("timer", "green")}<span><strong>ストップウォッチ</strong><small>かかった時間をはかる</small></span></button></div>
-    </div></section></div>`;
+    </div><div class="timer-add-row">${iconButton("add-preset", "タイマーを追加", "plus", 'title="タイマーを追加"')}</div></section></div>`;
 }
 function timerBgmRunning() {
   const run = state.presetRun;
   return (run?.phase === "work" && run.paused == null) || state.stopwatch?.since != null;
 }
-function startTimerBgm() {
-  if (timerBgmRunning() && timerBgm.prefs().enabled) timerBgm.play("timer");
+const defaultRoutineBgm = { enabled: false, mode: "one", selected: null, listId: null };
+let bgmRoutineId = "";
+let bgmStepId = "";
+
+const routineStepId = (step, index) => step.id ?? String(index);
+const findBgmStep = routine => routine?.steps.find((step, index) => routineStepId(step, index) === bgmStepId);
+
+function routineBgmChoice(routine, step) {
+  return { ...defaultRoutineBgm, ...(step?.bgm ?? routine?.bgm) };
 }
+
+function bgmRoutine() {
+  return state.routines.find(item => item.id === bgmRoutineId);
+}
+
+function bgmChoice() {
+  const routine = bgmRoutine();
+  return routine ? routineBgmChoice(routine, findBgmStep(routine)) : timerBgm.prefs();
+}
+
+function setBgmChoice(changes) {
+  if (!bgmRoutineId) {
+    timerBgm.set(changes);
+    return;
+  }
+  const routine = bgmRoutine();
+  const target = bgmStepId ? findBgmStep(routine) : routine;
+  if (!target) return;
+  const choice = changes && { ...bgmChoice(), ...changes };
+  const active = state.routineRun?.routine;
+  const activeTarget = active?.id === routine.id ? (bgmStepId ? findBgmStep(active) : active) : null;
+  for (const item of [target, activeTarget]) {
+    if (!item) continue;
+    if (choice) item.bgm = choice;
+    else delete item.bgm;
+  }
+  save();
+}
+
+function syncSessionBgm({ retry = false } = {}) {
+  const playback = timerBgm.playback();
+  if (playback?.kind === "preview") return;
+  const run = state.routineRun;
+  const routineChoice = routineBgmChoice(run?.routine, run?.routine.steps[run.index]);
+  const timerChoice = timerBgm.prefs();
+  const kind = byId("routine-player").open ? "" : run?.end != null && routineChoice.enabled ? "routine" :
+    timerChoice.enabled && timerBgmRunning() ? "timer" : "";
+  if (!kind) {
+    if (playback?.kind === "timer" && timerChoice.enabled &&
+        !byId("routine-player").open && (state.presetRun?.phase === "work" || state.stopwatch)) {
+      timerBgm.pause();
+    } else if (playback) timerBgm.stop();
+    return;
+  }
+  const choice = kind === "routine" ? routineChoice : timerChoice;
+  const tracks = timerBgm.currentTracks(choice);
+  if (!tracks.length) {
+    if (playback) timerBgm.stop();
+    return;
+  }
+  const unchanged = playback?.kind === kind && playback.mode === choice.mode &&
+    playback.tracks.length === tracks.length && tracks.every((track, index) => track.id === playback.tracks[index].id);
+  if (!unchanged) timerBgm.play(kind, undefined, choice);
+  else if (retry && timerBgm.paused()) timerBgm.resume();
+}
+
 function timerBgmStrip() {
-  const { enabled, mode } = timerBgm.prefs();
-  const summary = mode === "one" ? timerBgm.selected().name : timerBgm.activeList()?.name || "ぜんぶの曲";
-  const needsPlay = enabled && timerBgmRunning() && timerBgm.paused();
+  const choice = timerBgm.prefs();
+  const { enabled, mode } = choice;
+  const summary = mode === "one" ? timerBgm.selected(choice).name :
+    timerBgm.activeList(choice)?.name || (choice.listId ? "リストを選び直す" : "ぜんぶの曲");
+  const needsPlay = enabled && timerBgmRunning() && timerBgm.paused() && timerBgm.currentTracks(choice).length;
   return `<div class="bgm-strip">
     <div class="item-main">${icon("music")}<div><strong>BGM</strong><small>${escape(summary)}</small></div></div>
     ${needsPlay ? iconButton("bgm-start", "BGMを再生", "play") : ""}
     ${button("bgm-toggle", enabled ? "オン" : "オフ", "plain", "", `aria-label="タイマーのBGM" aria-pressed="${enabled}"`)}
-    ${button("bgm-open", "選ぶ", "secondary", "", 'aria-label="BGMを選ぶ"')}
+    ${button("bgm-open", "選ぶ", "secondary", "music", 'aria-label="BGMを選ぶ"')}
   </div>`;
 }
-const bgmModes = [["one", "1曲くり返し"], ["all", "順番"], ["shuffle", "シャッフル"]];
+
+function routineMusicButton(routine, step, index) {
+  const choice = routineBgmChoice(routine, step);
+  const enabled = choice.enabled && timerBgm.currentTracks(choice).length > 0;
+  const label = `${step?.name ?? routine.name}のBGM（${enabled ? "オン" : "オフ"}）`;
+  return button("bgm-open", icon("music"), "icon-button routine-music", "",
+    `data-id="${escape(routine.id)}" ${step ? `data-index="${escape(routineStepId(step, index))}"` : ""}
+     data-bgm-enabled="${enabled}" title="${escape(label)}" aria-label="${escape(label)}" aria-haspopup="dialog"`);
+}
+
+const bgmModes = [["one", ["1曲", "くり返し"]], ["all", ["順番"]], ["shuffle", ["シャッフル"]]];
+const bgmLabel = (...parts) => `<span class="bgm-label">${parts.map(part => `<span>${escape(part)}</span>`).join("<wbr>")}</span>`;
 let bgmListEdit = "";
 let bgmDeleteList = false;
 let bgmNotice = "";
 function bgmListRows(tracks, list) {
+  const prefs = bgmChoice();
+  const single = prefs.mode === "one";
   return tracks.map(track => {
-    const prefs = timerBgm.prefs();
-    const selected = prefs.mode === "one" ? timerBgm.selected().id === track.id : list?.ids.includes(track.id);
+    const selected = single ? timerBgm.selected(prefs).id === track.id : list?.ids.includes(track.id);
     const previewing = timerBgm.playback()?.kind === "preview" && timerBgm.playback()?.track === track.id;
     return `<div class="bgm-track">
       ${iconButton("bgm-preview", `${escape(track.name)}を${previewing ? "停止" : "試聴"}`, previewing ? "pause" : "play", `data-id="${escape(track.id)}"`)}
       ${button("bgm-track", `<span class="bgm-track-check" aria-hidden="true">${selected ? icon("check") : ""}</span><span>${escape(track.name)}</span>`, "plain bgm-track-name", "",
-        `aria-pressed="${Boolean(selected)}" data-id="${escape(track.id)}"`)}
+        `aria-pressed="${Boolean(selected)}" data-id="${escape(track.id)}" ${!single && !list ? "disabled" : ""}`)}
       ${track.previous ? '<small>前のタイマー</small>' : track.blob ? iconButton("bgm-remove", `${escape(track.name)}を削除`, "minus", `data-id="${escape(track.id)}"`) : ""}
     </div>`;
   }).join("");
@@ -810,19 +928,29 @@ function bgmListOptionLabel(list, lists, trackIds) {
 }
 function renderBgmPicker() {
   const editor = byId("editor");
-  const { mode, lists, volume } = timerBgm.prefs();
-  const active = timerBgm.activeList();
+  const { lists, volume } = timerBgm.prefs();
+  const choice = bgmChoice();
+  const routine = bgmRoutine();
+  const step = findBgmStep(routine);
+  const { mode } = choice;
+  const active = timerBgm.activeList(choice);
   const trackIds = new Set(timerBgm.tracks().map(track => track.id));
   const openAlbums = new Set([...editor.querySelectorAll("[data-bgm-album][open]")].map(group => group.dataset.bgmAlbum));
-  const selected = timerBgm.currentTracks();
+  const selected = timerBgm.currentTracks(choice);
   const importOpen = editor.querySelector(".bgm-import")?.open;
   const orderOpen = editor.querySelector(".bgm-order-details")?.open;
   const scroll = editor.scrollTop;
   editor.dataset.intro = "false";
   editor.innerHTML = `<div class="bgm-picker">
-    <div class="spread"><h2 id="editor-title">${icon("music")} BGMを選ぶ</h2>${button("close-editor", "完了", "secondary", "", 'aria-label="BGM設定を完了して閉じる"')}</div>
-    <div class="bgm-modes" role="group" aria-label="流し方">${bgmModes.map(([id, label]) =>
-      button("bgm-mode", label, "plain", "", `data-id="${id}" aria-pressed="${mode === id}"`)).join("")}</div>
+    <div class="spread"><h2 id="editor-title">${icon("music")} ${routine ? escape(step?.name ?? routine.name) + "のBGM" : "BGMを選ぶ"}</h2>${button("close-editor", "完了", "secondary", "", 'aria-label="BGM設定を完了して閉じる"')}</div>
+    ${routine ? `<div class="actions bgm-status-actions">
+      ${button("bgm-picker-toggle", choice.enabled ? "BGMオン" : "BGMオフ", "plain", "", `aria-pressed="${choice.enabled}"`)}
+      ${step ? button("bgm-inherit", "セットと同じ", "plain", "", `aria-pressed="${!step.bgm}"`) : ""}
+      ${state.routineRun?.routine.id === routine.id && choice.enabled && timerBgm.paused()
+        ? button("bgm-start", "再生", "secondary", "play") : ""}
+    </div>` : ""}
+    <div class="bgm-modes" role="group" aria-label="流し方">${bgmModes.map(([id, parts]) =>
+      button("bgm-mode", bgmLabel(...parts), "plain", "", `data-id="${id}" aria-pressed="${mode === id}"`)).join("")}</div>
     <fieldset><legend>プレイリスト</legend>
       ${bgmListEdit ? `<form data-form="bgm-list"><label>${bgmListEdit === "new" ? "新しいプレイリストの名前" : "変更後の名前"}
         <input name="list-name" maxlength="16" required value="${bgmListEdit === "rename" ? escape(active?.name ?? "") : ""}"></label>
@@ -830,7 +958,7 @@ function renderBgmPicker() {
         <div class="actions bgm-list-actions">${button("bgm-list-edit", "キャンセル", "plain", "", 'data-id=""')}
         <button type="submit" class="primary">${bgmListEdit === "new" ? "作成" : "名前を保存"}</button></div></form>` : `
       ${mode !== "one" && lists.length ? `<label>再生・編集するリスト<select data-bgm-list>
-${lists.map(list =>
+        <option value="" ${active ? "" : "selected"}>ぜんぶの曲</option>${lists.map(list =>
           `<option value="${escape(list.id)}" ${active?.id === list.id ? "selected" : ""}>${escape(bgmListOptionLabel(list, lists, trackIds))}</option>`).join("")}</select></label>` : ""}
       <div class="actions bgm-list-actions">
         ${button("bgm-list-edit", "新しいリストを作る", "plain", "plus", `data-id="new" ${lists.length >= 12 ? "disabled" : ""}`)}
@@ -839,6 +967,14 @@ ${lists.map(list =>
         ${mode !== "one" && active && lists.length > 1 ? button("bgm-list-delete", bgmDeleteList ? "削除を確定" : "削除", "plain") : ""}
       </div>`}
     </fieldset>
+    <details class="bgm-import" ${importOpen ? "open" : ""}><summary>曲を追加する</summary>
+      <div class="actions bgm-list-actions">${button("bgm-import", "曲や動画を選ぶ", "plain", "plus", 'data-id="file"')}
+      ${button("bgm-import", "ZIPをそのまま選ぶ", "plain", "", 'data-id="zip"')}
+      ${button("bgm-import", bgmLabel("前のタイマーの", "書き出し"), "plain", "", 'data-id="library"')}</div>
+      <input type="file" id="bgm-zip" accept=".zip,application/zip" hidden>
+      <input type="file" id="bgm-file" multiple accept="audio/*,video/*,.m4a,.mp3,.aac,.wav,.ogg,.mp4,.mov" hidden>
+      <input type="file" id="bgm-library" accept=".json,application/json" hidden>
+    </details>
     <section class="bgm-albums" aria-labelledby="bgm-albums-title" ${bgmListEdit ? "hidden" : ""}>
       <div class="spread bgm-albums-heading"><h3 id="bgm-albums-title">曲のアルバム</h3>
       ${active && mode !== "one" ? `<small>${selected.length}曲入り</small>` : ""}</div>
@@ -851,20 +987,12 @@ ${lists.map(list =>
         <div class="bgm-tracks">${bgmListRows(album.tracks, active)}</div>
       </details>`).join("")}
     </section>
-    ${mode === "all" && selected.length > 1 ? `<details class="bgm-order-details" ${orderOpen ? "open" : ""}><summary>再生順を並べ替える</summary>
+    ${mode === "all" && active && selected.length > 1 ? `<details class="bgm-order-details" ${orderOpen ? "open" : ""}><summary>再生順を並べ替える</summary>
       ${button("bgm-order-name", "名前順に並べる", "plain")}
       <ol class="bgm-order">${selected.map((track, index) => `<li><span>${escape(track.name)}</span>
       ${iconButton("bgm-order", "上へ", "up", `data-id="${escape(track.id)}" data-index="-1" ${index === 0 ? "disabled" : ""}`)}
       ${iconButton("bgm-order", "下へ", "down", `data-id="${escape(track.id)}" data-index="1" ${index === selected.length - 1 ? "disabled" : ""}`)}</li>`).join("")}</ol></details>` : ""}
     <label class="bgm-volume">音量<input type="range" data-bgm-volume min="0" max="1" step=".05" value="${volume}"></label>
-    <details class="bgm-import" ${importOpen ? "open" : ""}><summary>曲を追加する</summary>
-      <div class="actions bgm-list-actions">${button("bgm-import", "曲や動画を選ぶ", "plain", "plus", 'data-id="file"')}
-      ${button("bgm-import", "ZIPをそのまま選ぶ", "plain", "", 'data-id="zip"')}
-      ${button("bgm-import", "前のタイマーの書き出し", "plain", "", 'data-id="library"')}</div>
-      <input type="file" id="bgm-zip" accept=".zip,application/zip" hidden>
-      <input type="file" id="bgm-file" multiple accept="audio/*,video/*,.m4a,.mp3,.aac,.wav,.ogg,.mp4,.mov" hidden>
-      <input type="file" id="bgm-library" accept=".json,application/json" hidden>
-    </details>
     <p class="hint" id="bgm-notice" role="status" ${bgmNotice ? "" : "hidden"}>${escape(bgmNotice)}</p>
   </div>`;
   if (!editor.open) editor.showModal();
@@ -881,24 +1009,26 @@ function changeBgmList(list) {
 }
 function applyBgmChoice() {
   if (timerBgm.playback()?.kind === "preview") timerBgm.stop();
-  startTimerBgm();
+  syncSessionBgm({ retry: true });
   render();
   renderBgmPicker();
 }
 function chooseBgm(action, id, direction) {
-  const prefs = timerBgm.prefs();
-  const list = timerBgm.activeList();
+  const prefs = bgmChoice();
+  const { lists } = timerBgm.prefs();
+  const list = timerBgm.activeList(prefs);
   bgmMessage("");
   if (action === "bgm-mode") {
-    if (id !== "one" && !list) {
+    if (id !== "one" && !list && !prefs.listId && !lists.length) {
       const all = { id: timerBgm.idFor(), name: "ぜんぶの曲", ids: timerBgm.tracks().map(track => track.id) };
-      timerBgm.set({ lists: [all], listId: all.id });
+      timerBgm.set({ lists: [all] });
+      setBgmChoice({ listId: all.id });
     }
     bgmListEdit = "";
     bgmDeleteList = false;
-    timerBgm.set({ mode: id });
+    setBgmChoice({ mode: id });
   } else if (action === "bgm-track") {
-    if (prefs.mode === "one") timerBgm.set({ selected: id });
+    if (prefs.mode === "one") setBgmChoice({ selected: id, ...(bgmRoutineId ? { enabled: true } : {}) });
     else if (list) changeBgmList({ ...list, ids: list.ids.includes(id) ? list.ids.filter(track => track !== id) : [...list.ids, id] });
   } else if (action === "bgm-order-name") {
     if (!list) return;
@@ -918,12 +1048,17 @@ function chooseBgm(action, id, direction) {
     return;
   } else if (action === "bgm-list-delete") {
     if (!bgmDeleteList) { bgmDeleteList = true; renderBgmPicker(); return; }
-    const lists = prefs.lists.filter(item => item.id !== list.id);
-    timerBgm.set({ lists, listId: lists[0]?.id ?? null });
+    timerBgm.set({ lists: lists.filter(item => item.id !== list.id) });
+    setBgmChoice({ listId: lists.find(item => item.id !== list.id)?.id ?? null });
     bgmDeleteList = false;
   }
   applyBgmChoice();
 }
+function editorBgmTarget(routineId, stepId) {
+  return byId("editor").open && Boolean(byId("editor").querySelector(".bgm-picker")) &&
+    bgmRoutineId === routineId && bgmStepId === stepId;
+}
+
 async function updateBgmLibrary(operation) {
   const editor = byId("editor");
   editor.dataset.bgmBusy = "true";
@@ -943,20 +1078,34 @@ function handleBgmAction(action, id, index) {
   const editor = byId("editor");
   switch (action) {
     case "bgm-open":
+      bgmRoutineId = id ?? "";
+      bgmStepId = index ?? "";
       bgmNotice = "";
       bgmListEdit = "";
       bgmDeleteList = false;
       renderBgmPicker();
       break;
     case "bgm-toggle": {
-      const enabled = !timerBgm.prefs().enabled;
-      timerBgm.set({ enabled });
-      if (enabled) startTimerBgm();
-      else timerBgm.stop();
+      bgmRoutineId = id ?? "";
+      bgmStepId = "";
+      setBgmChoice({ enabled: !bgmChoice().enabled });
+      syncSessionBgm({ retry: true });
       render();
       break;
     }
-    case "bgm-start": startTimerBgm(); render(); break;
+    case "bgm-picker-toggle":
+      setBgmChoice({ enabled: !bgmChoice().enabled });
+      applyBgmChoice();
+      break;
+    case "bgm-inherit":
+      setBgmChoice(null);
+      applyBgmChoice();
+      break;
+    case "bgm-start":
+      syncSessionBgm({ retry: true });
+      render();
+      if (editor.open && editor.querySelector(".bgm-picker")) renderBgmPicker();
+      break;
     case "bgm-preview":
       bgmMessage("");
       if (timerBgm.playback()?.kind === "preview" && timerBgm.playback()?.track === id) timerBgm.stop();
@@ -971,13 +1120,35 @@ function handleBgmAction(action, id, index) {
       if (timerBgm.playback()?.tracks.some(track => track.id === id)) timerBgm.stop();
       updateBgmLibrary(async () => {
         await timerBgm.remove(id);
-        if (!timerBgm.playback()) startTimerBgm();
+        syncSessionBgm();
         return "曲を削除しました。";
       });
       break;
     default: chooseBgm(action, id, Number(index));
   }
 }
+function localClockTime(date) {
+  return scheduleTime(date.getHours() * 60 + date.getMinutes());
+}
+
+function routineSchedule(start, steps) {
+  if (!/^\d{2}:\d{2}$/.test(start)) return [];
+  const [hours, minutes] = start.split(":").map(Number);
+  let cursor = hours * 60 + minutes;
+  return steps.map(step => {
+    const from = cursor;
+    cursor += Math.max(0, Math.trunc(Number(step.minutes) || 0));
+    return { from: scheduleTime(from), to: scheduleTime(cursor) };
+  });
+}
+
+function scheduleTime(minutes) {
+  const day = Math.floor(minutes / 1440);
+  const hh = String(Math.floor(minutes / 60) % 24).padStart(2, "0");
+  const mm = String(minutes % 60).padStart(2, "0");
+  return `${day === 0 ? "" : day === 1 ? "翌日 " : `${day}日後 `}${hh}:${mm}`;
+}
+
 function renderRoutine() {
   const run = state.routineRun;
   if (run) {
@@ -991,10 +1162,11 @@ function renderRoutine() {
         <p class="session-context">${escape(routine.name)} <span>·</span> ${index + 1} / ${routine.steps.length}</p>
         <h1 id="session-title">${escape(step.name)}</h1>
       </header>
-      <div class="session-clock">${dial("routine-dial", "routine-value", step.auto ? "時間になると自動で進みます" : "手動で完了", mikkeButton("ready"))}</div>
+      <div class="session-clock">${dial("routine-dial", "routine-value", run.end == null ? "開始待ち" : step.auto ? "時間になると自動で進みます" : "手動で完了", mikkeButton("ready"))}</div>
       <div class="session-footer">
-        <div class="actions">${step.auto ? "" : button("complete-step", finish, "primary", "check")}${button("cancel-routine", "中止")}</div>
-        ${routine.video ? button("replay-routine-video", "動画を再生", "secondary", "play") : ""}
+        <div class="actions">${step.auto || run.end == null ? "" : button("complete-step", finish, "primary", "check")}${button("cancel-routine", "中止")}${routineMusicButton(routine, step, index)}</div>
+        ${step.video ? `<div class="actions">${button("replay-routine-video", run.end == null ? "動画を開いて始める" : step.video.url ? "動画リンクを開く" : "動画を再生", "secondary", "play")}
+          ${run.end == null ? button("start-step-without-video", "動画なしで始める", "plain") : ""}</div>` : ""}
         <div class="session-next">${icon(next ? "routine" : "check")}
           <span>${next ? `次は ${escape(next.name)}` : "最後のステップ"}</span>${next ? `<small>${next.minutes}分</small>` : ""}
         </div>
@@ -1003,18 +1175,23 @@ function renderRoutine() {
   }
   const routine = state.routines.find(item => item.id === routineChoice) ?? state.routines[0];
   const days = routine.days.map(day => weekdays[day]).join("・") || "曜日未設定";
+  const schedule = routineSchedule(routine.time, routine.steps);
+  const firstVideo = routine.steps[0].video;
   return banner("ルーティン", "行動を順番に進めよう", "ready") + `<div class="stack">
+    <div class="routine-selector">
+      <label><span class="sr-only">ルーティンを選ぶ</span><select id="routine-select">
+        ${state.routines.map(item => `<option value="${escape(item.id)}" ${item.id === routine.id ? "selected" : ""}>${escape(item.name)}</option>`).join("")}
+      </select></label>
+      ${iconButton("add-routine", "ルーティンを追加", "plus", 'title="ルーティンを追加"')}
+    </div>
     <section class="card"><div class="section-head"><h2>${escape(routine.name)}</h2>
     ${iconButton("edit-routine", "ルーティンを編集", "pencil", `data-id="${escape(routine.id)}"`)}</div>
-    <div class="tags"><span class="tag">${days}</span><span class="tag">${escape(routine.time)}</span><span class="tag">${routine.scheduled ? (routine.video ? "時刻にお知らせ" : "時刻に自動開始") : "手動で開始"}</span></div>
+    <div class="tags"><span class="tag">${days}</span><span class="tag">${escape(routine.time)}</span><span class="tag">${routine.scheduled ? (firstVideo ? "時刻にお知らせ" : "時刻に自動開始") : "手動で開始"}</span>${schedule.length ? `<span class="tag">終了予定 ${schedule.at(-1).to}</span>` : ""}</div>
     <div class="list">${routine.steps.map((step, index) =>
       `<div class="row"><div class="item-main">${tile("routine")}
-        <div><strong>${index + 1}. ${escape(step.name)}</strong><small>${step.minutes}分 · ${step.auto ? "自動進行" : "手動完了"}</small></div></div></div>`
+        <div><strong>${index + 1}. ${escape(step.name)}</strong><small>${schedule[index] ? `${schedule[index].from} → ${schedule[index].to} · ` : ""}${step.minutes}分${step.video ? " · 動画あり" : ""}</small></div></div>${routineMusicButton(routine, step, index)}</div>`
     ).join("")}</div>
-    ${routine.video ? `<p class="hint routine-video-name">動画　${escape(routine.video.name)}</p>` : ""}
-    <div class="actions routine-actions">${button("start-routine", routine.video ? "動画を見て始める" : "今すぐ始める", "primary", "play", `data-id="${escape(routine.id)}"`)}</div></section>
-    <section class="card"><div class="section-head"><h2>ルーティン一覧</h2>${iconButton("add-routine", "ルーティンを追加", "plus")}</div>
-      <div class="list">${state.routines.map(item => `<div class="row">${button("pick-routine", escape(item.name), "plain", "routine", `data-id="${escape(item.id)}" aria-pressed="${item.id === routine.id}"`)}<small>${escape(item.time)} · ${item.steps.length}ステップ</small></div>`).join("")}</div></section>
+    <div class="actions routine-actions routine-start-row">${button("start-routine", firstVideo?.url ? "動画を開いて始める" : firstVideo ? "動画を見て始める" : "今すぐ始める", "primary", "play", `data-id="${escape(routine.id)}"`)}${routineMusicButton(routine)}</div></section>
     </div>`;
 }
 function renderSleep() {
@@ -1145,11 +1322,12 @@ function updateClocks(now) {
   if (routine && state.routineRun) {
     const run = state.routineRun;
     const step = run.routine.steps[run.index];
-    const remaining = Math.max(0, run.end - now);
+    const remaining = run.end == null ? step.minutes * minute : Math.max(0, run.end - now);
     const value = clock(remaining);
     if (routine.textContent !== value) routine.textContent = value;
     const label = byId("routine-dial-label");
-    if (!remaining && label.textContent !== "完了待ち") label.textContent = "完了待ち";
+    const caption = run.end == null ? "開始待ち" : !remaining ? "完了待ち" : step.auto ? "時間になると自動で進みます" : "手動で完了";
+    if (label.textContent !== caption) label.textContent = caption;
     byId("routine-dial").style.setProperty("--progress", `${100 * (1 - remaining / (step.minutes * minute))}%`);
   }
 }
@@ -1174,73 +1352,127 @@ function acknowledgeReward() {
 }
 function presetEditor(preset) {
   const editor = byId("editor");
-  editor.innerHTML = `<h2 id="editor-title">タイマーを編集</h2>
-    <form data-form="preset" data-id="${preset.id}">
-    <label>名前<input name="name" value="${escape(preset.name)}" required maxlength="28"></label>
-    <label>集中（分）<input name="work" type="number" min="1" max="180" value="${preset.work}" required></label>
-    <label>休憩（分）<input name="rest" type="number" min="0" max="60" value="${preset.rest}" required></label>
-    <p class="hint">休憩を入れないときは 0 分にします。</p>
+  const pomodoro = Boolean(preset?.rest);
+  editor.innerHTML = `<h2 id="editor-title">タイマーを${preset ? "編集" : "追加"}</h2>
+    <form data-form="preset" data-id="${escape(preset?.id ?? "")}">
+    <label>種類<select name="preset-type">
+      <option value="timer">普通のタイマー</option>
+      <option value="pomodoro" ${pomodoro ? "selected" : ""}>ポモドーロ</option>
+    </select></label>
+    <label>名前${preset ? "" : "（任意）"}<input name="name" value="${escape(preset?.name ?? "")}" ${preset ? "required" : ""} maxlength="28"></label>
+    <label><span data-preset-work-label>${pomodoro ? "集中（分）" : "時間（分）"}</span><input name="work" type="number" min="1" max="180" value="${preset?.work ?? 5}" required></label>
+    <div data-preset-rest ${pomodoro ? "" : "hidden"}><label>休憩（分）<input name="rest" type="number" min="1" max="60" value="${preset?.rest || 5}" required ${pomodoro ? "" : "disabled"}></label></div>
     <div class="actions">${button("close-editor", "戻る")}<button type="submit" class="primary">保存</button></div></form>`;
   editor.showModal();
 }
+
 function readDraft() {
   const form = byId("editor").querySelector("form");
   const data = new FormData(form);
   return {
     id: form.dataset.id, name: data.get("name"), time: data.get("time"),
     days: data.getAll("day").map(Number), scheduled: data.has("scheduled"),
-    video: state.routines.find(item => item.id === form.dataset.id)?.video,
-    steps: data.getAll("step-name").map((name, index) => ({
-      name, minutes: data.getAll("step-minutes")[index], auto: data.getAll("step-mode")[index] === "auto",
+    steps: [...form.querySelectorAll(".step-fields")].map((fields, index) => ({
+      id: fields.dataset.stepId,
+      bgm: fields.dataset.stepBgm ? JSON.parse(fields.dataset.stepBgm) : undefined,
+      video: fields.dataset.stepVideo ? JSON.parse(fields.dataset.stepVideo) : undefined,
+      videoUrl: fields.querySelector('[name="routine-video-url"]').value.trim(),
+      videoOpen: fields.querySelector(".routine-video-options").open,
+      videoHelpOpen: fields.querySelector(".routine-video-help").open,
+      name: data.getAll("step-name")[index],
+      minutes: data.getAll("step-minutes")[index],
+      auto: data.getAll("step-mode")[index] === "auto",
     })),
   };
 }
 function routineEditor(routine, focusIndex) {
   const editor = byId("editor");
-  editor.innerHTML = `<h2 id="editor-title">ルーティンを${state.routines.some(item => item.id === routine.id) ? "編集" : "追加"}</h2>
+  const existing = state.routines.some(item => item.id === routine.id);
+  const stepsOpen = focusIndex != null || (editor.open && editor.querySelector(".routine-step-options")?.open);
+  editor.innerHTML = `<h2 id="editor-title">ルーティンを${existing ? "編集" : "追加"}</h2>
     <form data-form="routine" data-id="${escape(routine.id)}">
     <label>名前<input name="name" required maxlength="28" value="${escape(routine.name)}"></label>
     <fieldset><legend>曜日</legend><div class="day-pills">${weekdays.map((day, index) =>
       `<label>${day}<input type="checkbox" name="day" value="${index}" ${routine.days.includes(index) ? "checked" : ""}></label>`).join("")}</div></fieldset>
-    <label>開始時刻<input type="time" name="time" required value="${escape(routine.time)}"></label>
-    <label class="inline-check"><input type="checkbox" name="scheduled" ${routine.scheduled ? "checked" : ""}>画面を開いているとき、設定時刻にお知らせ・開始</label>
-    <div class="routine-video-fields">
-      <label>ルーティン動画（1本）<input type="file" name="routine-video" accept="video/*,.mp4,.mov,.m4v,.webm"></label>
-      <p id="routine-video-name" class="hint routine-video-name"></p>
-      ${button("remove-routine-video", "動画を外す", "plain", "minus", 'id="remove-routine-video" hidden')}
-      <p class="hint">動画付きの場合は、時刻になるとお知らせし、再生するまで待ちます。</p>
-      <p id="routine-video-error" class="hint" role="status"></p>
+    <div class="routine-time-field">
+      <label for="routine-start-time">開始時刻</label><small id="routine-end-preview"></small>
+      <input id="routine-start-time" type="time" name="time" required value="${escape(routine.time)}">
+      ${button("routine-use-now", "現在時刻", "plain")}
     </div>
-    <fieldset><legend>行動の順番</legend>${routine.steps.map((step, index) => `
-      <div class="step-fields"><div class="spread"><strong>ステップ ${index + 1}</strong><div class="step-buttons">
+    <label class="inline-check"><input type="checkbox" name="scheduled" ${routine.scheduled ? "checked" : ""}>画面を開いているとき、設定時刻にお知らせ・開始</label>
+    <details class="routine-option routine-step-options" ${stepsOpen ? "open" : ""}>
+    <summary>行動をカスタマイズ</summary>
+    <div class="routine-step-options-content">${routine.steps.map((step, index) => `
+      <div class="step-fields" data-step-id="${escape(routineStepId(step, index))}" data-step-bgm="${step.bgm ? escape(JSON.stringify(step.bgm)) : ""}" data-step-video="${step.video ? escape(JSON.stringify(step.video)) : ""}"><div class="spread"><strong>ステップ ${index + 1}</strong><div class="step-buttons">
       ${iconButton("move-step-up", `ステップ ${index + 1} を上へ`, "up", `data-index="${index}" ${index === 0 ? "disabled" : ""}`)}
       ${iconButton("move-step-down", `ステップ ${index + 1} を下へ`, "down", `data-index="${index}" ${index === routine.steps.length - 1 ? "disabled" : ""}`)}
-      ${iconButton("remove-step", `ステップ ${index + 1} を削除`, "minus", `data-index="${index}" ${routine.steps.length === 1 ? "disabled" : ""}`)}</div></div>
+      ${iconButton("remove-step", `ステップ ${index + 1} を削除`, "minus", `data-index="${index}" ${existing && routine.steps.length === 1 ? "disabled" : ""}`)}</div></div>
       <label>行動<input name="step-name" maxlength="35" required value="${escape(step.name)}"></label>
       <div class="field-pair"><label>分数<input name="step-minutes" type="number" min="1" max="180" required value="${escape(step.minutes)}"></label>
       <label>進め方<select name="step-mode"><option value="manual" ${step.auto ? "" : "selected"}>手動完了</option>
-      <option value="auto" ${step.auto ? "selected" : ""}>自動進行</option></select></label></div></div>`).join("")}</fieldset>
+      <option value="auto" ${step.auto ? "selected" : ""}>自動進行</option></select></label></div>
+      <small class="step-time-preview"></small>
+      ${stepVideoFields(step)}
+      </div>`).join("")}
     ${button("add-step", "行動を追加", "plain", "plus", routine.steps.length >= 20 ? "disabled" : "")}
+    </div>
+    </details>
+    <p id="routine-save-error" class="hint" role="status" hidden></p>
     <div class="actions">${button("close-editor", "戻る")}<button type="submit" class="primary">保存</button></div></form>`;
-  updateRoutineVideoDraft(routine);
+  editor.querySelectorAll(".step-fields").forEach(updateRoutineVideoDraft);
+  updateRoutineSchedulePreview();
   if (!editor.open) editor.showModal();
   if (focusIndex != null) editor.querySelectorAll('input[name="step-name"]')[focusIndex]?.focus();
 }
-function updateRoutineVideoDraft(routine) {
-  const name = routineVideoDraft === null ? "" : routineVideoDraft?.name ?? routine.video?.name;
-  byId("routine-video-name").textContent = name || "動画なし";
-  byId("remove-routine-video").hidden = !name;
+function stepVideoFields(step) {
+  return `<details class="routine-option routine-video-options" ${step.videoOpen ? "open" : ""}>
+    <summary><span aria-hidden="true">${icon("plus")}</span> 動画<span class="routine-video-indicator" hidden>添付あり</span></summary>
+    <div class="routine-video-fields">
+      <details class="routine-video-help" ${step.videoHelpOpen ? "open" : ""}>
+        <summary aria-label="動画の添付方法" title="動画の添付方法">?</summary>
+        <p class="hint">行動ごとに動画を1本登録できます。ファイルはアプリ内で再生し、リンクは動画ページを開きます。</p>
+      </details>
+      <label>端末の動画<input type="file" name="routine-video" accept="video/*,.mp4,.mov,.m4v,.webm"></label>
+      <label>動画リンク<input type="url" name="routine-video-url" value="${escape(step.videoUrl ?? step.video?.url ?? "")}" placeholder="https://…" inputmode="url" autocapitalize="off" spellcheck="false"></label>
+      <p class="hint routine-video-name" hidden></p>
+      ${button("remove-routine-video", "動画を外す", "plain", "minus", "hidden")}
+      <p class="hint routine-video-error" role="status"></p>
+    </div>
+  </details>`;
+}
+
+function updateRoutineVideoDraft(fields) {
+  const link = fields.querySelector('[name="routine-video-url"]').value.trim();
+  const file = routineVideoDrafts.get(fields.dataset.stepId);
+  const saved = fields.dataset.stepVideo ? JSON.parse(fields.dataset.stepVideo) : undefined;
+  const name = link ? "動画リンク" : file === null ? "" : file?.name ?? (saved?.id ? saved.name : "");
+  fields.querySelector(".routine-video-indicator").hidden = !name;
+  const status = fields.querySelector(".routine-video-name");
+  status.textContent = name;
+  status.hidden = !name;
+  fields.querySelector('[data-action="remove-routine-video"]').hidden = !name;
+}
+
+function updateRoutineSchedulePreview() {
+  const draft = readDraft();
+  const schedule = routineSchedule(draft.time, draft.steps.length ? draft.steps : [{ minutes: 1 }]);
+  byId("routine-end-preview").textContent = schedule.length ? `終了予定 ${schedule.at(-1).to}` : "";
+  byId("editor").querySelectorAll(".step-time-preview").forEach((label, index) => {
+    const slot = schedule[index];
+    label.textContent = slot ? `${slot.from} → ${slot.to}（${draft.steps[index].minutes || "–"}分）` : "";
+  });
 }
 
 function changeSteps(action, index) {
   const draft = readDraft();
   const steps = draft.steps;
   if (action === "add-step") {
-    steps.push({ name: "", minutes: 1, auto: false });
+    steps.push({ id: uid(), name: "", minutes: 1, auto: false });
     routineEditor(draft, steps.length - 1);
     return;
   }
   if (action === "remove-step") {
+    routineVideoDrafts.delete(steps[index].id);
     steps.splice(index, 1);
     routineEditor(draft, Math.min(index, steps.length - 1));
     return;
@@ -1271,10 +1503,7 @@ function toggleTimer(now) {
       watch.since = null;
     } else watch.since = now;
   }
-  if (timerBgmRunning()) {
-    if (timerBgm.playback()?.kind === "timer") timerBgm.resume();
-    else startTimerBgm();
-  } else timerBgm.pause();
+  syncSessionBgm({ retry: true });
 }
 const guideSteps = [
   ["home", "おへや", '#nav [data-page="home"]', "つつくと、にっこり跳ねます。部屋は時間帯で明るさが変わります。"],
@@ -1374,14 +1603,15 @@ function editAction(action, id, index) {
     case "open-settings": nameSettings(); break;
     case "guide-step": showGuide(index, id === "intro"); break;
     case "finish-guide": finishGuide(id === "intro"); break;
+    case "add-preset": presetEditor(); break;
     case "edit-preset": presetEditor(state.presets.find(item => item.id === id)); break;
-    case "add-routine": routineEditor({ id: uid(), name: "", time: "07:00", days: [], scheduled: false, steps: [{ name: "", minutes: 1, auto: false }] }); break;
+    case "add-routine": routineEditor({ id: uid(), name: "", time: "07:00", days: [], scheduled: false, steps: [] }); break;
     case "edit-routine": routineEditor(state.routines.find(item => item.id === id)); break;
     case "close-editor": byId("editor").close(); break;
     default: changeSteps(action, index);
   }
 }
-const editActions = new Set(["open-settings", "guide-step", "finish-guide", "edit-preset", "add-routine", "edit-routine", "close-editor", "add-step", "remove-step", "move-step-up", "move-step-down"]);
+const editActions = new Set(["open-settings", "guide-step", "finish-guide", "add-preset", "edit-preset", "add-routine", "edit-routine", "close-editor", "add-step", "remove-step", "move-step-up", "move-step-down"]);
 function commitAndRender() {
   save();
   render();
@@ -1392,11 +1622,20 @@ document.addEventListener("click", event => {
   if (!target) return;
   const { action, id, index, page: destination } = target.dataset;
   if (byId("editor").dataset.routineBusy) return;
+  if (action === "routine-use-now") {
+    byId("routine-start-time").value = localClockTime(new Date());
+    updateRoutineSchedulePreview();
+    return;
+  }
   if (action === "remove-routine-video") {
-    routineVideoDraft = null;
-    byId("editor").querySelector('[name="routine-video"]').value = "";
-    byId("routine-video-error").textContent = "";
-    updateRoutineVideoDraft(readDraft());
+    const fields = target.closest(".step-fields");
+    routineVideoDrafts.set(fields.dataset.stepId, null);
+    fields.querySelector('[name="routine-video"]').value = "";
+    const urlInput = fields.querySelector('[name="routine-video-url"]');
+    urlInput.value = "";
+    urlInput.setCustomValidity("");
+    fields.querySelector(".routine-video-error").textContent = "";
+    updateRoutineVideoDraft(fields);
     return;
   }
   if (action.startsWith("bgm-")) {
@@ -1416,7 +1655,7 @@ document.addEventListener("click", event => {
     return;
   }
   if (editActions.has(action)) {
-    if (action === "add-routine" || action === "edit-routine") routineVideoDraft = undefined;
+    if (action === "add-routine" || action === "edit-routine") routineVideoDrafts.clear();
     editAction(action, id, Number(index));
     return;
   }
@@ -1453,33 +1692,62 @@ document.addEventListener("click", event => {
     case "start-timer":
       if (id === "watch" && !state.presetRun && !state.stopwatch) state.stopwatch = { id: uid(), since: now, elapsed: 0 };
       else if (id !== "watch") startPreset(state.presets.find(preset => preset.id === id), now);
-      startTimerBgm();
+      syncSessionBgm({ retry: true });
       break;
     case "toggle-timer": toggleTimer(now); break;
-    case "cancel-timer": state.presetRun = null; timerBgm.stop(); break;
+    case "cancel-timer": state.presetRun = null; syncSessionBgm(); break;
     case "finish-watch": {
       const watch = state.stopwatch;
       if (!watch) break;
       const duration = watchTime(watch, now);
       if (duration >= 1000) record({ id: watch.id, type: "watch", name: "ストップウォッチ", at: now, duration });
       state.stopwatch = null;
-      timerBgm.stop();
+      syncSessionBgm();
       byId("announcer").textContent = duration >= 1000 ? "計測を記録しました。" : "計測は1秒未満でした。";
       break;
     }
-    case "pick-routine": routineChoice = id; break;
     case "start-routine": {
       if (state.routineRun) break;
       const routine = state.routines.find(item => item.id === id);
-      if (routine.video) playRoutineVideo(routine, true);
+      const step = routine.steps[0];
+      const begin = () => {
+        if (state.routineRun) return;
+        startRoutine(routine, Date.now());
+        navigate("routine");
+        commitAndRender();
+      };
+      if (step.video?.url) {
+        if (openRoutineVideoLink(step.video)) begin();
+      } else if (step.video) playRoutineVideo(step, begin);
       else startRoutine(routine, now);
       break;
     }
-    case "replay-routine-video": playRoutineVideo(state.routineRun.routine, false); break;
+    case "replay-routine-video": {
+      const run = state.routineRun;
+      const step = run.routine.steps[run.index];
+      const begin = () => {
+        if (state.routineRun?.id !== run.id || run.end != null) return;
+        run.end = Date.now() + step.minutes * minute;
+        syncSessionBgm();
+        commitAndRender();
+      };
+      if (step.video.url) {
+        if (openRoutineVideoLink(step.video)) begin();
+      } else playRoutineVideo(step, begin);
+      break;
+    }
+    case "start-step-without-video": {
+      const run = state.routineRun;
+      if (run?.end === null) {
+        run.end = now + run.routine.steps[run.index].minutes * minute;
+        syncSessionBgm();
+      }
+      break;
+    }
     case "dismiss-routine-reminder": delete state.routineReminders?.[id]; break;
     case "complete-step": {
       const run = state.routineRun;
-      if (run && !run.routine.steps[run.index].auto) advanceStep(now);
+      if (run?.end != null && !run.routine.steps[run.index].auto) advanceStep(now);
       break;
     }
     case "cancel-routine": clearRoutineRun(); break;
@@ -1508,7 +1776,7 @@ document.addEventListener("submit", async event => {
     const name = data.get("list-name").trim();
     if (!name) return;
     const { lists } = timerBgm.prefs();
-    const editingId = bgmListEdit === "rename" ? timerBgm.activeList()?.id : null;
+    const editingId = bgmListEdit === "rename" ? timerBgm.activeList(bgmChoice())?.id : null;
     if (lists.some(list => list.id !== editingId && normalizedBgmListName(list.name) === normalizedBgmListName(name))) {
       const error = byId("bgm-name-error");
       error.textContent = "同じ名前のリストがあります。別の名前にしてください。";
@@ -1518,9 +1786,10 @@ document.addEventListener("submit", async event => {
     }
     if (bgmListEdit === "new" && lists.length < 12) {
       const list = { id: timerBgm.idFor(), name, ids: [] };
-      timerBgm.set({ lists: [...lists, list], listId: list.id, mode: timerBgm.prefs().mode === "one" ? "all" : timerBgm.prefs().mode });
-    } else if (bgmListEdit === "rename" && timerBgm.activeList()) {
-      changeBgmList({ ...timerBgm.activeList(), name });
+      timerBgm.set({ lists: [...lists, list] });
+      setBgmChoice({ listId: list.id, mode: bgmChoice().mode === "one" ? "all" : bgmChoice().mode });
+    } else if (bgmListEdit === "rename" && timerBgm.activeList(bgmChoice())) {
+      changeBgmList({ ...timerBgm.activeList(bgmChoice()), name });
     }
     bgmListEdit = "";
     applyBgmChoice();
@@ -1573,7 +1842,7 @@ document.addEventListener("submit", async event => {
     form.append(confirmation);
     return;
   }
-  for (const input of form.querySelectorAll('input[name="name"], input[name="step-name"]')) {
+  for (const input of form.querySelectorAll('input[name="name"][required], input[name="step-name"]')) {
     if (input.value.trim()) continue;
     input.setCustomValidity("名前を入力してください。");
     input.reportValidity();
@@ -1581,7 +1850,16 @@ document.addEventListener("submit", async event => {
   }
   if (kind === "preset") {
     const preset = state.presets.find(item => item.id === form.dataset.id);
-    Object.assign(preset, { name: data.get("name").trim(), work: Number(data.get("work")), rest: Number(data.get("rest")) });
+    const work = Number(data.get("work"));
+    const pomodoro = data.get("preset-type") === "pomodoro";
+    const rest = pomodoro ? Number(data.get("rest")) : 0;
+    const name = data.get("name").trim() || (pomodoro ? `ポモドーロ ${work}分` : `${work}分タイマー`);
+    const values = { name, work, rest };
+    if (preset) Object.assign(preset, values);
+    else {
+      timerMode = uid();
+      state.presets.push({ id: timerMode, ...values });
+    }
   }
   if (kind === "routine") {
     const draft = readDraft();
@@ -1593,21 +1871,39 @@ document.addEventListener("submit", async event => {
     }
     draft.name = draft.name.trim();
     draft.steps = draft.steps.map(step => ({ ...step, name: step.name.trim(), minutes: Number(step.minutes) }));
+    if (!draft.steps.length) draft.steps.push({ id: uid(), name: draft.name, minutes: 1, auto: false });
     const editor = byId("editor");
     if (editor.dataset.routineBusy) return;
-    const previousVideo = draft.video;
-    const file = routineVideoDraft;
-    if (file === null) delete draft.video;
-    if (file) {
-      draft.video = { id: uid(), name: file.name };
+    const files = [];
+    const fields = [...form.querySelectorAll(".step-fields")];
+    for (const [index, step] of draft.steps.entries()) {
+      const { videoUrl, videoOpen, videoHelpOpen, ...savedStep } = step;
+      draft.steps[index] = savedStep;
+      const url = routineVideoUrl(videoUrl);
+      if (videoUrl && !url) {
+        const input = fields[index].querySelector('[name="routine-video-url"]');
+        input.setCustomValidity("http:// または https:// で始まる動画リンクを入力してください。");
+        input.reportValidity();
+        return;
+      }
+      const file = routineVideoDrafts.get(step.id);
+      if (url) savedStep.video = { url: url.href, name: url.hostname };
+      else if (file) {
+        savedStep.video = { id: uid(), name: file.name };
+        files.push({ id: savedStep.video.id, file });
+      } else if (file === null || savedStep.video?.url) delete savedStep.video;
+    }
+    const error = byId("routine-save-error");
+    if (files.length) {
       editor.dataset.routineBusy = "true";
       const controls = [...form.elements].filter(control => !control.disabled);
       controls.forEach(control => { control.disabled = true; });
-      byId("routine-video-error").textContent = "動画を保存しています…";
+      error.hidden = false;
+      error.textContent = "動画を保存しています…";
       try {
-        await routineVideos.put(draft.video.id, file);
+        await routineVideos.putFiles(files);
       } catch {
-        byId("routine-video-error").textContent = "動画を保存できませんでした。端末の空き容量を確認するか、短い動画を選んでください。";
+        error.textContent = "動画を保存できませんでした。端末の空き容量を確認するか、短い動画を選んでください。";
         return;
       } finally {
         delete editor.dataset.routineBusy;
@@ -1616,17 +1912,17 @@ document.addEventListener("submit", async event => {
     }
     const previousRoutines = state.routines;
     const existing = previousRoutines.find(item => item.id === draft.id);
+    if (existing?.bgm) draft.bgm = existing.bgm;
     state.routines = existing ? previousRoutines.map(item => item.id === draft.id ? draft : item) : [...previousRoutines, draft];
     if (!save()) {
       state.routines = previousRoutines;
-      if (file) routineVideos.remove(draft.video.id).catch(() => {});
-      byId("routine-video-error").textContent = "ルーティンを保存できませんでした。";
+      for (const { id } of files) routineVideos.remove(id).catch(() => {});
+      error.textContent = "ルーティンを保存できませんでした。";
+      error.hidden = false;
       return;
     }
-    if (previousVideo && previousVideo.id !== draft.video?.id && previousVideo.id !== state.routineRun?.routine.video?.id) {
-      routineVideos.remove(previousVideo.id).catch(() => {});
-    }
-    if (!draft.video || !draft.scheduled || draft.time !== existing?.time ||
+    removeUnusedRoutineVideos(existing);
+    if (!draft.steps[0].video || !draft.scheduled || draft.time !== existing?.time ||
         !draft.days.includes((new Date().getDay() + 6) % 7)) {
       delete state.routineReminders?.[draft.id];
     }
@@ -1635,7 +1931,18 @@ document.addEventListener("submit", async event => {
   byId("editor").close();
   commitAndRender();
 });
+document.addEventListener("invalid", event => {
+  const field = event.target;
+  if (field.form?.dataset.form !== "routine") return;
+  for (let node = field.parentElement; node && node !== field.form; node = node.parentElement) {
+    if (node.matches("details.routine-option")) node.open = true;
+  }
+}, true);
 document.addEventListener("input", event => {
+  if (event.target.name === "routine-video-url") {
+    updateRoutineVideoDraft(event.target.closest(".step-fields"));
+  }
+  if (event.target.form?.dataset.form === "routine" && ["time", "step-minutes"].includes(event.target.name)) updateRoutineSchedulePreview();
   if (event.target.matches("[data-bgm-volume]")) timerBgm.set({ volume: Number(event.target.value) });
   if (event.target.name === "day" || event.target.name === "scheduled") {
     byId("editor").querySelector('input[name="day"]')?.setCustomValidity("");
@@ -1647,18 +1954,37 @@ document.addEventListener("change", event => {
     field.dataset.explicit = "true";
     return;
   }
+  if (field.name === "preset-type") {
+    const pomodoro = field.value === "pomodoro";
+    field.form.querySelector("[data-preset-rest]").hidden = !pomodoro;
+    field.form.elements.rest.disabled = !pomodoro;
+    field.form.querySelector("[data-preset-work-label]").textContent = pomodoro ? "集中（分）" : "時間（分）";
+    return;
+  }
+  if (field.id === "routine-select") {
+    routineChoice = field.value;
+    render();
+    byId("routine-select")?.focus({ preventScroll: true });
+    return;
+  }
   if (field.name === "routine-video") {
     const file = field.files[0];
     if (!file) return;
+    const fields = field.closest(".step-fields");
     const accepted = routineVideos.accepts(file);
-    if (accepted) routineVideoDraft = file;
+    if (accepted) {
+      routineVideoDrafts.set(fields.dataset.stepId, file);
+      const urlInput = fields.querySelector('[name="routine-video-url"]');
+      urlInput.value = "";
+      urlInput.setCustomValidity("");
+    }
     field.value = "";
-    byId("routine-video-error").textContent = accepted ? "" : "再生できる動画ファイルを選んでください。";
-    updateRoutineVideoDraft(readDraft());
+    fields.querySelector(".routine-video-error").textContent = accepted ? "" : "再生できる動画ファイルを選んでください。";
+    updateRoutineVideoDraft(fields);
     return;
   }
   if (field.matches("[data-bgm-list]")) {
-    timerBgm.set({ listId: field.value });
+    setBgmChoice({ listId: field.value || null, ...(bgmRoutineId ? { enabled: true } : {}) });
     bgmListEdit = "";
     bgmDeleteList = false;
     applyBgmChoice();
@@ -1667,6 +1993,8 @@ document.addEventListener("change", event => {
   if (!["bgm-file", "bgm-zip", "bgm-library"].includes(field.id)) return;
   const files = [...field.files];
   if (!files.length || byId("editor").dataset.bgmBusy) return;
+  const routineId = bgmRoutineId;
+  const stepId = bgmStepId;
   updateBgmLibrary(async () => {
     if (field.id === "bgm-library") {
       const count = await timerBgm.importLibrary(files[0]);
@@ -1682,7 +2010,14 @@ document.addEventListener("change", event => {
       : sources.length > 1 ? `取り込んだ${sources.length}曲` : "";
     const tracks = await timerBgm.importFiles(sources, albumName);
     if (tracks.length === 1) {
-      timerBgm.set({ selected: tracks[0].id });
+      if (editorBgmTarget(routineId, stepId)) {
+        const choice = bgmChoice();
+        const list = timerBgm.activeList(choice);
+        if (!routineId) timerBgm.set({ selected: tracks[0].id });
+        if (choice.mode === "one" && routineId) setBgmChoice({ selected: tracks[0].id });
+        else if (choice.mode !== "one" && list) changeBgmList({ ...list, ids: [...list.ids, tracks[0].id] });
+        syncSessionBgm({ retry: true });
+      }
       return `「${tracks[0].name}」を取り込みました。`;
     }
     return `「${albumName}」アルバムに${tracks.length}曲を追加しました。`;
@@ -1696,7 +2031,7 @@ byId("editor").addEventListener("close", () => {
   if (byId("editor").querySelector(".bgm-picker")) {
     if (timerBgm.playback()?.kind === "preview") {
       timerBgm.stop();
-      startTimerBgm();
+      syncSessionBgm({ retry: true });
     }
     render();
   }
@@ -1718,16 +2053,13 @@ byId("editor").addEventListener("cancel", event => {
 window.addEventListener("storage", event => {
   if (event.key === "mikke-timer-bgm") {
     timerBgm.refresh();
-    if (!timerBgm.prefs().enabled && timerBgm.playback()?.kind === "timer") timerBgm.stop();
+    syncSessionBgm();
     render();
     return;
   }
   if (event.key !== key && event.key != null) return;
   state = load();
-  if (!timerBgmRunning() && timerBgm.playback()?.kind === "timer") {
-    if (state.presetRun?.phase === "work" || state.stopwatch) timerBgm.pause();
-    else timerBgm.stop();
-  }
+  syncSessionBgm();
   if (byId("reward").open && byId("reward").dataset.record === state.shownReward) byId("reward").close();
   tick();
   render();
@@ -1737,12 +2069,16 @@ window.addEventListener("pageshow", tick);
 window.addEventListener("resize", () => { positionGuide(); applyRoomView(); });
 
 reconcile(Date.now());
-timerBgm.onError(bgmMessage);
+timerBgm.onError(message => {
+  bgmMessage(message);
+  render();
+});
 render();
 if (!state.settings.introduced) nameSettings(state.settings.mascot ? "owner" : "mascot");
 showReward();
 timerBgm.ready().then(() => {
-  if (page === "timer") render();
+  syncSessionBgm();
+  if (page === "timer" || page === "routine") render();
   if (byId("editor").open && byId("editor").querySelector(".bgm-picker")) renderBgmPicker();
 });
 setInterval(tick, 250);
