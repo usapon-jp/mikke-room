@@ -210,6 +210,16 @@ h1 { font-size: clamp(20px, 5.3vw, 26px); letter-spacing: .10em; }
 }
 .bubble::after { position: absolute; left: 51%; bottom: -5px; content: ""; width: 9px; height: 9px; transform: rotate(45deg); background: var(--room-card); border-right: 1px solid white; border-bottom: 1px solid white; }
 .mascot { position: absolute; z-index: 1; width: 31%; top: var(--layer-y, 85%); left: var(--layer-x, 52.5%); transform: translate(-50%, -100%); border: 0; background: transparent; padding: 0; }
+/* The sprite's hip sits over the center of the cushion rather than its feet. */
+.mascot.is-seated { z-index: 2; transform: translate(-42%, -92%); }
+.mascot.is-seated::before { content: none; }
+.mascot.is-seated.celebrate .girl-sprite,
+.mascot.is-seated:active .girl-sprite { animation: none; transform: none; }
+.room-art:has(.mascot.is-seated) .room-good-star-cushion {
+  width: 25%;
+  aspect-ratio: 302 / 118;
+  object-fit: fill;
+}
 .mascot.following { transition: left .85s ease-in-out, top .85s ease-in-out; }
 .mascot.following .mikke-sprite { animation: mikke-hop .85s ease-in-out; }
 .mascot::before {

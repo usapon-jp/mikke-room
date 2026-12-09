@@ -31,7 +31,7 @@ const byId = id => document.getElementById(id);
 const key = "mikke.prototype.v1";
 const defaultRoomName = "ミッケのおへや";
 const roomTextDuration = 3000;
-const characterNames = { mikke: "白いミッケ", bunny: "ピンクのうさぎ", daikon: "大根" };
+const characterNames = { mikke: "白いミッケ", bunny: "ピンクのうさぎ", daikon: "大根", girl: "リボンの女の子" };
 const roomPalettes = { beige: "ベージュ", blue: "ブルー", green: "グリーン" };
 const roomThemes = { ...roomPalettes, lavender: "ラベンダー（元の色）" };
 const roomAccentChoices = { match: "おへやに合わせる", ...roomPalettes, original: "元の色" };
@@ -173,6 +173,10 @@ function layerPosition(id, room) {
 function setLayerPosition(element, point) {
   element.style.setProperty("--layer-x", `${point.x}%`);
   element.style.setProperty("--layer-y", `${point.y}%`);
+  if (element.dataset.furniture === "star-cushion") {
+    const seatedMascot = element.parentElement?.querySelector(".mascot.is-seated");
+    if (seatedMascot) setLayerPosition(seatedMascot, point);
+  }
 }
 function furnitureLayer(item, className, asset = item.asset) {
   const position = layerPosition(item.id);
@@ -197,9 +201,12 @@ const iconButton = (action, label, symbol, args = "") =>
   button(action, "", "icon-button", symbol, `aria-label="${label}" ${args}`);
 const banner = (title, label, mood) =>
   `<div class="page-banner"><h1>${title}</h1><p>${label}</p>${mood || selectedCharacter() !== "mikke" ? mikkeButton(mood || "ready") : '<img class="banner-art" src="assets/mikke.png" alt="">'}</div>`;
-function mikke(alt, resting = false) {
+function mikke(alt, resting = false, seated = false) {
   const outfit = displayedGoods("outfit").map(item => `<img class="mikke-outfit mikke-outfit-${item.category}" src="${item.asset}" alt="${item.title}">`).join("");
   const character = selectedCharacter();
+  if (character === "girl") {
+    return `<span class="mikke-sprite girl-sprite"><img class="mikke-body" src="assets/girl-${seated ? "seated" : "standing"}.png" alt="${alt}"></span>`;
+  }
   if (character === "bunny") {
     return `<span class="mikke-sprite bunny-sprite${resting ? " bunny-resting" : ""}">
       <img class="mikke-body" src="assets/bunny-body.png" alt="${alt}" width="442" height="560">
@@ -426,7 +433,16 @@ function applyRoomView() {
     art.style.setProperty("--curtain-width", `${fit.width}%`);
     art.style.setProperty("--curtain-height", `${fit.height}%`);
   }
-  setLayerPosition(room.querySelector(".mascot"), mikkePosition);
+  const mascot = room.querySelector(".mascot");
+  if (mascot.classList.contains("is-seated")) {
+    const cushion = room.querySelector(".room-good-star-cushion");
+    setLayerPosition(mascot, {
+      x: parseFloat(cushion.style.getPropertyValue("--layer-x")),
+      y: parseFloat(cushion.style.getPropertyValue("--layer-y")),
+    });
+  } else {
+    setLayerPosition(mascot, mikkePosition);
+  }
   const table = room.querySelector(".room-table");
   if (table) table.style.setProperty("--table-wall-limit", `${tableWallLimit(table)}%`);
   for (const element of room.querySelectorAll("[data-furniture].room-decoration")) {
@@ -438,11 +454,12 @@ function applyRoomView() {
   }
 }
 function followRoomView(room) {
+  const mascot = room.querySelector(".mascot");
+  if (mascot.classList.contains("is-seated")) return;
   const x = (room.clientWidth * .52 - roomView.x) / (room.clientWidth * roomView.scale) * 100;
   const y = (room.clientHeight * .73 - roomView.y) / (room.clientHeight * roomView.scale) * 100;
   const next = { x: limit(x, 24, 77), y: limit(y, 68, 90) };
   if (Math.hypot(next.x - mikkePosition.x, next.y - mikkePosition.y) < 2) return;
-  const mascot = room.querySelector(".mascot");
   clearTimeout(followTimeout);
   mascot.classList.add("following");
   Object.assign(mikkePosition, next);
@@ -684,6 +701,7 @@ function render() {
 function renderHome() {
   const active = state.presetRun || state.stopwatch;
   const furniture = displayedGoods("room");
+  const seated = selectedCharacter() === "girl" && furniture.some(item => item.id === "star-cushion");
   const message = greeting || (active ? "いっしょに、もうひとがんばり。" :
     lastFocus() ? "おかえり。今日のがんばり、見てたよ！" :
       state.settings.name ? `${escape(state.settings.name)}さん、いっしょにやってみる？` : "いっしょに、ちょっとだけやってみる？");
@@ -696,7 +714,7 @@ function renderHome() {
     <div class="room-art ${decorating ? "is-decorating" : ""}">
       ${roomLayers.filter(layer => state.settings.layers.includes(layer.id)).map(layer =>
         furnitureLayer(layer, `room-layer room-${layer.id}`, layer.id === "table" ? tableAsset : undefined)).join("")}
-      <button type="button" class="mascot ${cheering ? "celebrate" : ""}" data-action="greet" aria-label="${escape(mascotName())}に話しかける">${mikke(characterNames[selectedCharacter()])}</button>
+      <button type="button" class="mascot${cheering ? " celebrate" : ""}${seated ? " is-seated" : ""}" data-action="greet" aria-label="${escape(mascotName())}に話しかける">${mikke(characterNames[selectedCharacter()], false, seated)}</button>
       ${furniture.map(item => furnitureLayer(item, `room-decoration room-good-${item.id}`)).join("")}
     </div>
     ${decorating ? iconButton("flip-furniture", "左右反転", "flip", `id="flip-furniture" title="左右反転"${selectedFurniture ? "" : " hidden"}`) : ""}

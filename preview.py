@@ -53,6 +53,8 @@ FILES = {
     "/assets/daikon-neutral.png",
     "/assets/daikon-blink.png",
     "/assets/daikon-happy.png",
+    "/assets/girl-standing.png",
+    "/assets/girl-seated.png",
     "/assets/shop-cushion.png",
     "/assets/shop-bow.png",
     "/assets/shop-plant.png",
