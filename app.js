@@ -32,6 +32,7 @@ const key = "mikke.prototype.v1";
 const defaultRoomName = "ミッケのおへや";
 const roomTextDuration = 3000;
 const roomThemes = { beige: "ベージュ", blue: "ブルー", green: "グリーン" };
+const roomAccentChoices = { match: "おへやに合わせる", ...roomThemes, original: "元の色" };
 const roomLayers = [
   { id: "rug", title: "ラグ", asset: "assets/room-rug.png" },
   { id: "table", title: "机", asset: "assets/room-table.png" },
@@ -135,6 +136,7 @@ const escape = value => String(value).replace(/[&<>"']/g, character => ({ "&": "
 const mascotName = () => state.settings.mascot || "ミッケ";
 const isDaikon = () => state.settings.daikonUnlocked && state.settings.character === "daikon";
 const roomTheme = () => Object.hasOwn(roomThemes, state.settings.roomTheme) ? state.settings.roomTheme : isDaikon() ? "green" : "beige";
+const roomAccentChoice = () => Object.hasOwn(roomAccentChoices, state.settings.roomAccent) ? state.settings.roomAccent : "match";
 const roomNameFor = mascot => mascot ? `${mascot}のおへや` : defaultRoomName;
 const roomName = () => state.settings.room || roomNameFor(state.settings.mascot);
 const pointTotal = () => state.records.reduce((sum, record) => sum + (record.points || 0), 0);
@@ -666,7 +668,9 @@ function renderHome() {
   const message = greeting || (active ? "いっしょに、もうひとがんばり。" :
     lastFocus() ? "おかえり。今日のがんばり、見てたよ！" :
       state.settings.name ? `${escape(state.settings.name)}さん、いっしょにやってみる？` : "いっしょに、ちょっとだけやってみる？");
-  return `<section class="room" id="room" data-theme="${roomTheme()}" data-light="${roomLight(Date.now())}">
+  const theme = roomTheme();
+  const accent = roomAccentChoice();
+  return `<section class="room" id="room" data-theme="${theme}" data-accent="${accent === "match" ? theme : accent}" data-light="${roomLight(Date.now())}">
     <div class="scene-title">${icon("ribbon")}<h1>${escape(roomName())}</h1><p>きょうも、いっしょに。</p></div>
     <div class="bubble" id="greeting">${message}</div>
     <div class="room-art ${decorating ? "is-decorating" : ""}">
@@ -1255,6 +1259,8 @@ function nameSettings(step = "settings") {
       <label>おへやの名前<input name="room-name" maxlength="24" value="${escape(state.settings.room)}" placeholder="${escape(roomNameFor(state.settings.mascot))}"></label>
       <label>おへやの色<select name="room-theme">${Object.entries(roomThemes).map(([id, label]) =>
         `<option value="${id}" ${roomTheme() === id ? "selected" : ""}>${label}</option>`).join("")}</select></label>
+      <label>小物の色<select name="room-accent">${Object.entries(roomAccentChoices).map(([id, label]) =>
+        `<option value="${id}" ${roomAccentChoice() === id ? "selected" : ""}>${label}</option>`).join("")}</select></label>
       ${state.settings.daikonUnlocked ? `<label>キャラクター<select name="character">
         <option value="mikke">白いミッケ</option>
         <option value="daikon" ${isDaikon() ? "selected" : ""}>大根</option>
@@ -1486,6 +1492,8 @@ document.addEventListener("submit", async event => {
       state.settings.layers = data.getAll("room-layer");
       const theme = form.elements["room-theme"];
       if (theme.dataset.explicit && Object.hasOwn(roomThemes, theme.value)) state.settings.roomTheme = theme.value;
+      const accent = data.get("room-accent");
+      if (Object.hasOwn(roomAccentChoices, accent)) state.settings.roomAccent = accent;
       if (code) {
         state.settings.daikonUnlocked = true;
         state.settings.character = "daikon";

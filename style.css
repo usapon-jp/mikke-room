@@ -56,6 +56,8 @@ main { padding-inline: 15px; }
 .room {
   --room-art: url("assets/room-day.jpg");
   --room-light: linear-gradient(145deg, #a091bc48, #4630634d);
+  --room-accessory-tone: saturate(1);
+  --room-rug-tone: var(--room-accessory-tone);
   --wall-tint: #c4ad98e8;
   --floor-tint: #b99479eb;
   --room-frame: #fdf7ed;
@@ -95,12 +97,25 @@ main { padding-inline: 15px; }
   --room-ribbon: #728f9f;
 }
 .room[data-theme="green"] {
-  --wall-tint: #9cae90ed;
-  --floor-tint: #baa282eb;
+  --wall-tint: #819b79fa;
+  --floor-tint: #b4a087f5;
   --room-frame: #f0f2e8;
   --room-card: #f4f6e9ed;
   --room-ink: #51684c;
   --room-ribbon: #839677;
+}
+.room[data-theme="green"] .room-art::before {
+  background: linear-gradient(var(--wall-tint) 0 54.5%, var(--floor-tint) 54.5%), var(--room-light), var(--room-art) center / cover no-repeat;
+  background-blend-mode: color, normal, normal;
+}
+.room[data-theme="green"][data-light="evening"] {
+  --room-light: linear-gradient(135deg, #e3bd894d, #c294752e 48%, #7c725842);
+}
+.room[data-accent="beige"] { --room-accessory-tone: grayscale(.8) sepia(.28); }
+.room[data-accent="blue"] { --room-accessory-tone: grayscale(.84) sepia(.38) hue-rotate(151deg) saturate(.9); }
+.room[data-accent="green"] {
+  --room-accessory-tone: grayscale(.78) sepia(.4) hue-rotate(53deg) saturate(.9);
+  --room-rug-tone: grayscale(1) sepia(.16);
 }
 .room[data-light="night"] { --room-art: url("assets/room-night.jpg"); }
 .room[data-light="dawn"] { --room-light: linear-gradient(145deg, #61579768, #a986bb48 48%, #f4b1b43b); }
@@ -183,7 +198,7 @@ h1 { font-size: clamp(20px, 5.3vw, 26px); letter-spacing: .10em; }
 .mikke-sprite .mikke-outfit-hat { left: 29%; top: -25%; width: 51%; transform: rotate(7deg); }
 .mikke-sprite .mikke-outfit-neck { left: 18%; top: 61%; width: 62%; }
 .mikke-sprite:has(.mikke-outfit-neck) .mikke-outfit-ribbon { left: 73%; top: 47%; width: 23%; }
-.room-decoration { z-index: 1; width: 16%; filter: drop-shadow(0 3px 2px #90636340); }
+.room-decoration { z-index: 1; width: 16%; filter: var(--room-accessory-tone) drop-shadow(0 3px 2px #90636340); }
 .room-layer, .room-decoration {
   position: absolute;
   pointer-events: none;
@@ -198,7 +213,7 @@ h1 { font-size: clamp(20px, 5.3vw, 26px); letter-spacing: .10em; }
   width: var(--curtain-width, 23%);
   height: var(--curtain-height, 11%);
   object-fit: fill;
-  filter: none;
+  filter: var(--room-accessory-tone);
 }
 .room-art:has(.room-good-gingham-curtain)::after {
   content: "";
@@ -216,21 +231,21 @@ h1 { font-size: clamp(20px, 5.3vw, 26px); letter-spacing: .10em; }
 .room-good-dome-lamp { z-index: 2; width: 12%; }
 .room-good-candle { z-index: 2; width: 5%; }
 .room-good-diffuser { z-index: 2; width: 6%; }
-.room-good-garland { z-index: 0; width: 104%; filter: none; }
+.room-good-garland { z-index: 0; width: 104%; filter: var(--room-accessory-tone); }
 .room-good-hanging-vine { width: 18%; }
 .room-good-wall-prints { width: 14%; }
 .room-good-pillow-set { width: 33%; }
 .room-good-bow-pillow { width: 25%; }
 .room[data-light="night"] :is(.room-good-garland, .room-good-dome-lamp, .room-good-bunny-lamp, .room-good-candle) {
-  filter: drop-shadow(0 0 6px #ffcf83a0);
+  filter: var(--room-accessory-tone) drop-shadow(0 0 6px #ffcf83a0);
 }
-.room-rug { width: 88%; }
+.room-rug { width: 88%; filter: var(--room-rug-tone); }
 .room-table {
   z-index: 2;
   top: max(var(--layer-y), var(--table-wall-limit, 55%));
   width: 34%;
   aspect-ratio: 520 / 401;
-  filter: drop-shadow(0 3px 2px #90636340);
+  filter: var(--room-accessory-tone) drop-shadow(0 3px 2px #90636340);
 }
 .is-decorating [data-furniture] { pointer-events: auto; cursor: grab; }
 .is-decorating [data-furniture].selected { outline: 2px dashed #795479; outline-offset: 2px; border-radius: 12px; }
@@ -257,7 +272,12 @@ h1 { font-size: clamp(20px, 5.3vw, 26px); letter-spacing: .10em; }
   padding: 10px;
 }
 .decor-items .actions > button { flex: 1 1 92px; padding-inline: 5px; }
-.room[data-light="night"] .room-layer, .room[data-light="dawn"] .room-layer { filter: brightness(.9) saturate(.87) drop-shadow(0 3px 2px #70547135); }
+.room[data-light="night"] .room-layer, .room[data-light="dawn"] .room-layer {
+  filter: var(--room-accessory-tone) brightness(.9) saturate(.87) drop-shadow(0 3px 2px #70547135);
+}
+.room:is([data-light="night"], [data-light="dawn"]) .room-rug {
+  filter: var(--room-rug-tone) brightness(.9) saturate(.87) drop-shadow(0 3px 2px #70547135);
+}
 .mikke-expression { position: absolute; inset: 0; pointer-events: none; }
 .mikke-sprite .mikke-side-eye {
   /* Place the supplied face crop at its original coordinates on the body. */
