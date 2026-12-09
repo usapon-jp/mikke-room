@@ -502,9 +502,12 @@ h1 { font-size: clamp(20px, 5.3vw, 26px); letter-spacing: .10em; }
 .session-context + h1 { margin-top: 4px; }
 .session-clock { display: grid; place-items: center; }
 .routine-session-clock { gap: 10px; }
-.routine-session-estimates { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px; }
+.routine-session-estimates { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px; margin-top: 7px; }
 .routine-session-estimates > small { white-space: nowrap; }
 .routine-session-estimates > small:last-child { font-weight: 600; }
+.routine-advance-mode { display: flex; gap: 5px; }
+.routine-advance-mode > button { min-height: 40px; min-width: 62px; padding-block: 4px; }
+.routine-notification-options > button { margin-block: 6px; }
 .session-view .clock-dial {
   width: min(100%, clamp(170px, calc(100dvh - 350px), 282px));
   height: auto;

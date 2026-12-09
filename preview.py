@@ -21,6 +21,7 @@ FILES = {
     "/shop-colors.js",
     "/timer-bgm.js",
     "/routine-video.js",
+    "/routine-notifications.js",
     "/assets/audio/study-bgm-1.mp3",
     "/assets/audio/study-bgm-2.mp3",
     "/assets/audio/study-bgm-3.mp3",

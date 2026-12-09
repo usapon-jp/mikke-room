@@ -279,9 +279,12 @@ function removeUnusedRoutineVideos(routine) {
   }
 }
 
+const stepAuto = run => run.stepAuto ?? run.routine.steps[run.index].auto;
+
 function advanceStep(now) {
   const run = state.routineRun;
   run.index += 1;
+  delete run.stepAuto;
   const step = run.routine.steps[run.index];
   if (step) {
     run.end = step.video ? null : now + step.minutes * minute;
@@ -373,6 +376,38 @@ async function playRoutineVideo(step, onPlaying) {
   }
 }
 
+async function showRoutineNotification(body, tag) {
+  await navigator.serviceWorker.register("./routine-notifications.js");
+  const registration = await navigator.serviceWorker.ready;
+  await registration.showNotification("ミッケのおへや", { body, tag });
+}
+
+function notifyScheduledRoutine(routine, day) {
+  if (globalThis.Notification?.permission !== "granted" || !navigator.serviceWorker) return;
+  showRoutineNotification(`${routine.name}の時間です。`, `routine-${routine.id}-${day}`).catch(() => {});
+}
+
+async function testRoutineNotification(status, trigger) {
+  if (!globalThis.Notification || !navigator.serviceWorker) {
+    status.textContent = "通知に対応したブラウザで公開版を開いてください。";
+    return;
+  }
+  trigger.disabled = true;
+  try {
+    const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+    if (permission !== "granted") {
+      status.textContent = "ブラウザのサイト設定で通知を許可してください。";
+      return;
+    }
+    await showRoutineNotification("腕時計への転送を確認するためのテスト通知です。", "routine-test");
+    status.textContent = "スマホにテスト通知を送りました。腕時計にも届くか確認してください。";
+  } catch {
+    status.textContent = "通知を送れませんでした。スマホとブラウザの通知設定を確認してください。";
+  } finally {
+    trigger.disabled = false;
+  }
+}
+
 function reconcile(now) {
   let changed = false;
   const run = state.presetRun;
@@ -388,7 +423,7 @@ function reconcile(now) {
     if (run.phase === "rest" && now >= run.end) state.presetRun = null;
     changed = true;
   }
-  while (state.routineRun?.end != null && now >= state.routineRun.end && state.routineRun.routine.steps[state.routineRun.index].auto) {
+  while (state.routineRun?.end != null && now >= state.routineRun.end && stepAuto(state.routineRun)) {
     advanceStep(state.routineRun.end);
     changed = true;
   }
@@ -413,6 +448,7 @@ function reconcile(now) {
       }
       navigator.vibrate?.([250, 120, 250]);
       byId("announcer").textContent = `${videoRoutines[0].name}の時間です。`;
+      for (const routine of videoRoutines) notifyScheduledRoutine(routine, day);
       changed = true;
     }
     const plain = scheduled.find(routine => !routine.steps[0].video);
@@ -420,6 +456,7 @@ function reconcile(now) {
       startRoutine(plain, now);
       if (!sessionActive(page) && !byId("editor").open && !byId("reward").open && !byId("routine-player").open) navigate("routine");
       byId("announcer").textContent = `${plain.name}を開始しました。`;
+      notifyScheduledRoutine(plain, day);
       changed = true;
     }
   }
@@ -1175,21 +1212,26 @@ function renderRoutine() {
     const step = routine.steps[index];
     const next = routine.steps[index + 1];
     const finish = next ? "完了・次へ" : "完了";
+    const auto = stepAuto(run);
     return `<section class="card session-view" aria-labelledby="session-title">
       <header class="session-heading">
         <p class="session-status">${icon("routine")}ルーティン実行中</p>
         <p class="session-context">${escape(routine.name)} <span>·</span> ${index + 1} / ${routine.steps.length}</p>
         <h1 id="session-title">${escape(step.name)}</h1>
-      </header>
-      <div class="session-clock routine-session-clock">
-        ${dial("routine-dial", "routine-value", run.end == null ? "開始待ち" : step.auto ? "時間になると自動で進みます" : "手動で完了", mikkeButton("ready"))}
         <div class="routine-session-estimates">
           <small id="routine-step-end"></small>
           <small id="routine-set-end"></small>
         </div>
+      </header>
+      <div class="session-clock routine-session-clock">
+        ${dial("routine-dial", "routine-value", run.end == null ? "開始待ち" : auto ? "時間になると自動で進みます" : "手動で完了", mikkeButton("ready"))}
+        <div class="routine-advance-mode" role="group" aria-label="この行動の進め方">
+          ${button("routine-step-mode", "手動", "plain", "", `data-id="manual" data-index="${index}" aria-pressed="${!auto}"`)}
+          ${button("routine-step-mode", "自動", "plain", "", `data-id="auto" data-index="${index}" aria-pressed="${auto}"`)}
+        </div>
       </div>
       <div class="session-footer">
-        <div class="actions">${step.auto || run.end == null ? "" : button("complete-step", finish, "primary", "check")}${button("cancel-routine", "中止")}${routineMusicButton(routine, step, index)}</div>
+        <div class="actions">${auto || run.end == null ? "" : button("complete-step", finish, "primary", "check")}${button("cancel-routine", "中止")}${routineMusicButton(routine, step, index)}</div>
         ${step.video ? `<div class="actions">${button("replay-routine-video", run.end == null ? "動画を開いて始める" : step.video.url ? "動画リンクを開く" : "動画を再生", "secondary", "play")}
           ${run.end == null ? button("start-step-without-video", "動画なしで始める", "plain") : ""}</div>` : ""}
         <div class="session-next">${icon(next ? "routine" : "check")}
@@ -1351,7 +1393,7 @@ function updateClocks(now) {
     const value = clock(remaining);
     if (routine.textContent !== value) routine.textContent = value;
     const label = byId("routine-dial-label");
-    const caption = run.end == null ? "開始待ち" : !remaining ? "完了待ち" : step.auto ? "時間になると自動で進みます" : "手動で完了";
+    const caption = run.end == null ? "開始待ち" : !remaining ? "完了待ち" : stepAuto(run) ? "時間になると自動で進みます" : "手動で完了";
     if (label.textContent !== caption) label.textContent = caption;
     const estimates = routineEndEstimates(run, now);
     const stepEnd = byId("routine-step-end");
@@ -1430,6 +1472,12 @@ function routineEditor(routine, focusIndex) {
       ${button("routine-use-now", "現在時刻", "plain")}
     </div>
     <label class="inline-check"><input type="checkbox" name="scheduled" ${routine.scheduled ? "checked" : ""}>画面を開いているとき、設定時刻にお知らせ・開始</label>
+    <details class="routine-option routine-notification-options">
+      <summary>スマホ・腕時計の通知</summary>
+      <p class="hint">アプリを表示中に開始時刻を迎えると、スマホに通知します。Garminへの転送はGarmin Connectで設定します。</p>
+      ${button("routine-test-notification", "通知を許可・テスト", "plain")}
+      <p class="hint" role="status" id="routine-notification-status"></p>
+    </details>
     <details class="routine-option routine-step-options" ${stepsOpen ? "open" : ""}>
     <summary>行動をカスタマイズ</summary>
     <div class="routine-step-options-content">${routine.steps.map((step, index) => `
@@ -1652,6 +1700,10 @@ document.addEventListener("click", event => {
   if (!target) return;
   const { action, id, index, page: destination } = target.dataset;
   if (byId("editor").dataset.routineBusy) return;
+  if (action === "routine-test-notification") {
+    testRoutineNotification(byId("routine-notification-status"), target);
+    return;
+  }
   if (action === "routine-use-now") {
     byId("routine-start-time").value = localClockTime(new Date());
     updateRoutineSchedulePreview();
@@ -1775,9 +1827,16 @@ document.addEventListener("click", event => {
       break;
     }
     case "dismiss-routine-reminder": delete state.routineReminders?.[id]; break;
+    case "routine-step-mode": {
+      const run = state.routineRun;
+      if (!run || run.index !== Number(index)) break;
+      run.stepAuto = id === "auto";
+      if (run.stepAuto && run.end != null && now >= run.end) advanceStep(now);
+      break;
+    }
     case "complete-step": {
       const run = state.routineRun;
-      if (run?.end != null && !run.routine.steps[run.index].auto) advanceStep(now);
+      if (run?.end != null && !stepAuto(run)) advanceStep(now);
       break;
     }
     case "cancel-routine": clearRoutineRun(); break;
