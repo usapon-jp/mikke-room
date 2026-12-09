@@ -31,6 +31,7 @@ const byId = id => document.getElementById(id);
 const key = "mikke.prototype.v1";
 const defaultRoomName = "ミッケのおへや";
 const roomTextDuration = 3000;
+const roomThemes = { beige: "ベージュ", blue: "ブルー", green: "グリーン" };
 const roomLayers = [
   { id: "rug", title: "ラグ", asset: "assets/room-rug.png" },
   { id: "table", title: "机", asset: "assets/room-table.png" },
@@ -40,7 +41,7 @@ const layerDefaults = {
   table: { x: 26, y: 87 },
   "star-cushion": { x: 76, y: 90.5 },
 };
-const initialSettings = () => ({ mascot: "", name: "", room: "", introduced: false, layers: roomLayers.map(layer => layer.id), positions: {}, flipped: {} });
+const initialSettings = () => ({ mascot: "", name: "", room: "", introduced: false, daikonUnlocked: false, character: "mikke", roomTheme: "", layers: roomLayers.map(layer => layer.id), positions: {}, flipped: {} });
 const initialShop = () => ({ owned: [], displayed: [] });
 const shopGroups = {
   room: { label: "おへや", categories: [["small", "小物"], ["curtain", "カーテン"], ["furniture", "家具"]] },
@@ -132,6 +133,8 @@ function save() {
 const uid = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const escape = value => String(value).replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
 const mascotName = () => state.settings.mascot || "ミッケ";
+const isDaikon = () => state.settings.daikonUnlocked && state.settings.character === "daikon";
+const roomTheme = () => Object.hasOwn(roomThemes, state.settings.roomTheme) ? state.settings.roomTheme : isDaikon() ? "green" : "beige";
 const roomNameFor = mascot => mascot ? `${mascot}のおへや` : defaultRoomName;
 const roomName = () => state.settings.room || roomNameFor(state.settings.mascot);
 const pointTotal = () => state.records.reduce((sum, record) => sum + (record.points || 0), 0);
@@ -181,16 +184,19 @@ const button = (action, text, style = "secondary", symbol = "", args = "") =>
 const iconButton = (action, label, symbol, args = "") =>
   button(action, "", "icon-button", symbol, `aria-label="${label}" ${args}`);
 const banner = (title, label, mood) =>
-  `<div class="page-banner"><h1>${title}</h1><p>${label}</p>${mood ? mikkeButton(mood) : '<img class="banner-art" src="assets/mikke.png" alt="">'}</div>`;
+  `<div class="page-banner"><h1>${title}</h1><p>${label}</p>${mood || isDaikon() ? mikkeButton(mood || "ready") : '<img class="banner-art" src="assets/mikke.png" alt="">'}</div>`;
 function mikke(alt, resting = false) {
   const outfit = displayedGoods("outfit");
+  const daikon = isDaikon();
+  const character = daikon ? "daikon" : "mikke";
   return `<span class="mikke-sprite">
-  <img class="mikke-body" src="assets/mikke-body.png" alt="${alt}" width="500" height="418">
-  <img class="mikke-expression mikke-neutral" src="assets/mikke-${resting ? "sleepy" : "neutral"}.png" alt="">
-  ${resting ? "" : '<img class="mikke-expression mikke-blink" src="assets/mikke-blink.png" alt="">'}
-  ${resting
+  <img class="mikke-body" src="assets/${character}-body.png" alt="${alt}" width="500" height="${daikon ? 425 : 418}">
+  ${daikon ? '<img class="daikon-hand" src="assets/daikon-hand.png" alt="">' : ""}
+  <img class="mikke-expression mikke-neutral" src="assets/${character}-${resting ? daikon ? "blink" : "sleepy" : "neutral"}.png" alt="">
+  ${resting ? "" : `<img class="mikke-expression mikke-blink" src="assets/${character}-blink.png" alt="">`}
+  ${resting && !daikon
     ? '<img class="mikke-expression mikke-reaction mikke-side-eye" src="assets/mikke-side-eye.png" alt="">'
-    : '<img class="mikke-expression mikke-reaction" src="assets/mikke-happy.png" alt="">'}
+    : `<img class="mikke-expression mikke-reaction" src="assets/${character}-happy.png" alt="">`}
   ${outfit.map(item => `<img class="mikke-outfit mikke-outfit-${item.category}" src="${item.asset}" alt="${item.title}">`).join("")}
 </span>`;
 }
@@ -660,13 +666,13 @@ function renderHome() {
   const message = greeting || (active ? "いっしょに、もうひとがんばり。" :
     lastFocus() ? "おかえり。今日のがんばり、見てたよ！" :
       state.settings.name ? `${escape(state.settings.name)}さん、いっしょにやってみる？` : "いっしょに、ちょっとだけやってみる？");
-  return `<section class="room" id="room" data-light="${roomLight(Date.now())}">
+  return `<section class="room" id="room" data-theme="${roomTheme()}" data-light="${roomLight(Date.now())}">
     <div class="scene-title">${icon("ribbon")}<h1>${escape(roomName())}</h1><p>きょうも、いっしょに。</p></div>
     <div class="bubble" id="greeting">${message}</div>
     <div class="room-art ${decorating ? "is-decorating" : ""}">
       ${roomLayers.filter(layer => state.settings.layers.includes(layer.id)).map(layer =>
         furnitureLayer(layer, `room-layer room-${layer.id}`)).join("")}
-      <button type="button" class="mascot ${cheering ? "celebrate" : ""}" data-action="greet" aria-label="${escape(mascotName())}に話しかける">${mikke(`白くて丸い、大福みたいな${escape(mascotName())}`)}</button>
+      <button type="button" class="mascot ${cheering ? "celebrate" : ""}" data-action="greet" aria-label="${escape(mascotName())}に話しかける">${mikke(isDaikon() ? `大根の姿の${escape(mascotName())}` : `白くて丸い、大福みたいな${escape(mascotName())}`)}</button>
       ${furniture.map(item => furnitureLayer(item, `room-decoration room-good-${item.id}`)).join("")}
     </div>
     ${decorating ? iconButton("flip-furniture", "左右反転", "flip", `id="flip-furniture" title="左右反転"${selectedFurniture ? "" : " hidden"}`) : ""}
@@ -1227,6 +1233,12 @@ function nameSettings(step = "settings") {
     editor.innerHTML = `<h2 id="editor-title">お名前とおへやの設定</h2>
       <form data-form="names" data-step="settings">${mascotInput}${ownerInput}
       <label>おへやの名前<input name="room-name" maxlength="24" value="${escape(state.settings.room)}" placeholder="${escape(roomNameFor(state.settings.mascot))}"></label>
+      <label>おへやの色<select name="room-theme">${Object.entries(roomThemes).map(([id, label]) =>
+        `<option value="${id}" ${roomTheme() === id ? "selected" : ""}>${label}</option>`).join("")}</select></label>
+      ${state.settings.daikonUnlocked ? `<label>キャラクター<select name="character">
+        <option value="mikke">白いミッケ</option>
+        <option value="daikon" ${isDaikon() ? "selected" : ""}>大根</option>
+      </select></label>` : '<details class="routine-option"><summary>ひみつの合言葉</summary><label>合言葉<input name="character-code" maxlength="24" autocomplete="off" spellcheck="false"></label></details>'}
       <fieldset><legend>おへやに置くもの</legend>${roomLayers.map(layer =>
         `<label class="inline-check"><input type="checkbox" name="room-layer" value="${layer.id}" ${state.settings.layers.includes(layer.id) ? "checked" : ""}>${layer.title}</label>`).join("")}</fieldset>
       <div class="actions">${button("close-editor", "戻る")}<button type="submit" class="primary">保存</button></div>
@@ -1435,6 +1447,13 @@ document.addEventListener("submit", async event => {
   }
   if (kind === "names") {
     const step = form.dataset.step;
+    const code = data.get("character-code")?.normalize("NFKC").replace(/\s/g, "");
+    if (code && code !== "ぽりぽり" && code !== "ポリポリ") {
+      const field = form.elements["character-code"];
+      field.setCustomValidity("合言葉がちがうみたい。");
+      field.reportValidity();
+      return;
+    }
     if (data.has("mascot-name")) state.settings.mascot = data.get("mascot-name").trim();
     if (data.has("profile-name")) state.settings.name = data.get("profile-name").trim();
     if (step !== "settings") {
@@ -1445,6 +1464,14 @@ document.addEventListener("submit", async event => {
     } else {
       state.settings.room = data.get("room-name").trim();
       state.settings.layers = data.getAll("room-layer");
+      const theme = form.elements["room-theme"];
+      if (theme.dataset.explicit && Object.hasOwn(roomThemes, theme.value)) state.settings.roomTheme = theme.value;
+      if (code) {
+        state.settings.daikonUnlocked = true;
+        state.settings.character = "daikon";
+      } else if (state.settings.daikonUnlocked) {
+        state.settings.character = data.get("character") === "daikon" ? "daikon" : "mikke";
+      }
       revealRoomIntro();
       byId("editor").close();
       commitAndRender();
@@ -1532,6 +1559,10 @@ document.addEventListener("input", event => {
 });
 document.addEventListener("change", event => {
   const field = event.target;
+  if (field.name === "room-theme") {
+    field.dataset.explicit = "true";
+    return;
+  }
   if (field.name === "routine-video") {
     const file = field.files[0];
     if (!file) return;

@@ -56,6 +56,12 @@ main { padding-inline: 15px; }
 .room {
   --room-art: url("assets/room-day.jpg");
   --room-light: linear-gradient(145deg, #a091bc48, #4630634d);
+  --wall-tint: #c4ad98e8;
+  --floor-tint: #b99479eb;
+  --room-frame: #fdf7ed;
+  --room-card: #fff5e8ee;
+  --room-ink: #745e50;
+  --room-ribbon: #a28573;
   width: 100%;
   position: relative;
   isolation: isolate;
@@ -63,8 +69,8 @@ main { padding-inline: 15px; }
   min-height: 360px;
   touch-action: none;
   overflow: hidden;
-  background: #ead1dc;
-  border: 3px solid #fff7fa;
+  background: var(--room-frame);
+  border: 3px solid var(--room-frame);
   border-radius: 25px;
 }
 .room-art {
@@ -76,8 +82,25 @@ main { padding-inline: 15px; }
   content: "";
   position: absolute;
   inset: 0;
-  background: var(--room-light), var(--room-art) center / cover no-repeat;
+  background: var(--room-light), linear-gradient(var(--wall-tint) 0 54.5%, var(--floor-tint) 54.5%), var(--room-art) center / cover no-repeat;
+  background-blend-mode: normal, color, normal;
   pointer-events: none;
+}
+.room[data-theme="blue"] {
+  --wall-tint: #91a6b8eb;
+  --floor-tint: #bb9e87eb;
+  --room-frame: #edf1f2;
+  --room-card: #f2f7f8ed;
+  --room-ink: #496372;
+  --room-ribbon: #728f9f;
+}
+.room[data-theme="green"] {
+  --wall-tint: #9cae90ed;
+  --floor-tint: #baa282eb;
+  --room-frame: #f0f2e8;
+  --room-card: #f4f6e9ed;
+  --room-ink: #51684c;
+  --room-ribbon: #839677;
 }
 .room[data-light="night"] { --room-art: url("assets/room-night.jpg"); }
 .room[data-light="dawn"] { --room-light: linear-gradient(145deg, #61579768, #a986bb48 48%, #f4b1b43b); }
@@ -97,12 +120,12 @@ main { padding-inline: 15px; }
   padding: 12px 18px 10px;
   border: 2px solid #fff8f7;
   border-radius: 27px 27px 31px 31px;
-  background: #fff1f3ec;
-  color: #775569;
+  background: var(--room-card);
+  color: var(--room-ink);
   box-shadow: 0 4px 12px #83557d20;
   text-align: center;
 }
-.scene-title > svg { position: absolute; color: #9d6c98; width: 39px; height: 31px; left: 50%; top: -19px; transform: translateX(-50%); filter: drop-shadow(0 1px #fff); }
+.scene-title > svg { position: absolute; color: var(--room-ribbon); width: 39px; height: 31px; left: 50%; top: -19px; transform: translateX(-50%); filter: drop-shadow(0 1px #fff); }
 h1 { font-size: clamp(20px, 5.3vw, 26px); letter-spacing: .10em; }
 .scene-title h1 { overflow-wrap: anywhere; }
 .scene-title p { font-size: 11px; letter-spacing: .06em; margin-top: 4px; }
@@ -118,15 +141,15 @@ h1 { font-size: clamp(20px, 5.3vw, 26px); letter-spacing: .10em; }
   border-radius: 16px;
   border: 1px solid #fff;
   box-shadow: 0 4px 12px #77415c20;
-  background: #fff8f6f5;
-  color: #775569;
+  background: var(--room-card);
+  color: var(--room-ink);
   font-family: var(--rounded-font);
   font-size: 12px;
   font-weight: 400;
   letter-spacing: .04em;
   text-align: center;
 }
-.bubble::after { position: absolute; left: 51%; bottom: -5px; content: ""; width: 9px; height: 9px; transform: rotate(45deg); background: #fff8f6; border-right: 1px solid white; border-bottom: 1px solid white; }
+.bubble::after { position: absolute; left: 51%; bottom: -5px; content: ""; width: 9px; height: 9px; transform: rotate(45deg); background: var(--room-card); border-right: 1px solid white; border-bottom: 1px solid white; }
 .mascot { position: absolute; z-index: 1; width: 31%; top: var(--layer-y, 85%); left: var(--layer-x, 52.5%); transform: translate(-50%, -100%); border: 0; background: transparent; padding: 0; }
 .mascot.following { transition: left .85s ease-in-out, top .85s ease-in-out; }
 .mascot.following .mikke-sprite { animation: mikke-hop .85s ease-in-out; }
@@ -142,6 +165,19 @@ h1 { font-size: clamp(20px, 5.3vw, 26px); letter-spacing: .10em; }
 }
 .mikke-sprite { display: block; position: relative; transform-origin: 50% 98%; }
 .mikke-sprite img { width: 100%; height: auto; }
+.mikke-sprite .daikon-hand {
+  position: absolute;
+  left: 62.78%;
+  top: 44.17%;
+  width: 20.93%;
+  transform-origin: 11.84% 28%;
+  pointer-events: none;
+}
+.mascot:not(.celebrate, .following) .daikon-hand { animation: daikon-scratch 14s ease-in-out infinite; }
+@keyframes daikon-scratch {
+  0%, 33%, 35.4%, 37.8%, 40.2%, 100% { transform: none; }
+  34.2%, 36.6%, 39% { transform: scaleX(.72) translateY(1%); }
+}
 .mikke-sprite .mikke-outfit { position: absolute; pointer-events: none; }
 .mikke-sprite .mikke-outfit-ribbon { left: 61%; top: 58%; width: 30%; }
 .mikke-sprite .mikke-outfit-hat { left: 29%; top: -25%; width: 51%; transform: rotate(7deg); }
