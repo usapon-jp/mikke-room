@@ -32,8 +32,9 @@ const key = "mikke.prototype.v1";
 const defaultRoomName = "ミッケのおへや";
 const roomTextDuration = 3000;
 const characterNames = { mikke: "白いミッケ", bunny: "ピンクのうさぎ", daikon: "大根" };
-const roomThemes = { beige: "ベージュ", blue: "ブルー", green: "グリーン" };
-const roomAccentChoices = { match: "おへやに合わせる", ...roomThemes, original: "元の色" };
+const roomPalettes = { beige: "ベージュ", blue: "ブルー", green: "グリーン" };
+const roomThemes = { ...roomPalettes, lavender: "ラベンダー（元の色）" };
+const roomAccentChoices = { match: "おへやに合わせる", ...roomPalettes, original: "元の色" };
 const roomLayers = [
   { id: "rug", title: "ラグ", asset: "assets/room-rug.png" },
   { id: "table", title: "机", asset: "assets/room-table.png" },
@@ -142,7 +143,9 @@ const roomTheme = () => Object.hasOwn(roomThemes, state.settings.roomTheme) ? st
 const roomAccentChoice = () => Object.hasOwn(roomAccentChoices, state.settings.roomAccent) ? state.settings.roomAccent : "match";
 const roomAccent = () => {
   const choice = roomAccentChoice();
-  return choice === "match" ? roomTheme() : choice;
+  if (choice !== "match") return choice;
+  const theme = roomTheme();
+  return Object.hasOwn(roomPalettes, theme) ? theme : "original";
 };
 const roomNameFor = mascot => mascot ? `${mascot}のおへや` : defaultRoomName;
 const roomName = () => state.settings.room || roomNameFor(state.settings.mascot);

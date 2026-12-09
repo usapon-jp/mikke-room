@@ -49,6 +49,20 @@
   --mark: #527249;
   --dial-inner: #eef4e8;
 }
+:root[data-theme="lavender"] {
+  --ink: #5f475a;
+  --sub: #74596c;
+  --accent: #744f6d;
+  --accent-ink: #633b64;
+  --line: #ecd9e5;
+  --paper: #fffaf9;
+  --tint: #fff4fa;
+  --wash: #f4e8f1;
+  --selected: #ecd9eb;
+  --edge: #dfc9de;
+  --mark: #8b5782;
+  --dial-inner: #f8edf5;
+}
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; }
 button, input, select { font: inherit; color: inherit; }
@@ -133,6 +147,14 @@ main { padding-inline: 15px; }
   --room-card: #f4f6e9ed;
   --room-ink: #51684c;
   --room-ribbon: #839677;
+}
+.room[data-theme="lavender"] {
+  --room-day: url("assets/room-day.jpg");
+  --room-night: url("assets/room-night.jpg");
+  --room-frame: #fff7fa;
+  --room-card: #fff1f3ec;
+  --room-ink: #775569;
+  --room-ribbon: #9d6c98;
 }
 .room[data-accent="beige"] { --room-rug-tone: grayscale(1) sepia(.18); }
 .room[data-accent="blue"] { --room-rug-tone: grayscale(1) sepia(.18) hue-rotate(165deg); }
