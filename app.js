@@ -835,9 +835,9 @@ function renderBgmPicker() {
       ${iconButton("bgm-order", "下へ", "down", `data-id="${escape(track.id)}" data-index="1" ${index === selected.length - 1 ? "disabled" : ""}`)}</li>`).join("")}</ol></details>` : ""}
     <label class="bgm-volume">音量<input type="range" data-bgm-volume min="0" max="1" step=".05" value="${volume}"></label>
     <details class="bgm-import" ${importOpen ? "open" : ""}><summary>曲を追加する</summary>
-      <div class="actions bgm-list-actions">${button("bgm-import", "曲や動画", "plain", "plus", 'data-id="file"')}
+      <div class="actions bgm-list-actions">${button("bgm-import", "曲や動画を選ぶ", "plain", "plus", 'data-id="file"')}
       ${button("bgm-import", "前のタイマーの書き出し", "plain", "", 'data-id="library"')}</div>
-      <input type="file" id="bgm-file" accept="audio/*,video/*,.m4a,.mp3,.aac,.wav,.ogg,.mp4,.mov" hidden>
+      <input type="file" id="bgm-file" multiple accept="audio/*,video/*,.m4a,.mp3,.aac,.wav,.ogg,.mp4,.mov" hidden>
       <input type="file" id="bgm-library" accept=".json,application/json" hidden>
     </details>
     <p class="hint" id="bgm-notice" role="status" ${bgmNotice ? "" : "hidden"}>${escape(bgmNotice)}</p>
@@ -1627,15 +1627,24 @@ document.addEventListener("change", event => {
     return;
   }
   if (field.id !== "bgm-file" && field.id !== "bgm-library") return;
-  const file = field.files[0];
-  if (!file || byId("editor").dataset.bgmBusy) return;
+  const files = [...field.files];
+  if (!files.length || byId("editor").dataset.bgmBusy) return;
   updateBgmLibrary(async () => {
     if (field.id === "bgm-library") {
-      const count = await timerBgm.importLibrary(file);
+      const count = await timerBgm.importLibrary(files[0]);
       return count ? `${count}曲を取り込みました。` : "取り込める曲がありませんでした。";
     }
-    const track = await timerBgm.importFile(file);
-    return `「${track.name}」を取り込みました。`;
+    const tracks = await timerBgm.importFiles(files);
+    if (tracks.length === 1) {
+      timerBgm.set({ selected: tracks[0].id });
+      return `「${tracks[0].name}」を取り込みました。`;
+    }
+    const { lists } = timerBgm.prefs();
+    if (lists.length >= 12) return `${tracks.length}曲を曲の一覧に追加しました。`;
+    const list = { id: timerBgm.idFor(), name: `取り込んだ${tracks.length}曲`, ids: tracks.map(track => track.id) };
+    timerBgm.set({ lists: [...lists, list] });
+    timerBgm.set({ listId: list.id, mode: timerBgm.prefs().mode === "shuffle" ? "shuffle" : "all" });
+    return `${tracks.length}曲を取り込み、プレイリストにまとめました。`;
   });
 });
 byId("reward").addEventListener("cancel", () => {

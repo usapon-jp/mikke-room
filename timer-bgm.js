@@ -131,14 +131,17 @@ const timerBgm = (() => {
     } catch { return file; }
     finally { context.close().catch(() => {}); }
   }
-  async function importFile(file) {
-    const video = videoFile(file);
-    const blob = video ? await videoAudio(file) : file;
-    const track = { id: idFor(), name: file.name.replace(/\.[^.]+$/, "").slice(0, 40) || "取り込んだ曲",
-      kind: video && blob === file ? "video" : "audio", blob };
-    await addTracks([track]);
-    set({ selected: track.id });
-    return track;
+  async function importFiles(files) {
+    const ordered = [...files].sort((left, right) => left.name.localeCompare(right.name, "ja", { numeric: true }));
+    const entries = [];
+    for (const file of ordered) {
+      const video = videoFile(file);
+      const blob = video ? await videoAudio(file) : file;
+      entries.push({ id: idFor(), name: file.name.replace(/\.[^.]+$/, "").slice(0, 40) || "取り込んだ曲",
+        kind: video && blob === file ? "video" : "audio", blob });
+    }
+    await addTracks(entries);
+    return entries;
   }
   async function importLibrary(file) {
     const data = JSON.parse(await file.text());
@@ -244,6 +247,6 @@ const timerBgm = (() => {
     if (player) player.volume = settings.volume;
   }
   return { tracks, prefs: () => settings, activeList, currentTracks, selected, set, refresh, ready: () => loading,
-    importFile, importLibrary, remove, play, pause: () => player?.pause(), resume, stop,
+    importFiles, importLibrary, remove, play, pause: () => player?.pause(), resume, stop,
     playback: () => playback, paused: () => !player || player.paused, onError: handler => { error = handler; }, idFor };
 })();
