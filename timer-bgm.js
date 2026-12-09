@@ -144,6 +144,7 @@ const timerBgm = (() => {
   }
   async function importLibrary(file) {
     const data = JSON.parse(await file.text());
+    if (data?.format === "manabi-bgm-library-v1") return importManabiFile(data);
     const tracks = data?.customTracks ?? data?.sound?.customTracks ?? data?.data?.sound?.customTracks ?? [];
     const entries = [];
     for (const track of tracks) {
@@ -199,6 +200,44 @@ const timerBgm = (() => {
       listId: available.find(list => list.sourceId === meta.listId)?.id ?? available[0]?.id,
       mode: meta.mode === "shuffle" ? "shuffle" : "all",
     };
+  }
+  async function importManabiFile(data) {
+    if (!Array.isArray(data.customTracks) || !Array.isArray(data.lists)) throw new Error("Invalid Manabi BGM file");
+    const trackIds = new Map(standard.map(track => [track.id, track.id]));
+    const entries = [];
+    for (const track of data.customTracks) {
+      if (typeof track?.id !== "string" || trackIds.has(track.id) ||
+          !/^data:(?:audio\/|video\/|application\/(?:octet-stream|ogg)[;,])/i.test(track.dataUrl ?? "")) continue;
+      const id = `manabi-file:${track.id}`;
+      const blob = await (await fetch(track.dataUrl)).blob();
+      entries.push({ id, name: String(track.name || "学びタウンの曲").slice(0, 40),
+        kind: track.kind === "video" ? "video" : "audio", blob });
+      trackIds.set(track.id, id);
+    }
+    const lists = [...settings.lists];
+    const imported = [];
+    let skipped = 0;
+    for (const list of data.lists) {
+      if (typeof list?.id !== "string" || !Array.isArray(list.ids) || !list.ids.length) continue;
+      const id = `manabi-file-list:${list.id}`;
+      const index = lists.findIndex(list => list.id === id);
+      const ids = list.ids.map(id => trackIds.get(id));
+      if (ids.some(id => !id) || (index < 0 && lists.length >= 12)) { skipped++; continue; }
+      const item = { id, name: String(list.name || "").trim().slice(0, 16) || "学びタウンのリスト", ids };
+      if (index < 0) lists.push(item);
+      else lists[index] = item;
+      imported.push(item);
+    }
+    await addTracks(entries);
+    set({ lists });
+    const active = imported.find(list => list.id === `manabi-file-list:${data.listId}`) ?? imported[0];
+    const mode = data.mode === "shuffle" ? "shuffle" : data.mode === "all" ? "all" : "one";
+    const selected = trackIds.get(data.selected);
+    return { tracks: entries.length, lists: imported.length, skipped, choice: active || selected ? {
+      selected: selected ?? active.ids[0],
+      listId: active?.id ?? null,
+      mode: active ? mode : "one",
+    } : null };
   }
   async function remove(id) {
     await transact(ownDatabase, "readwrite", target => target.delete(id));
