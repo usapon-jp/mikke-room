@@ -794,7 +794,8 @@ function renderBgmPicker() {
     <label class="bgm-volume">音量<input type="range" data-bgm-volume min="0" max="1" step=".05" value="${volume}"></label>
     <details class="bgm-import" ${importOpen ? "open" : ""}><summary>曲を追加する</summary>
       <div class="actions bgm-list-actions">${button("bgm-import", "曲や動画", "plain", "plus", 'data-id="file"')}
-      ${button("bgm-import", "前のタイマーの書き出し", "plain", "", 'data-id="library"')}</div>
+      ${button("bgm-import", "前のタイマーの書き出し", "plain", "", 'data-id="library"')}
+      ${button("bgm-import-manabi", "まなびタウンから引き継ぐ", "plain")}</div>
       <input type="file" id="bgm-file" accept="audio/*,video/*,.m4a,.mp3,.aac,.wav,.ogg,.mp4,.mov" hidden>
       <input type="file" id="bgm-library" accept=".json,application/json" hidden>
     </details>
@@ -894,6 +895,24 @@ function handleBgmAction(action, id, index) {
     case "bgm-import":
       if (!editor.dataset.bgmBusy) byId(`bgm-${id}`).click();
       break;
+    case "bgm-import-manabi": {
+      if (editor.dataset.bgmBusy) break;
+      updateBgmLibrary(async () => {
+        const result = await timerBgm.importManabiPlaylists();
+        if (result.status === "not-found") return "プレイリストが見つかりません。まなびタウンで曲を保存したのと同じブラウザで開いてください。";
+        if (result.listId) {
+          timerBgm.set({ listId: result.listId, mode: result.mode });
+          if (timerBgm.playback()?.kind === "preview") timerBgm.stop();
+          startTimerBgm();
+        }
+        const imported = result.added ? `${result.added}件のプレイリストを取り込みました。` :
+          result.listId ? "プレイリストは取り込み済みです。" : "";
+        const missing = result.missing ? `曲が見つからないリストが${result.missing}件あります。` : "";
+        const full = result.full ? "プレイリストの保存枠がいっぱいです。" : "";
+        return imported + missing + full;
+      });
+      break;
+    }
     case "bgm-remove":
       if (editor.dataset.bgmBusy) break;
       if (timerBgm.playback()?.tracks.some(track => track.id === id)) timerBgm.stop();

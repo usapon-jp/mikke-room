@@ -16,8 +16,9 @@ const timerBgm = (() => {
   let library = standard;
   const ownDatabase = "mikke-timer-audio";
   const store = "tracks";
+  const manabiMetaKey = "manabi-bgm-meta";
   const previousSources = [
-    ["manabi-bgm", "manabi-bgm-meta", state => state?.tracks],
+    ["manabi-bgm", manabiMetaKey, state => state?.tracks],
     ["tama-study-timer-bgm", "tama-study-timer-state-v1", state => state?.sound?.customTracks],
     ["usapon-timer-bgm", "usapon-timer-state-v1", state => state?.sound?.customTracks],
   ];
@@ -67,7 +68,8 @@ const timerBgm = (() => {
       transact(ownDatabase, "readonly", target => target.getAll()).catch(() => []),
       ...previousSources.map(source => readPrevious(...source)),
     ]);
-    library = [...standard, ...own, ...previous.flat()];
+    const copied = new Set(own.map(track => track.id));
+    library = [...standard, ...own, ...previous.flat().filter(track => !copied.has(track.id))];
   }
   let loading = refreshLibrary();
   function set(changes) {
@@ -152,6 +154,51 @@ const timerBgm = (() => {
     }
     await addTracks(entries);
     return entries.length;
+  }
+  async function importManabiPlaylists() {
+    const meta = JSON.parse(localStorage.getItem(manabiMetaKey));
+    const source = Array.isArray(meta?.lists) ? meta.lists : Array.isArray(meta?.playlist)
+      ? [{ id: "list-1", name: "わたしのリスト", ids: meta.playlist }] : [];
+    const sourceLists = source.filter(list => Array.isArray(list?.ids) && list.ids.length);
+    if (!sourceLists.length) return { status: "not-found" };
+
+    await loading;
+    const tracksById = new Map(library.map(track => [track.id, track]));
+    const addedLists = [];
+    const copies = new Map();
+    const existingIds = new Set(settings.lists.map(list => list.id));
+    const available = [];
+    let missing = 0;
+    let full = 0;
+
+    for (const [index, list] of sourceLists.entries()) {
+      const id = `manabi-list:${list.id || index}`;
+      if (existingIds.has(id)) {
+        available.push({ sourceId: list.id, id });
+        continue;
+      }
+      const tracks = list.ids.map(sourceId => tracksById.get(sourceId) ??
+        previousSources.map(([db]) => tracksById.get(`${db}:${sourceId}`)).find(Boolean));
+      if (tracks.some(track => !track)) { missing++; continue; }
+      if (settings.lists.length + addedLists.length >= 12) { full++; continue; }
+
+      for (const track of tracks) {
+        if (!track.previous) continue;
+        const { id: trackId, name, kind, blob } = track;
+        copies.set(trackId, { id: trackId, name, kind, blob });
+      }
+      const name = String(list.name || "").trim().slice(0, 16) || "まなびタウンのリスト";
+      addedLists.push({ id, name, ids: tracks.map(track => track.id) });
+      existingIds.add(id);
+      available.push({ sourceId: list.id, id });
+    }
+    await addTracks([...copies.values()]);
+    if (addedLists.length) set({ lists: [...settings.lists, ...addedLists] });
+    return {
+      status: "found", added: addedLists.length, missing, full,
+      listId: available.find(list => list.sourceId === meta.listId)?.id ?? available[0]?.id,
+      mode: meta.mode === "shuffle" ? "shuffle" : "all",
+    };
   }
   async function remove(id) {
     await transact(ownDatabase, "readwrite", target => target.delete(id));
@@ -244,6 +291,6 @@ const timerBgm = (() => {
     if (player) player.volume = settings.volume;
   }
   return { tracks, prefs: () => settings, activeList, currentTracks, selected, set, refresh, ready: () => loading,
-    importFile, importLibrary, remove, play, pause: () => player?.pause(), resume, stop,
+    importFile, importLibrary, importManabiPlaylists, remove, play, pause: () => player?.pause(), resume, stop,
     playback: () => playback, paused: () => !player || player.paused, onError: handler => { error = handler; }, idFor };
 })();
