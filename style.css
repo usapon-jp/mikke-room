@@ -188,6 +188,27 @@ h1 { font-size: clamp(20px, 5.3vw, 26px); letter-spacing: .10em; }
 .mikke-sprite .mikke-outfit-hat { left: 29%; top: -25%; width: 51%; transform: rotate(7deg); }
 .mikke-sprite .mikke-outfit-neck { left: 18%; top: 61%; width: 62%; }
 .mikke-sprite:has(.mikke-outfit-neck) .mikke-outfit-ribbon { left: 73%; top: 47%; width: 23%; }
+.mascot:has(.bunny-sprite) { width: 26%; }
+.bunny-sprite .mikke-body { display: block; }
+.bunny-lids { position: absolute; inset: 0; opacity: 0; pointer-events: none; animation: mikke-blink 5.7s step-end infinite; }
+.bunny-resting .bunny-lids { opacity: 1; animation: none; }
+.bunny-lids::before, .bunny-lids::after {
+  content: "";
+  position: absolute;
+  width: 11%;
+  height: 9%;
+  transform: translate(-50%, -50%);
+  background:
+    radial-gradient(ellipse 29% 9% at center, #ba6568 85%, transparent 100%),
+    radial-gradient(ellipse closest-side, #faf5f4 80%, transparent 100%);
+}
+.bunny-lids::before { left: 36%; top: 52.5%; }
+.bunny-lids::after { left: 64.3%; top: 53.75%; }
+.bunny-sprite .mikke-outfit-ribbon { left: 69%; top: 18%; width: 26%; transform: rotate(12deg); }
+.bunny-sprite .mikke-outfit-hat { left: 48%; top: -12%; width: 44%; transform: rotate(15deg); }
+.bunny-sprite .mikke-outfit-neck { left: 22%; top: 72%; width: 56%; }
+.bunny-sprite:has(.mikke-outfit-neck) .mikke-outfit-ribbon { left: 69%; top: 18%; }
+.page-banner .mikke-button:has(.bunny-sprite) { width: 76px; }
 .room-decoration { z-index: 1; width: 16%; filter: drop-shadow(0 3px 2px #90636340); }
 .room-layer, .room-decoration {
   position: absolute;

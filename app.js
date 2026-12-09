@@ -31,6 +31,7 @@ const byId = id => document.getElementById(id);
 const key = "mikke.prototype.v1";
 const defaultRoomName = "ミッケのおへや";
 const roomTextDuration = 3000;
+const characterNames = { mikke: "白いミッケ", bunny: "ピンクのうさぎ", daikon: "大根" };
 const roomThemes = { beige: "ベージュ", blue: "ブルー", green: "グリーン" };
 const roomAccentChoices = { match: "おへやに合わせる", ...roomThemes, original: "元の色" };
 const roomLayers = [
@@ -134,7 +135,9 @@ function save() {
 const uid = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const escape = value => String(value).replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
 const mascotName = () => state.settings.mascot || "ミッケ";
-const isDaikon = () => state.settings.daikonUnlocked && state.settings.character === "daikon";
+const availableCharacters = () => Object.keys(characterNames).filter(id => id !== "daikon" || state.settings.daikonUnlocked);
+const selectedCharacter = () => availableCharacters().includes(state.settings.character) ? state.settings.character : "mikke";
+const isDaikon = () => selectedCharacter() === "daikon";
 const roomTheme = () => Object.hasOwn(roomThemes, state.settings.roomTheme) ? state.settings.roomTheme : isDaikon() ? "green" : "beige";
 const roomAccentChoice = () => Object.hasOwn(roomAccentChoices, state.settings.roomAccent) ? state.settings.roomAccent : "match";
 const roomAccent = () => {
@@ -190,11 +193,17 @@ const button = (action, text, style = "secondary", symbol = "", args = "") =>
 const iconButton = (action, label, symbol, args = "") =>
   button(action, "", "icon-button", symbol, `aria-label="${label}" ${args}`);
 const banner = (title, label, mood) =>
-  `<div class="page-banner"><h1>${title}</h1><p>${label}</p>${mood || isDaikon() ? mikkeButton(mood || "ready") : '<img class="banner-art" src="assets/mikke.png" alt="">'}</div>`;
+  `<div class="page-banner"><h1>${title}</h1><p>${label}</p>${mood || selectedCharacter() !== "mikke" ? mikkeButton(mood || "ready") : '<img class="banner-art" src="assets/mikke.png" alt="">'}</div>`;
 function mikke(alt, resting = false) {
-  const outfit = displayedGoods("outfit");
-  const daikon = isDaikon();
-  const character = daikon ? "daikon" : "mikke";
+  const outfit = displayedGoods("outfit").map(item => `<img class="mikke-outfit mikke-outfit-${item.category}" src="${item.asset}" alt="${item.title}">`).join("");
+  const character = selectedCharacter();
+  if (character === "bunny") {
+    return `<span class="mikke-sprite bunny-sprite${resting ? " bunny-resting" : ""}">
+      <img class="mikke-body" src="assets/bunny-body.png" alt="${alt}" width="442" height="560">
+      <span class="bunny-lids" aria-hidden="true"></span>${outfit}
+    </span>`;
+  }
+  const daikon = character === "daikon";
   return `<span class="mikke-sprite">
   <img class="mikke-body" src="assets/${character}-body.png" alt="${alt}" width="500" height="${daikon ? 425 : 418}">
   ${daikon ? '<img class="daikon-hand" src="assets/daikon-hand.png" alt="">' : ""}
@@ -203,7 +212,7 @@ function mikke(alt, resting = false) {
   ${resting && !daikon
     ? '<img class="mikke-expression mikke-reaction mikke-side-eye" src="assets/mikke-side-eye.png" alt="">'
     : `<img class="mikke-expression mikke-reaction" src="assets/${character}-happy.png" alt="">`}
-  ${outfit.map(item => `<img class="mikke-outfit mikke-outfit-${item.category}" src="${item.asset}" alt="${item.title}">`).join("")}
+  ${outfit}
 </span>`;
 }
 const mikkeButton = mood => button("poke-mikke", mikke("", mood === "sleepy"), "mikke-button", "",
@@ -682,7 +691,7 @@ function renderHome() {
     <div class="room-art ${decorating ? "is-decorating" : ""}">
       ${roomLayers.filter(layer => state.settings.layers.includes(layer.id)).map(layer =>
         furnitureLayer(layer, `room-layer room-${layer.id}`, layer.id === "table" ? tableAsset : undefined)).join("")}
-      <button type="button" class="mascot ${cheering ? "celebrate" : ""}" data-action="greet" aria-label="${escape(mascotName())}に話しかける">${mikke(isDaikon() ? `大根の姿の${escape(mascotName())}` : `白くて丸い、大福みたいな${escape(mascotName())}`)}</button>
+      <button type="button" class="mascot ${cheering ? "celebrate" : ""}" data-action="greet" aria-label="${escape(mascotName())}に話しかける">${mikke(characterNames[selectedCharacter()])}</button>
       ${furniture.map(item => furnitureLayer(item, `room-decoration room-good-${item.id}`)).join("")}
     </div>
     ${decorating ? iconButton("flip-furniture", "左右反転", "flip", `id="flip-furniture" title="左右反転"${selectedFurniture ? "" : " hidden"}`) : ""}
@@ -1247,10 +1256,9 @@ function nameSettings(step = "settings") {
         `<option value="${id}" ${roomTheme() === id ? "selected" : ""}>${label}</option>`).join("")}</select></label>
       <label>小物の色<select name="room-accent">${Object.entries(roomAccentChoices).map(([id, label]) =>
         `<option value="${id}" ${roomAccentChoice() === id ? "selected" : ""}>${label}</option>`).join("")}</select></label>
-      ${state.settings.daikonUnlocked ? `<label>キャラクター<select name="character">
-        <option value="mikke">白いミッケ</option>
-        <option value="daikon" ${isDaikon() ? "selected" : ""}>大根</option>
-      </select></label>` : '<details class="routine-option"><summary>ひみつの合言葉</summary><label>合言葉<input name="character-code" maxlength="24" autocomplete="off" spellcheck="false"></label></details>'}
+      <label>キャラクター<select name="character">${availableCharacters().map(id =>
+        `<option value="${id}" ${selectedCharacter() === id ? "selected" : ""}>${characterNames[id]}</option>`).join("")}</select></label>
+      ${state.settings.daikonUnlocked ? "" : '<details class="routine-option"><summary>ひみつの合言葉</summary><label>合言葉<input name="character-code" maxlength="24" autocomplete="off" spellcheck="false"></label></details>'}
       <fieldset><legend>おへやに置くもの</legend>${roomLayers.map(layer =>
         `<label class="inline-check"><input type="checkbox" name="room-layer" value="${layer.id}" ${state.settings.layers.includes(layer.id) ? "checked" : ""}>${layer.title}</label>`).join("")}</fieldset>
       <div class="actions">${button("close-editor", "戻る")}<button type="submit" class="primary">保存</button></div>
@@ -1483,8 +1491,9 @@ document.addEventListener("submit", async event => {
       if (code) {
         state.settings.daikonUnlocked = true;
         state.settings.character = "daikon";
-      } else if (state.settings.daikonUnlocked) {
-        state.settings.character = data.get("character") === "daikon" ? "daikon" : "mikke";
+      } else {
+        const character = data.get("character");
+        if (availableCharacters().includes(character)) state.settings.character = character;
       }
       revealRoomIntro();
       byId("editor").close();

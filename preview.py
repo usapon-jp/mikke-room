@@ -47,6 +47,7 @@ FILES = {
     "/assets/mikke-happy.png",
     "/assets/mikke-sleepy.png",
     "/assets/mikke-side-eye.png",
+    "/assets/bunny-body.png",
     "/assets/daikon-body.png",
     "/assets/daikon-hand.png",
     "/assets/daikon-neutral.png",
