@@ -339,27 +339,50 @@ h1 { font-size: clamp(20px, 5.3vw, 26px); letter-spacing: .10em; }
 .plain { border: 1px solid var(--line); background: #fffafa; color: var(--accent); }
 .icon-button { display: inline-grid; padding: 0; width: 44px; background: #f9eff5; color: var(--accent); border: 1px solid var(--line); flex: none; }
 .primary svg, .secondary svg, .plain svg, .icon-button svg { width: 17px; height: 17px; }
-nav {
+#nav {
+  --nav-surface: #fcf7ee;
+  --nav-border: #e9dcc9;
+  --nav-ink: #6c5a4b;
+  --nav-selected: #eadbc7;
+  --nav-selected-ink: #503a29;
+  --nav-mark: #8a6040;
   position: fixed; z-index: 5; bottom: 0; left: 50%; transform: translateX(-50%);
   width: min(100%, 480px);
   display: grid; grid-template-columns: repeat(5, 1fr);
-  background: #fff8faeb; backdrop-filter: blur(14px);
-  border: 1px solid #ecd9e5; border-bottom: 0; border-radius: 23px 23px 0 0;
+  background: var(--nav-surface);
+  border: 1px solid var(--nav-border); border-bottom: 0; border-radius: 23px 23px 0 0;
   padding: 7px 7px calc(7px + env(safe-area-inset-bottom));
-  box-shadow: 0 -4px 19px #83557d12;
+  box-shadow: 0 -4px 19px #493b3014;
 }
-nav button { position: relative; min-width: 0; display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 54px; border: 0; border-radius: 15px; padding: 3px; background: transparent; color: #795c70; font-family: var(--rounded-font); font-size: 11px; font-weight: 400; white-space: nowrap; }
-nav button[aria-current="page"] { color: #633b64; background: #ecd9eb; }
-nav button[data-in-progress]::after {
+#nav[data-theme="blue"] {
+  --nav-surface: #f2f7f9;
+  --nav-border: #d4e2ea;
+  --nav-ink: #4c6473;
+  --nav-selected: #d8e7ef;
+  --nav-selected-ink: #304b5d;
+  --nav-mark: #496d85;
+}
+#nav[data-theme="green"] {
+  --nav-surface: #f3f6ee;
+  --nav-border: #d9e3d2;
+  --nav-ink: #53664c;
+  --nav-selected: #dce8d5;
+  --nav-selected-ink: #354d31;
+  --nav-mark: #527249;
+}
+#nav button { position: relative; min-width: 0; display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 54px; border: 0; border-radius: 15px; padding: 3px; background: transparent; color: var(--nav-ink); font-family: var(--rounded-font); font-size: 11px; font-weight: 400; white-space: nowrap; }
+#nav button[aria-current="page"] { color: var(--nav-selected-ink); background: var(--nav-selected); }
+#nav button:focus-visible { outline: 2px solid var(--nav-mark); outline-offset: -2px; }
+#nav button[data-in-progress]::after {
   content: "";
   position: absolute;
   top: 8px;
   left: calc(50% + 10px);
   width: 7px;
   height: 7px;
-  border: 1px solid #fff9fb;
+  border: 1px solid var(--nav-surface);
   border-radius: 50%;
-  background: #a36d98;
+  background: var(--nav-mark);
 }
 .page-banner { min-height: 124px; position: relative; display: grid; align-content: center; overflow: hidden; border-radius: 24px; padding: 17px; background: linear-gradient(90deg, #f8e9f2 15%, #f8e9f2e8 40%, #f8e9f25e 100%), url("assets/room.jpg") center 43% / cover; border: 2px solid #fff8fa; box-shadow: 0 0 0 1px var(--line); }
 .page-banner h1, .page-banner p { position: relative; z-index: 1; width: fit-content; max-width: calc(100% - 94px); }

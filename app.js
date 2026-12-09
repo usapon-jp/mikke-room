@@ -663,7 +663,9 @@ function render() {
   byId("header").hidden = inSession || page === "shop";
   byId("header").innerHTML = page === "shop" ? "" : decorating ? decorToolbar() : `<div class="brand">${button("open-settings", "", "brand-medallion", "ribbon", 'aria-label="お名前とおへやの設定"')}${page === "home" ? "" : escape(roomName())}</div>
     ${button("navigate", `<strong id="total">${pointBalance()}</strong> pt`, "points", "star", 'data-page="shop" aria-label="ポイント交換所を開く"')}`;
-  byId("nav").innerHTML = menus.map(([id, label, symbol]) => {
+  const nav = byId("nav");
+  nav.dataset.theme = roomTheme();
+  nav.innerHTML = menus.map(([id, label, symbol]) => {
     const current = id === page ? ' aria-current="page"' : "";
     const active = sessionActive(id) ? ' data-in-progress aria-description="実行中"' : "";
     return button("navigate", `<span>${label}</span>`, "", symbol, `data-page="${id}"${current}${active}`);
