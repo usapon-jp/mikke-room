@@ -836,7 +836,9 @@ function renderBgmPicker() {
     <label class="bgm-volume">音量<input type="range" data-bgm-volume min="0" max="1" step=".05" value="${volume}"></label>
     <details class="bgm-import" ${importOpen ? "open" : ""}><summary>曲を追加する</summary>
       <div class="actions bgm-list-actions">${button("bgm-import", "曲や動画を選ぶ", "plain", "plus", 'data-id="file"')}
+      ${button("bgm-import", "ZIPをそのまま選ぶ", "plain", "", 'data-id="zip"')}
       ${button("bgm-import", "前のタイマーの書き出し", "plain", "", 'data-id="library"')}</div>
+      <input type="file" id="bgm-zip" accept=".zip,application/zip" hidden>
       <input type="file" id="bgm-file" multiple accept="audio/*,video/*,.m4a,.mp3,.aac,.wav,.ogg,.mp4,.mov" hidden>
       <input type="file" id="bgm-library" accept=".json,application/json" hidden>
     </details>
@@ -1626,7 +1628,7 @@ document.addEventListener("change", event => {
     applyBgmChoice();
     return;
   }
-  if (field.id !== "bgm-file" && field.id !== "bgm-library") return;
+  if (!["bgm-file", "bgm-zip", "bgm-library"].includes(field.id)) return;
   const files = [...field.files];
   if (!files.length || byId("editor").dataset.bgmBusy) return;
   updateBgmLibrary(async () => {
@@ -1634,7 +1636,13 @@ document.addEventListener("change", event => {
       const count = await timerBgm.importLibrary(files[0]);
       return count ? `${count}曲を取り込みました。` : "取り込める曲がありませんでした。";
     }
-    const tracks = await timerBgm.importFiles(files);
+    let sources = files;
+    if (field.id === "bgm-zip") {
+      try { sources = await timerBgm.filesFromZip(files[0]); }
+      catch { return "ZIPを開けませんでした。「おへやのBGM18曲.zip」を選んでください。"; }
+      if (!sources.length) return "ZIPの中にMP3が見つかりませんでした。";
+    }
+    const tracks = await timerBgm.importFiles(sources);
     if (tracks.length === 1) {
       timerBgm.set({ selected: tracks[0].id });
       return `「${tracks[0].name}」を取り込みました。`;

@@ -131,6 +131,62 @@ const timerBgm = (() => {
     } catch { return file; }
     finally { context.close().catch(() => {}); }
   }
+  async function filesFromZip(archive) {
+    const endStart = Math.max(0, archive.size - 65557);
+    const end = new DataView(await archive.slice(endStart).arrayBuffer());
+    let footer = end.byteLength - 22;
+    while (footer >= 0 && (end.getUint32(footer, true) !== 0x06054b50 ||
+      footer + 22 + end.getUint16(footer + 20, true) !== end.byteLength)) footer--;
+    if (footer < 0 || end.getUint32(footer + 4, true) !== 0) throw new Error("Invalid ZIP");
+    const count = end.getUint16(footer + 10, true);
+    const length = end.getUint32(footer + 12, true);
+    const offset = end.getUint32(footer + 16, true);
+    if (offset + length > endStart + footer || length > 1048576) throw new Error("Invalid ZIP directory");
+    const directory = new DataView(await archive.slice(offset, offset + length).arrayBuffer());
+    const decoder = new TextDecoder();
+    const files = [];
+    let cursor = 0;
+    let unpacked = 0;
+    for (let entry = 0; entry < count; entry++) {
+      if (cursor + 46 > length || directory.getUint32(cursor, true) !== 0x02014b50) throw new Error("Invalid ZIP entry");
+      const flags = directory.getUint16(cursor + 8, true);
+      const method = directory.getUint16(cursor + 10, true);
+      const compressed = directory.getUint32(cursor + 20, true);
+      const size = directory.getUint32(cursor + 24, true);
+      const nameLength = directory.getUint16(cursor + 28, true);
+      const header = directory.getUint32(cursor + 42, true);
+      const nameStart = cursor + 46;
+      cursor = nameStart + nameLength + directory.getUint16(cursor + 30, true) + directory.getUint16(cursor + 32, true);
+      if (cursor > length) throw new Error("Invalid ZIP filename");
+      const path = decoder.decode(new Uint8Array(directory.buffer, nameStart, nameLength));
+      const name = path.split("/").at(-1);
+      if (path.startsWith("__MACOSX/") || name.startsWith(".") || !/\.mp3$/i.test(name)) continue;
+      unpacked += size;
+      if (flags & 1 || unpacked > 512 * 1024 * 1024 || header + 30 > offset || size === 0) {
+        throw new Error("Unsupported ZIP entry");
+      }
+      const local = new DataView(await archive.slice(header, header + 30).arrayBuffer());
+      if (local.getUint32(0, true) !== 0x04034b50) throw new Error("Invalid ZIP header");
+      const start = header + 30 + local.getUint16(26, true) + local.getUint16(28, true);
+      if (start + compressed > offset) throw new Error("Invalid ZIP file bounds");
+      let audio = archive.slice(start, start + compressed);
+      if (method === 8 && typeof DecompressionStream === "function") {
+        let remaining = size;
+        const limit = new TransformStream({
+          transform(chunk, controller) {
+            remaining -= chunk.byteLength;
+            if (remaining < 0) throw new Error("ZIP audio exceeds its declared size");
+            controller.enqueue(chunk);
+          },
+        });
+        audio = await new Response(audio.stream().pipeThrough(new DecompressionStream("deflate-raw"))
+          .pipeThrough(limit)).blob();
+      } else if (method !== 0) throw new Error("Unsupported ZIP compression");
+      if (audio.size !== size) throw new Error("Invalid ZIP audio size");
+      files.push(new File([audio], name, { type: "audio/mpeg" }));
+    }
+    return files;
+  }
   async function importFiles(files) {
     const ordered = [...files].sort((left, right) => left.name.localeCompare(right.name, "ja", { numeric: true }));
     const entries = [];
@@ -247,6 +303,6 @@ const timerBgm = (() => {
     if (player) player.volume = settings.volume;
   }
   return { tracks, prefs: () => settings, activeList, currentTracks, selected, set, refresh, ready: () => loading,
-    importFiles, importLibrary, remove, play, pause: () => player?.pause(), resume, stop,
+    filesFromZip, importFiles, importLibrary, remove, play, pause: () => player?.pause(), resume, stop,
     playback: () => playback, paused: () => !player || player.paused, onError: handler => { error = handler; }, idFor };
 })();
