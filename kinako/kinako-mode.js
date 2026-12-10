@@ -7,7 +7,7 @@
 //     chats: [{ member, title, app, url, status }], limits: { member: { left, text, label, resets_at, note, checked_at, same_as } } }
 (() => {
   const MEMBERS = [
-    { id: "banto", name: "番頭", look: "mikke", role: "見張り・仕分け" },
+    { id: "banto", name: "おはぎ", look: "mikke", role: "見張り・仕分け" },
     { id: "codex", name: "Codex", look: "daikon", role: "開発" },
     { id: "luna", name: "Luna", look: "bunny", role: "投稿" },
     { id: "claude", name: "Claude", look: "girl", role: "企画・文章" },
@@ -134,7 +134,7 @@
     const mascot = document.querySelector("#room .mascot");
     if (mascot && !mascot.querySelector(".k-tag")) mascot.insertAdjacentHTML("beforeend", `<span class="k-tag k-banto-tag"></span>`);
     const bantoTag = mascot?.querySelector(".k-tag");
-    if (bantoTag) bantoTag.textContent = "番頭・報告中";
+    if (bantoTag) bantoTag.textContent = "おはぎ・報告中";
 
     // 吹き出し：いつもの吹き出しを、きなこモードの報告に使う
     const bubble = $("greeting");
@@ -286,10 +286,10 @@
       </aside>
       <dialog id="k-talk-sheet" class="k-dialog" aria-labelledby="k-talk-title">
         <form id="k-talk-form" method="dialog">
-          <h2 id="k-talk-title">ミニミニきなこに話しかける</h2>
+          <h2 id="k-talk-title">おはぎに話しかける</h2>
           <div class="k-kind"><label><input type="radio" name="kind" value="依頼" checked>お願い</label><label><input type="radio" name="kind" value="メモ">思いつきメモ</label></div>
           <textarea name="text" rows="4" maxlength="2000" required placeholder="例：うさぽん村のバグを直して。12月15日までに"></textarea>
-          <p class="k-hint">番頭が受け取って、担当に振り分けます。公開・送信・支払いなどは、必ずフミオさんのOKを取ってから進めます。</p>
+          <p class="k-hint">おはぎが受け取って、担当に振り分けます。公開・送信・支払いなどは、必ずフミオさんのOKを取ってから進めます。</p>
           <div class="k-dialog-actions"><button type="button" data-k="close-dialog">やめる</button><button type="submit" class="k-send">渡す</button></div>
         </form>
       </dialog>
@@ -311,7 +311,7 @@
       else if (k === "members") {
         const s = shown();
         $("k-members-list").innerHTML = MEMBERS.map(m => `<label class="k-check"><input type="checkbox" value="${m.id}" ${s.has(m.id) ? "checked" : ""} ${m.id === "banto" ? "disabled" : ""}>
-          <span class="k-face k-${m.look}"><span class="k-sprite">${sprite(m.look, false)}</span></span><span><strong>${esc(m.name)}</strong><small>${esc(m.role)}${m.id === "banto" ? "・いつもの部屋の子がつとめます" : ""}</small></span></label>`).join("");
+          <span class="k-face k-${m.look}"><span class="k-sprite">${sprite(m.look, false)}</span></span><span><strong>${esc(m.name)}</strong><small>${esc(m.role)}${m.id === "banto" ? "・いつもの部屋の子がおはぎ役です" : ""}</small></span></label>`).join("");
         $("k-members-sheet").showModal();
       }
       else if (k === "login") supa?.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } });
@@ -329,7 +329,7 @@
       form.reset();
       const reply = await say(kind, text);
       const bubble = $("greeting");
-      if (bubble) { bubble.dataset.kinako = ""; bubble.innerHTML = `<span class="k-who">番頭</span>${reply}`; }
+      if (bubble) { bubble.dataset.kinako = ""; bubble.innerHTML = `<span class="k-who">おはぎ</span>${reply}`; }
       setTimeout(() => { if ($("greeting")) $("greeting").dataset.kinako = ""; drawRoom(); }, 6000);
     });
     // スワイプ：左端から右へ→チャット一覧、下の段を上へ→仕事一覧
@@ -365,7 +365,7 @@
     // 上のボタン：🔋・👥・💬（おへやの画面だけ）
     const head = $("header");
     if (page === "home" && head && !head.querySelector(".k-tools")) {
-      head.querySelector(".points")?.insertAdjacentHTML("beforebegin", `<span class="k-tools"><button type="button" data-k="talk" aria-label="ミニミニきなこに話しかける">💭</button><button type="button" data-k="battery" aria-label="みんなの残りレート">🔋</button><button type="button" data-k="members" aria-label="おへやに出す子を選ぶ">👥</button><button type="button" data-k="chats" aria-label="作業中のチャット">💬</button></span>`);
+      head.querySelector(".points")?.insertAdjacentHTML("beforebegin", `<span class="k-tools"><button type="button" data-k="talk" aria-label="おはぎに話しかける">💭</button><button type="button" data-k="battery" aria-label="みんなの残りレート">🔋</button><button type="button" data-k="members" aria-label="おへやに出す子を選ぶ">👥</button><button type="button" data-k="chats" aria-label="作業中のチャット">💬</button></span>`);
     }
     if (page === "home") { const g = $("greeting"); if (g) g.dataset.kinako = ""; drawRoom(); }
   }
