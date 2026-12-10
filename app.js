@@ -280,10 +280,29 @@ function removeUnusedRoutineVideos(routine) {
 }
 
 const stepAuto = run => run.stepAuto ?? run.routine.steps[run.index].auto;
+function nextRoutineStepIndex(run, after = run.index) {
+  let index = after + 1;
+  while (run.skipped?.includes(index)) index += 1;
+  return index;
+}
+
+function upcomingRoutineSteps(run) {
+  const steps = run.routine.steps;
+  const upcoming = [];
+  for (let index = nextRoutineStepIndex(run); index < steps.length; index = nextRoutineStepIndex(run, index)) {
+    upcoming.push({ step: steps[index], index });
+  }
+  return upcoming;
+}
 
 function advanceStep(now) {
   const run = state.routineRun;
-  run.index += 1;
+  const completed = run.routine.steps[run.index];
+  if (run.end == null) return;
+  const planned = completed.minutes * minute;
+  const duration = Math.max(0, now - (run.end - planned));
+  (run.completedSteps ??= []).push({ name: completed.name, duration, planned });
+  run.index = nextRoutineStepIndex(run);
   delete run.stepAuto;
   const step = run.routine.steps[run.index];
   if (step) {
@@ -291,7 +310,12 @@ function advanceStep(now) {
     syncSessionBgm();
   }
   else {
-    record({ id: run.id, type: "routine", name: run.routine.name, at: now, steps: run.index });
+    record({
+      id: run.id, type: "routine", name: run.routine.name, at: now,
+      steps: run.routine.steps.length - (run.skipped?.length ?? 0),
+      duration: run.completedSteps.reduce((sum, step) => sum + step.duration, 0),
+      completedSteps: run.completedSteps,
+    });
     clearRoutineRun();
     byId("announcer").textContent = "ルーティンを完了しました。";
   }
@@ -1190,7 +1214,7 @@ function routineEndEstimates(run, now) {
   const { steps } = run.routine;
   const step = steps[run.index];
   const stepEnd = run.end ?? now + step.minutes * minute;
-  const laterMinutes = steps.slice(run.index + 1).reduce((sum, item) => sum + item.minutes, 0);
+  const laterMinutes = upcomingRoutineSteps(run).reduce((sum, { step }) => sum + step.minutes, 0);
   const routineEnd = Math.max(now, stepEnd) + laterMinutes * minute;
   const dayNumber = date => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
   const today = dayNumber(new Date(now));
@@ -1205,18 +1229,42 @@ function routineEndEstimates(run, now) {
   };
 }
 
+let openRoutineAgenda = "";
+
+function renderRoutineAgenda(run, upcoming) {
+  const next = upcoming[0]?.step;
+  const undoIndex = run.skipped?.findLast(index => index > run.index);
+  if (!next && undoIndex == null) {
+    return `<div class="session-next">${icon("check")}<span>最後の行動</span></div>`;
+  }
+  return `<details class="routine-agenda" data-run-id="${escape(run.id)}" ${openRoutineAgenda === run.id ? "open" : ""}>
+    <summary class="session-next">${icon("routine")}
+      <span>${next ? `次は ${escape(next.name)}` : "このあとの予定"}${next ? ` <small>${next.minutes}分</small>` : ""}</span>
+      ${icon("up")}
+    </summary>
+    <div class="routine-agenda-body">
+      ${upcoming.length ? `<ul class="routine-agenda-list">${upcoming.map(({ step, index }) =>
+        `<li data-agenda-step="${index}"><span>${escape(step.name)}</span><small>${step.minutes}分</small>
+          ${button("routine-skip-step", "飛ばす", "plain", "", `data-id="${escape(run.id)}" data-index="${index}" aria-label="${escape(step.name)}を今回だけ飛ばす"`)}</li>`).join("")}</ul>` : '<p class="hint">このあとの予定はありません。</p>'}
+      ${undoIndex == null ? "" : button("routine-undo-skip", "元に戻す", "plain", "", `data-id="${escape(run.id)}" data-index="${undoIndex}" aria-label="${escape(run.routine.steps[undoIndex].name)}を予定に戻す"`)}
+    </div>
+  </details>`;
+}
+
 function renderRoutine() {
   const run = state.routineRun;
   if (run) {
     const { routine, index } = run;
     const step = routine.steps[index];
-    const next = routine.steps[index + 1];
-    const finish = next ? "完了・次へ" : "完了";
+    const upcoming = upcomingRoutineSteps(run);
+    const position = index + 1 - (run.skipped?.filter(skipped => skipped < index).length ?? 0);
+    const total = position + upcoming.length;
+    const finish = upcoming.length ? "完了・次へ" : "完了";
     const auto = stepAuto(run);
     return `<section class="card session-view" aria-labelledby="session-title">
       <header class="session-heading">
         <p class="session-status">${icon("routine")}ルーティン実行中</p>
-        <p class="session-context">${escape(routine.name)} <span>·</span> ${index + 1} / ${routine.steps.length}</p>
+        <p class="session-context">${escape(routine.name)} <span>·</span> ${position} / ${total}</p>
         <h1 id="session-title">${escape(step.name)}</h1>
         <div class="routine-session-estimates">
           <small id="routine-step-end"></small>
@@ -1234,9 +1282,7 @@ function renderRoutine() {
         <div class="actions">${auto || run.end == null ? "" : button("complete-step", finish, "primary", "check")}${button("cancel-routine", "中止")}${routineMusicButton(routine, step, index)}</div>
         ${step.video ? `<div class="actions">${button("replay-routine-video", run.end == null ? "動画を開いて始める" : step.video.url ? "動画リンクを開く" : "動画を再生", "secondary", "play")}
           ${run.end == null ? button("start-step-without-video", "動画なしで始める", "plain") : ""}</div>` : ""}
-        <div class="session-next">${icon(next ? "routine" : "check")}
-          <span>${next ? `次は ${escape(next.name)}` : "最後のステップ"}</span>${next ? `<small>${next.minutes}分</small>` : ""}
-        </div>
+        ${renderRoutineAgenda(run, upcoming)}
       </div>
     </section>`;
   }
@@ -1282,6 +1328,24 @@ const types = {
   bed: { icon: "moon", style: "", label: "就寝" },
   wake: { icon: "sun", style: "gold", label: "起床" },
 };
+function routineDurationLabel(duration) {
+  const seconds = Math.floor(duration / 1000);
+  if (seconds < 60) return `${seconds}秒`;
+  return `${Math.floor(seconds / 60)}分${seconds % 60 ? `${seconds % 60}秒` : ""}`;
+}
+
+function routineRecordDetails(entry) {
+  if (!entry.completedSteps?.length) return "";
+  return `<details class="routine-record-steps">
+    <summary>行動ごとの記録</summary>
+    <ul>${entry.completedSteps.map(step => {
+      const over = step.duration - step.planned;
+      return `<li><span>${escape(step.name)}</span>
+        <small>${routineDurationLabel(step.duration)}${over >= 1000 ? `（${routineDurationLabel(over)}超過）` : ""}</small></li>`;
+    }).join("")}</ul>
+  </details>`;
+}
+
 function renderRecords() {
   const focus = state.records.filter(item => item.type === "focus");
   const totalMinutes = Math.floor(focus.reduce((sum, item) => sum + item.duration, 0) / minute);
@@ -1298,10 +1362,12 @@ function renderRecords() {
     <section class="card"><div class="section-head"><h2>これまでの記録</h2></div>
       ${entries.length ? `<div class="list">${entries.map(entry => {
         const type = types[entry.type];
-        const detail = entry.duration != null ? (entry.type === "focus" ? ` · ${entry.duration / minute}分` : ` · ${clock(entry.duration, true)}`)
+        const detail = entry.type === "routine" && entry.duration != null
+          ? ` · ${entry.completedSteps?.length < entry.steps ? "計測分" : "合計"} ${routineDurationLabel(entry.duration)}`
+          : entry.duration != null ? (entry.type === "focus" ? ` · ${entry.duration / minute}分` : ` · ${clock(entry.duration, true)}`)
           : entry.steps ? ` · ${entry.steps}ステップ完了` : "";
         return `<div class="row"><div class="item-main">${tile(type.icon, type.style)}
-        <div><strong>${escape(entry.name)}</strong><small>${dateLabel(entry.at)} · ${type.label}${detail}</small></div></div>
+        <div><strong>${escape(entry.name)}</strong><small>${dateLabel(entry.at)} · ${type.label}${detail}</small>${routineRecordDetails(entry)}</div></div>
         ${entry.points ? `<span class="reward-points">${icon("star")} ＋${entry.points} pt</span>` : ""}</div>`;
       }).join("")}</div>` : '<p class="empty">まだ記録はありません。タイマーやおやすみを使うと、ここに残ります。</p>'}
     </section>
@@ -1389,18 +1455,19 @@ function updateClocks(now) {
   if (routine && state.routineRun) {
     const run = state.routineRun;
     const step = run.routine.steps[run.index];
-    const remaining = run.end == null ? step.minutes * minute : Math.max(0, run.end - now);
-    const value = clock(remaining);
+    const remaining = run.end == null ? step.minutes * minute : run.end - now;
+    const overtime = remaining < 0;
+    const value = overtime ? `+${clock(-remaining, true)}` : clock(remaining);
     if (routine.textContent !== value) routine.textContent = value;
     const label = byId("routine-dial-label");
-    const caption = run.end == null ? "開始待ち" : !remaining ? "完了待ち" : stepAuto(run) ? "時間になると自動で進みます" : "手動で完了";
+    const caption = run.end == null ? "開始待ち" : overtime ? "時間超過 · 手動で完了" : !remaining ? "完了待ち" : stepAuto(run) ? "時間になると自動で進みます" : "手動で完了";
     if (label.textContent !== caption) label.textContent = caption;
     const estimates = routineEndEstimates(run, now);
     const stepEnd = byId("routine-step-end");
     const setEnd = byId("routine-set-end");
     if (stepEnd.textContent !== estimates.step) stepEnd.textContent = estimates.step;
     if (setEnd.textContent !== estimates.routine) setEnd.textContent = estimates.routine;
-    byId("routine-dial").style.setProperty("--progress", `${100 * (1 - remaining / (step.minutes * minute))}%`);
+    byId("routine-dial").style.setProperty("--progress", `${100 * (1 - Math.max(0, remaining) / (step.minutes * minute))}%`);
   }
 }
 function showReward() {
@@ -1695,6 +1762,37 @@ function commitAndRender() {
   render();
   showReward();
 }
+document.addEventListener("toggle", event => {
+  const agenda = event.target;
+  if (!agenda.isConnected || !agenda.matches("details.routine-agenda")) return;
+  openRoutineAgenda = agenda.open ? agenda.dataset.runId : "";
+}, true);
+
+let agendaTouch;
+document.addEventListener("touchstart", event => {
+  const target = event.target.closest(".routine-agenda > summary, [data-agenda-step]");
+  agendaTouch = target && event.touches.length === 1
+    ? { target, x: event.touches[0].clientX, y: event.touches[0].clientY }
+    : null;
+}, { passive: true });
+document.addEventListener("touchcancel", () => { agendaTouch = null; }, { passive: true });
+document.addEventListener("touchend", event => {
+  const gesture = agendaTouch;
+  agendaTouch = null;
+  if (!gesture?.target.isConnected || event.touches.length) return;
+  const touch = event.changedTouches[0];
+  const dx = touch.clientX - gesture.x;
+  const dy = touch.clientY - gesture.y;
+  if (gesture.target.matches("summary") && dy < -30 && Math.abs(dx) < -dy) {
+    event.preventDefault();
+    gesture.target.parentElement.open = true;
+    openRoutineAgenda = gesture.target.parentElement.dataset.runId;
+  } else if (gesture.target.matches("[data-agenda-step]") && dx < -45 && Math.abs(dy) < -dx) {
+    event.preventDefault();
+    gesture.target.querySelector('[data-action="routine-skip-step"]').click();
+  }
+}, { passive: false });
+
 document.addEventListener("click", event => {
   const target = event.target.closest("button[data-action]");
   if (!target) return;
@@ -1827,6 +1925,21 @@ document.addEventListener("click", event => {
       break;
     }
     case "dismiss-routine-reminder": delete state.routineReminders?.[id]; break;
+    case "routine-skip-step":
+    case "routine-undo-skip": {
+      const run = state.routineRun;
+      const targetIndex = Number(index);
+      if (run?.id !== id || targetIndex <= run.index || !run.routine.steps[targetIndex]) return;
+      const skipped = run.skipped ??= [];
+      if (action === "routine-skip-step" && !skipped.includes(targetIndex)) skipped.push(targetIndex);
+      if (action === "routine-undo-skip") run.skipped = skipped.filter(item => item !== targetIndex);
+      openRoutineAgenda = run.id;
+      const stepName = run.routine.steps[targetIndex].name;
+      byId("announcer").textContent = action === "routine-skip-step" ? `${stepName}を今回だけ飛ばします。` : `${stepName}を予定に戻しました。`;
+      commitAndRender();
+      document.querySelector(".routine-agenda > summary")?.focus({ preventScroll: true });
+      return;
+    }
     case "routine-step-mode": {
       const run = state.routineRun;
       if (!run || run.index !== Number(index)) break;

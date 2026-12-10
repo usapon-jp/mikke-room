@@ -809,3 +809,35 @@ legend { font-size: 12px; font-weight: 500; }
 .routine-video-options > summary svg { width: 14px; height: 14px; }
 .routine-video-options[open] > summary svg { transform: rotate(45deg); }
 .routine-video-error:empty, .routine-video-fields > button[hidden] { display: none; }
+
+.routine-agenda { min-width: 0; }
+.routine-agenda > summary { cursor: pointer; list-style: none; touch-action: none; }
+.routine-agenda > summary::-webkit-details-marker { display: none; }
+.routine-agenda > summary > svg { flex: none; }
+.routine-agenda[open] > summary > svg:last-child { transform: rotate(180deg); }
+.routine-agenda > summary small { white-space: nowrap; }
+.routine-agenda-body { display: grid; gap: 5px; padding-top: 5px; text-align: start; }
+.routine-agenda-body > button { justify-self: end; }
+.routine-agenda-list {
+  max-height: min(30dvh, 180px);
+  margin: 0;
+  padding: 0 6px;
+  overflow-y: auto;
+  list-style: none;
+}
+.routine-agenda-list > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding-block: 4px;
+  border-bottom: 1px solid var(--line);
+  touch-action: pan-y;
+}
+.routine-agenda-list > li > span { min-width: 0; overflow-wrap: anywhere; font-size: 12px; }
+.routine-agenda-list button, .routine-agenda-body > button { min-height: 34px; padding: 3px 8px; font-size: 11px; }
+
+.routine-record-steps summary { width: fit-content; cursor: pointer; color: var(--accent); font-size: 12px; }
+.routine-record-steps ul { display: grid; gap: 4px; padding-inline-start: 14px; margin-block: 4px 0; }
+.routine-record-steps li { font-size: 12px; overflow-wrap: anywhere; }
+.routine-record-steps li > small { display: inline; margin-inline-start: 4px; }
