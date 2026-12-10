@@ -264,10 +264,11 @@
     const media = f => {
       if (!f?.path) return `<span class="k-file is-gone">📎 ${esc(f?.name || "添付")}</span>`;
       const video = String(f.type || "").startsWith("video");
+      if (String(f.type || "").startsWith("audio")) return `<span class="k-file k-audio">🎵 ${esc(f.name || "音声")}<audio data-path="${esc(f.path)}" controls preload="none"></audio></span>`;
       return `<a class="k-file" data-path="${esc(f.path)}" target="_blank" rel="noopener">${video ? `<video data-path="${esc(f.path)}" muted playsinline preload="metadata"></video><span class="k-play">▶</span>` : `<img data-path="${esc(f.path)}" alt="${esc(f.name || "画像")}">`}</a>`;
     };
     function bubble(m) {
-      const fileHtml = (m.files || []).map(f => f.local_url ? `<span class="k-file"><img src="${f.local_url}" alt=""></span>` : media(f)).join("");
+      const fileHtml = (m.files || []).map(f => f.local_url ? (String(f.type).startsWith("image") ? `<span class="k-file"><img src="${f.local_url}" alt=""></span>` : `<span class="k-file k-audio">${String(f.type).startsWith("audio") ? "🎵" : "🎬"} ${esc(f.name)}</span>`) : media(f)).join("");
       const btns = m.buttons.map(b => {
         const act = BTN[b.type] || "ok", t = taskOf(b.task_id);
         const done = sentOk.has(b.task_id) || (t && !ASK[t.status]);
@@ -335,7 +336,8 @@
     function close() { isOpen = false; $("k-chat").classList.remove("is-open"); $("k-chat").setAttribute("aria-hidden", "true"); document.body.classList.remove("k-chat-open"); }
     function refresh() { draw(false); if ($("k-drawer")?.classList.contains("is-open")) drawDrawer(); }
 
-    // 画像は小さくしてから送る（無料枠を守る）。動画はそのまま（45MBまで）
+    // 画像は小さくしてから送る（無料枠を守る）。動画・音楽はそのまま（Macで見られる20MBまで）
+    const guessType = name => ({ mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", wav: "audio/wav", ogg: "audio/ogg", flac: "audio/flac", mov: "video/quicktime", mp4: "video/mp4", heic: "image/heic" })[String(name).split(".").pop().toLowerCase()] || "";
     async function shrink(file) {
       if (!file.type.startsWith("image/") || file.type === "image/gif") return file;
       try {
@@ -347,7 +349,7 @@
       } catch { return file; }
     }
     function drawPicked() {
-      $("k-chat-picked").innerHTML = files.map((f, i) => `<span class="k-pick">${f.type.startsWith("video") ? `<span class="k-vid">🎬</span>` : `<img src="${f.url}" alt="">`}<button type="button" data-unpick="${i}" aria-label="はずす">×</button></span>`).join("");
+      $("k-chat-picked").innerHTML = files.map((f, i) => `<span class="k-pick">${f.type.startsWith("video") ? `<span class="k-vid">🎬</span>` : f.type.startsWith("audio") ? `<span class="k-vid">🎵</span>` : `<img src="${f.url}" alt="">`}<button type="button" data-unpick="${i}" aria-label="はずす">×</button></span>`).join("");
       $("k-chat-picked").hidden = !files.length;
     }
     async function send() {
@@ -364,8 +366,8 @@
         const blob = await shrink(f.file);
         const ext = blob.type === "image/jpeg" ? "jpg" : (f.name.split(".").pop() || "bin").replace(/[^A-Za-z0-9]/g, "").slice(0, 5) || "bin";
         const path = `sent/${day}/${id}-${sent.length}.${ext}`;
-        const { error } = await supa.storage.from(BUCKET).upload(path, blob, { contentType: blob.type || f.type, upsert: false });
-        if (!error) sent.push({ path, type: blob.type || f.type, name: f.name, size: blob.size });
+        const { error } = await supa.storage.from(BUCKET).upload(path, blob, { contentType: f.type.startsWith("image") ? (blob.type || f.type) : f.type, upsert: false });
+        if (!error) sent.push({ path, type: f.type.startsWith("image") ? (blob.type || f.type) : f.type, name: f.name, size: blob.size });
       }
       const { error } = await supa.rpc("kinako_chat", { p_id: id, p_body: text, p_task_id: view || null, p_files: sent });
       const list = pending(), me = list.find(m => m.id === id);
@@ -375,7 +377,7 @@
 
     // 左の引き出し：ライブラリ（送った・できた画像）とチャット一覧
     function drawDrawer() {
-      const lib = [...(board.library || [])].sort((p, q) => String(q.at).localeCompare(String(p.at))).slice(0, 30);
+      const lib = [...(board.library || [])].filter(f => /^(image|video)/.test(f.type || "image")).sort((p, q) => String(q.at).localeCompare(String(p.at))).slice(0, 30);
       $("k-library").innerHTML = lib.length ? lib.map(f => `<span class="k-lib-item">${media(f)}<em>${f.from === "made" ? "できた" : "送った"}</em></span>`).join("")
         : `<p class="k-empty">まだ画像はありません。おはぎとのチャットで送った画像や、みんなが作った画像がここに並びます。</p>`;
       fillMedia($("k-library"));
@@ -393,8 +395,10 @@
       $("k-chat-text").addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } });
       $("k-chat-file").addEventListener("change", e => {
         for (const f of [...e.currentTarget.files].slice(0, 6 - files.length)) {
-          if (f.size > 45 * 1024 * 1024) { $("k-chat-sub").textContent = "動画は45MBまでにしてね"; continue; }
-          files.push({ file: f, url: URL.createObjectURL(f), type: f.type || "", name: f.name });
+          const type = f.type || guessType(f.name);
+          if (!/^(image|video|audio)\//.test(type)) { $("k-chat-sub").textContent = "送れるのは画像・動画・音楽です"; continue; }
+          if (!type.startsWith("image") && f.size > 20 * 1024 * 1024) { $("k-chat-sub").textContent = `「${f.name}」は${Math.round(f.size / 1048576)}MBあって大きすぎます。動画・音楽は20MBまでにしてね`; continue; }
+          files.push({ file: f, url: URL.createObjectURL(f), type, name: f.name });
         }
         e.currentTarget.value = ""; drawPicked();
       });
@@ -483,7 +487,7 @@
         <div id="k-chat-log" class="k-chat-log" aria-live="polite"></div>
         <form id="k-chat-form" class="k-chat-form">
           <div id="k-chat-picked" class="k-chat-picked" hidden></div>
-          <div class="k-chat-row"><label class="k-icon k-attach" aria-label="画像・動画をつける">＋<input id="k-chat-file" type="file" accept="image/*,video/*" multiple hidden></label>
+          <div class="k-chat-row"><label class="k-icon k-attach" aria-label="画像・動画・音楽をつける">＋<input id="k-chat-file" type="file" accept="image/*,video/*,audio/*,.mp3,.m4a,.wav,.aac" multiple hidden></label>
             <textarea id="k-chat-text" rows="1" maxlength="4000" placeholder="おはぎに話しかける"></textarea>
             <button type="submit" class="k-send-btn" aria-label="送る">↑</button></div>
         </form>

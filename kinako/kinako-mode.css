@@ -169,3 +169,6 @@ body.k-chat-open::after { content: ""; position: fixed; inset: 0; background: #3
 .k-lib-item .k-file img, .k-lib-item .k-file video { width: 100%; height: 100%; max-width: none; max-height: none; min-width: 0; min-height: 0; }
 .k-lib-item .k-file.is-gone::after { content: "消しました"; }
 .k-lib-item em { position: absolute; left: 4px; bottom: 4px; font-style: normal; font-size: 9.5px; background: #fffaf4dd; border-radius: 999px; padding: 0 6px; pointer-events: none; }
+.k-file.k-audio { display: block; padding: 8px 10px; font-size: 13px; background: #f6ebdf; max-width: 260px; }
+.k-file.k-audio audio { display: block; width: 100%; margin-top: 6px; }
+.k-file.k-audio audio.is-gone { display: none; }
