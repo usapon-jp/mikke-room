@@ -848,3 +848,37 @@ legend { font-size: 12px; font-weight: 500; }
 /* リボンを下にスライドで、おはぎモードの切り替え（合言葉を入れた端末だけ） */
 .brand-medallion.can-swipe { touch-action: none; position: relative; }
 .brand-medallion.can-swipe::after { content: ""; position: absolute; left: 50%; bottom: 3px; width: 12px; height: 3px; margin-left: -6px; border-radius: 2px; background: currentColor; opacity: .35; }
+
+/* できたスタンプ（ハビットトラッカー）と動画ライブラリ */
+.stamp-card .hint { margin: 4px 0 8px; }
+.stamp-card .section-head h2 { display: flex; align-items: center; gap: 5px; }
+.stamp-card .section-head h2 svg, .tag svg { width: 14px; height: 14px; vertical-align: -2px; }
+.stamp-group { padding: 10px 0; border-top: 1px solid var(--line); }
+.stamp-group:first-of-type { border-top: 0; }
+.stamp-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.stamp-steps .stamp-row { padding: 6px 0 0 10px; }
+.stamp-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; flex: 1 1 8em; }
+.stamp-name > span { font-size: 13px; }
+.stamp-streak { color: var(--mark); font-weight: 600; }
+.stamp-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; width: 100%; margin-top: 4px; }
+.stamp-cell { display: grid; justify-items: center; gap: 1px; min-height: 44px; padding: 3px 0; border-radius: 10px; border: 1px dashed var(--line); background: var(--paper); color: var(--mark); }
+.stamp-cell small { font-size: 9px; line-height: 1.2; }
+.stamp-cell span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; }
+.stamp-cell.today { border-style: solid; border-color: var(--edge, var(--line)); }
+.stamp-cell.done { background: var(--wash); border-style: solid; }
+.stamp-cell.done span { background: var(--selected); }
+.stamp-cell svg { width: 16px; height: 16px; fill: currentColor; }
+.stamp-done-button { flex: none; }
+.stamp-kind-button { min-height: 30px; padding: 1px 8px; font-size: 10px; border-radius: 12px; }
+.once-row .stamp-name { flex-direction: row; }
+.danger { color: #a3493f; }
+.primary.danger { background: #f6dcd7; border-color: #e7b9b1; color: #8b3a31; }
+.routine-delete { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
+.routine-delete-confirm .actions { margin-top: 6px; }
+.step-remove { margin-top: 8px; }
+.video-library { margin: 10px 0; }
+.video-library-row { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.video-library-row label { grid-column: 1; }
+.video-library-row small { grid-column: 1; }
+.video-library-row > [data-action="ask-delete-video"] { grid-column: 2; grid-row: 1 / span 2; }
+.video-delete-confirm { grid-column: 1 / -1; }

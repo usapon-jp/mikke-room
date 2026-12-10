@@ -84,6 +84,7 @@ const initial = () => ({
   settings: initialSettings(),
   shop: initialShop(),
   records: [], presetRun: null, stopwatch: null, routineRun: null, shownReward: null, startedDays: {},
+  videos: [], stamps: {},
 });
 function migrateRoutineVideo(routine) {
   if (!routine?.video || !routine.steps.length) return;
@@ -94,12 +95,55 @@ function migrateRoutineVideo(routine) {
   delete routine.video;
 }
 
+// 動画ライブラリ: 一度登録した動画（端末の動画・リンク）を名前付きで取っておき、ほかの行動でも選べるようにする
+function newLocalId() {
+  return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+const videoTitleFromFile = name => String(name).replace(/\.[^.]+$/, "") || "動画";
+function routinesWithRun(data = state) {
+  return [...(data.routines ?? []), data.routineRun?.routine].filter(Boolean);
+}
+function ensureVideoLibrary(data) {
+  data.videos ??= [];
+  for (const step of routinesWithRun(data).flatMap(routine => routine.steps)) {
+    const video = step.video;
+    if (!video) continue;
+    if (video.url) {
+      let entry = data.videos.find(item => item.url === video.url);
+      if (!entry) data.videos.push(entry = { id: video.id ?? newLocalId(), name: video.name, url: video.url, added: Date.now() });
+      video.id = entry.id;
+    } else if (video.id && !data.videos.some(item => item.id === video.id)) {
+      data.videos.push({ id: video.id, name: videoTitleFromFile(video.name), added: Date.now() });
+    }
+    const entry = data.videos.find(item => item.id === video.id);
+    if (entry) video.name = entry.name;
+  }
+}
+// できたスタンプ: 日付ごとに「できたもの」を覚える。r:ルーティンID / s:行動の名前
+function ensureStamps(data) {
+  if (data.stamps) return;
+  data.stamps = {};
+  const add = (day, stampKey) => {
+    const list = data.stamps[day] ??= [];
+    if (!list.includes(stampKey)) list.push(stampKey);
+  };
+  for (const entry of data.records ?? []) {
+    if (entry.type !== "routine") continue;
+    const day = dateKey(entry.at);
+    const routine = (data.routines ?? []).find(item => item.id === entry.routineId || item.name === entry.name);
+    if (routine) add(day, `r:${routine.id}`);
+    for (const step of entry.completedSteps ?? []) add(day, `s:${step.name.trim()}`);
+  }
+}
+
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(key));
     if (!saved) return initial();
     saved.routines?.forEach(migrateRoutineVideo);
     migrateRoutineVideo(saved.routineRun?.routine);
+    ensureVideoLibrary(saved);
+    ensureStamps(saved);
     const owned = saved.shop?.owned ?? [];
     const displayed = (saved.shop?.displayed ?? [saved.shop?.furniture, saved.shop?.outfit]).filter(id => owned.includes(id));
     return { ...saved, settings: { ...initialSettings(), ...saved.settings }, shop: { owned, displayed } };
@@ -256,6 +300,72 @@ const watchTime = (watch, now) => (watch?.elapsed ?? 0) + (watch?.since == null 
 function record(entry) {
   if (!state.records.some(item => item.id === entry.id)) state.records.push(entry);
 }
+const routineStampKey = id => `r:${id}`;
+const stepStampKey = name => `s:${String(name).trim()}`;
+const hasStamp = (day, stampKey) => Boolean(state.stamps?.[day]?.includes(stampKey));
+function addStamp(day, stampKey) {
+  state.stamps ??= {};
+  const list = state.stamps[day] ??= [];
+  if (list.includes(stampKey)) return false;
+  list.push(stampKey);
+  return true;
+}
+function removeStamp(day, stampKey) {
+  const list = state.stamps?.[day];
+  if (!list) return;
+  state.stamps[day] = list.filter(item => item !== stampKey);
+  if (!state.stamps[day].length) delete state.stamps[day];
+}
+// きょうを最後にした7日分（古い順）
+function recentDays(now = Date.now(), count = 7) {
+  const today = new Date(now);
+  return Array.from({ length: count }, (_, index) => {
+    const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (count - 1 - index), 12);
+    return { key: dateKey(date), date, offset: count - 1 - index };
+  });
+}
+function stampStreak(stampKey, now = Date.now()) {
+  const today = new Date(now);
+  let streak = 0;
+  for (let back = hasStamp(dateKey(now), stampKey) ? 0 : 1; back < 400; back++) {
+    if (!hasStamp(dateKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - back, 12)), stampKey)) break;
+    streak++;
+  }
+  return streak;
+}
+const uniqueStepNames = (routine, kind) => [...new Set(routine.steps
+  .filter(step => !kind || (kind === "once") === (step.kind === "once"))
+  .map(step => step.name.trim()).filter(Boolean))];
+// 行動の種類: 毎日の習慣（スタンプで回数を数える）か、きょうだけの用事（一回できたらおしまい）
+function setStepKind(name, kind) {
+  for (const routine of routinesWithRun()) {
+    for (const step of routine.steps) {
+      if (step.name.trim() !== name) continue;
+      if (kind === "once") step.kind = "once";
+      else delete step.kind;
+    }
+  }
+}
+// 「このルーティンができた」を手で付ける／外す（実行しなくても記録できる）
+function toggleRoutineDone(routine, dayDate) {
+  const day = dateKey(dayDate);
+  const stampKey = routineStampKey(routine.id);
+  if (hasStamp(day, stampKey)) {
+    removeStamp(day, stampKey);
+    const manual = state.records.find(entry => entry.manual && entry.routineId === routine.id && dateKey(entry.at) === day);
+    if (manual) {
+      for (const name of manual.stamped ?? []) removeStamp(day, stepStampKey(name));
+      state.records = state.records.filter(entry => entry !== manual);
+    }
+    return false;
+  }
+  addStamp(day, stampKey);
+  const stamped = uniqueStepNames(routine).filter(name => addStamp(day, stepStampKey(name)));
+  const isToday = day === dateKey(Date.now());
+  record({ id: uid(), type: "routine", manual: true, routineId: routine.id, name: routine.name,
+    at: isToday ? Date.now() : dayDate.getTime(), steps: routine.steps.length, stamped });
+  return true;
+}
 function startPreset(preset, now) {
   if (state.presetRun || state.stopwatch) return;
   const span = preset.work * minute;
@@ -278,12 +388,28 @@ function clearRoutineRun() {
   removeUnusedRoutineVideos(routine);
 }
 
+// ライブラリの名前を、その動画を使っているすべての行動へ反映する
+function syncVideoNames() {
+  for (const step of routinesWithRun().flatMap(routine => routine.steps)) {
+    const entry = step.video && state.videos?.find(video => video.id === step.video.id);
+    if (entry) step.video.name = entry.name;
+  }
+}
+function deleteLibraryVideo(id) {
+  const entry = state.videos?.find(video => video.id === id);
+  if (!entry) return;
+  state.videos = state.videos.filter(video => video !== entry);
+  for (const step of routinesWithRun().flatMap(routine => routine.steps)) {
+    if (step.video?.id === id) delete step.video;
+  }
+  if (!entry.url) routineVideos.remove(id).catch(() => {});
+}
 function removeUnusedRoutineVideos(routine) {
   const current = [...state.routines, state.routineRun?.routine].filter(Boolean);
   const ids = new Set(current.flatMap(item => item.steps.map(step => step.video?.id)));
   for (const step of routine?.steps ?? []) {
     const id = step.video?.id;
-    if (id && !ids.has(id)) routineVideos.remove(id).catch(() => {});
+    if (id && !ids.has(id) && !state.videos?.some(video => video.id === id)) routineVideos.remove(id).catch(() => {});
   }
 }
 
@@ -313,6 +439,7 @@ function advanceStep(now, skip = false) {
     const planned = completed.minutes * minute;
     const duration = Math.max(0, now - (run.end - planned));
     (run.completedSteps ??= []).push({ name: completed.name, duration, planned });
+    addStamp(dateKey(now), stepStampKey(completed.name));
   }
 
   run.index = nextRoutineStepIndex(run);
@@ -328,8 +455,9 @@ function advanceStep(now, skip = false) {
   const steps = run.routine.steps.length - (run.skipped?.length ?? 0);
   if (steps) {
     const completedSteps = run.completedSteps;
+    if (run.completedSteps?.length) addStamp(dateKey(now), routineStampKey(run.routine.id));
     record({
-      id: run.id, type: "routine", name: run.routine.name, at: now, steps,
+      id: run.id, type: "routine", routineId: run.routine.id, name: run.routine.name, at: now, steps,
       duration: completedSteps?.reduce((sum, step) => sum + step.duration, 0),
       completedSteps,
     });
@@ -1401,6 +1529,13 @@ function renderRoutine() {
     </section>`;
   }
   const routine = state.routines.find(item => item.id === routineChoice) ?? state.routines[0];
+  if (!routine) {
+    return banner("ルーティン", "行動を順番に進めよう", "ready") + `<div class="stack"><section class="card">
+      <p class="empty">ルーティンがありません。＋から作れます。</p>
+      <div class="actions">${button("add-routine", "つくる", "primary", "plus", 'aria-label="ルーティンを追加"')}${state.videos?.length ? button("open-video-library", "動画ライブラリ", "plain", "play") : ""}</div>
+    </section></div>`;
+  }
+  const weekCount = recentDays().filter(({ key: day }) => hasStamp(day, routineStampKey(routine.id))).length;
   const days = routine.days.map(day => weekdays[day]).join("・") || "曜日未設定";
   const schedule = routineSchedule(routine.time, routine.steps);
   const firstVideo = routine.steps[0].video;
@@ -1413,11 +1548,12 @@ function renderRoutine() {
     </div>
     <section class="card"><div class="section-head"><h2>${escape(routine.name)}</h2>
     ${iconButton("edit-routine", "ルーティンを編集", "pencil", `data-id="${escape(routine.id)}"`)}</div>
-    <div class="tags"><span class="tag">${days}</span><span class="tag">${escape(routine.time)}</span><span class="tag">${routine.scheduled ? (firstVideo ? "時刻にお知らせ" : "時刻に自動開始") : "手動で開始"}</span>${schedule.length ? `<span class="tag">終了予定 ${schedule.at(-1).to}</span>` : ""}</div>
+    <div class="tags"><span class="tag">${days}</span><span class="tag">${escape(routine.time)}</span><span class="tag">${routine.scheduled ? (firstVideo ? "時刻にお知らせ" : "時刻に自動開始") : "手動で開始"}</span>${schedule.length ? `<span class="tag">終了予定 ${schedule.at(-1).to}</span>` : ""}<span class="tag">${icon("star")} この1週間 ${weekCount}回</span></div>
     <div class="list">${routine.steps.map((step, index) =>
       `<div class="row"><div class="item-main">${tile("routine")}
-        <div><strong>${index + 1}. ${escape(step.name)}</strong><small>${schedule[index] ? `${schedule[index].from} → ${schedule[index].to} · ` : ""}${step.minutes}分${step.video ? " · 動画あり" : ""}</small></div></div>${routineMusicButton(routine, step, index)}</div>`
+        <div><strong>${index + 1}. ${escape(step.name)}</strong><small>${schedule[index] ? `${schedule[index].from} → ${schedule[index].to} · ` : ""}${step.minutes}分${step.kind === "once" ? " · きょうだけ" : ""}${step.video ? ` · 動画「${escape(step.video.name)}」` : ""}</small></div></div>${routineMusicButton(routine, step, index)}</div>`
     ).join("")}</div>
+    ${state.videos?.length ? `<div class="actions">${button("open-video-library", "動画ライブラリ", "plain", "play")}</div>` : ""}
     <div class="actions routine-actions routine-start-row">${button("start-routine", firstVideo?.url ? "動画を開いて始める" : firstVideo ? "動画を見て始める" : "今すぐ始める", "primary", "play", `data-id="${escape(routine.id)}"`)}${routineMusicButton(routine)}</div></section>
     </div>`;
 }
@@ -1460,6 +1596,67 @@ function routineRecordDetails(entry) {
   </details>`;
 }
 
+function stampCells(stampKey, days, label, routineId = "") {
+  return `<div class="stamp-week">${days.map(({ key: day, date, offset }) => {
+    const done = hasStamp(day, stampKey);
+    const dayName = weekdays[(date.getDay() + 6) % 7];
+    return `<button type="button" class="stamp-cell${done ? " done" : ""}${offset === 0 ? " today" : ""}" data-action="toggle-stamp"
+      data-id="${escape(routineId || stampKey)}" data-index="${offset}" data-kind="${routineId ? "routine" : "step"}" aria-pressed="${done}"
+      aria-label="${date.getMonth() + 1}月${date.getDate()}日（${dayName}）${escape(label)}${done ? " できた" : ""}">
+      <small>${offset === 0 ? "きょう" : dayName}</small><span aria-hidden="true">${done ? icon("star") : ""}</span></button>`;
+  }).join("")}</div>`;
+}
+function renderStamps() {
+  if (!state.routines.length) return "";
+  const days = recentDays();
+  const today = days.at(-1).key;
+  const countOf = stampKey => days.filter(({ key: day }) => hasStamp(day, stampKey)).length;
+  const streakLabel = stampKey => {
+    const streak = stampStreak(stampKey);
+    return streak >= 2 ? `<span class="stamp-streak">${streak}日つづいてる</span>` : "";
+  };
+  return `<section class="card stamp-card" aria-labelledby="stamp-title">
+    <div class="section-head"><h2 id="stamp-title">${icon("star")} できたスタンプ</h2><small>この1週間</small></div>
+    <p class="hint">できた日にスタンプがたまります。マスを押すと付けたり外したりできます。</p>
+    ${state.routines.map(routine => {
+      const routineKey = routineStampKey(routine.id);
+      const doneToday = hasStamp(today, routineKey);
+      return `<div class="stamp-group">
+        <div class="stamp-row stamp-routine">
+          <div class="stamp-name"><strong>${escape(routine.name)}</strong><small>${countOf(routineKey)}回 / 7日 ${streakLabel(routineKey)}</small></div>
+          ${button("routine-done-today", doneToday ? "きょうできた！" : "きょうできた", doneToday ? "primary stamp-done-button" : "secondary stamp-done-button", doneToday ? "check" : "",
+            `data-id="${escape(routine.id)}" aria-pressed="${doneToday}" aria-label="${escape(routine.name)}がきょうできた"`)}
+        </div>
+        ${stampCells(routineKey, days, routine.name, routine.id)}
+        <div class="stamp-steps">${uniqueStepNames(routine, "habit").map(name => {
+          const stepKey = stepStampKey(name);
+          return `<div class="stamp-row"><div class="stamp-name"><span>${escape(name)}</span><small>${countOf(stepKey)}回 ${streakLabel(stepKey)}</small>
+            ${button("set-step-kind", "用事に分ける", "plain stamp-kind-button", "", `data-id="${escape(name)}" data-kind="once" aria-label="${escape(name)}をきょうだけの用事に分ける"`)}</div>
+            ${stampCells(stepKey, days, name)}</div>`;
+        }).join("")}</div>
+      </div>`;
+    }).join("")}
+  </section>
+  ${renderOnceTasks(days)}`;
+}
+function renderOnceTasks(days) {
+  const names = [...new Set(state.routines.flatMap(routine => uniqueStepNames(routine, "once")))];
+  if (!names.length) return "";
+  const today = days.at(-1).key;
+  return `<section class="card stamp-card" aria-labelledby="once-title">
+    <div class="section-head"><h2 id="once-title">${icon("check")} きょうの用事</h2><small>一回できたらおしまい</small></div>
+    <div class="list">${names.map(name => {
+      const stepKey = stepStampKey(name);
+      const done = hasStamp(today, stepKey);
+      const before = days.slice(0, -1).filter(({ key: day }) => hasStamp(day, stepKey)).at(-1);
+      return `<div class="row once-row"><div class="stamp-name"><span>${escape(name)}</span>
+        <small>${done ? "きょうできた！" : before ? `${before.date.getMonth() + 1}/${before.date.getDate()}にできた` : "まだ"}</small>
+        ${button("set-step-kind", "習慣にする", "plain stamp-kind-button", "", `data-id="${escape(name)}" data-kind="habit" aria-label="${escape(name)}を毎日の習慣にする"`)}</div>
+        ${button("toggle-stamp", done ? "できた" : "できた？", done ? "primary stamp-done-button" : "secondary stamp-done-button", done ? "check" : "",
+          `data-id="${escape(stepKey)}" data-index="0" data-kind="step" aria-pressed="${done}" aria-label="${escape(name)}がきょうできた"`)}</div>`;
+    }).join("")}</div>
+  </section>`;
+}
 function renderRecords() {
   const focus = state.records.filter(item => item.type === "focus");
   const totalMinutes = Math.floor(focus.reduce((sum, item) => sum + item.duration, 0) / minute);
@@ -1473,13 +1670,14 @@ function renderRecords() {
       <div><small>集中の合計</small><strong>${totalMinutes} <small>分</small></strong></div>
       <div><small>ルーティン完了</small><strong>${entries.filter(item => item.type === "routine").length} <small>回</small></strong></div>
     </section>
+    ${renderStamps()}
     <section class="card"><div class="section-head"><h2>これまでの記録</h2></div>
       ${entries.length ? `<div class="list">${entries.map(entry => {
         const type = types[entry.type];
         const detail = entry.type === "routine" && entry.duration != null
           ? ` · ${entry.completedSteps?.length < entry.steps ? "計測分" : "合計"} ${routineDurationLabel(entry.duration)}`
           : entry.duration != null ? (entry.type === "focus" ? ` · ${entry.duration / minute}分` : ` · ${clock(entry.duration, true)}`)
-          : entry.steps ? ` · ${entry.steps}ステップ完了` : "";
+          : entry.manual ? " · できたをチェック" : entry.steps ? ` · ${entry.steps}ステップ完了` : "";
         return `<div class="row"><div class="item-main">${tile(type.icon, type.style)}
         <div><strong>${escape(entry.name)}</strong><small>${dateLabel(entry.at)} · ${type.label}${detail}</small>${routineRecordDetails(entry)}</div></div>
         ${entry.points ? `<span class="reward-points">${icon("star")} ＋${entry.points} pt</span>` : ""}</div>`;
@@ -1630,11 +1828,14 @@ function readDraft() {
       bgm: fields.dataset.stepBgm ? JSON.parse(fields.dataset.stepBgm) : undefined,
       video: fields.dataset.stepVideo ? JSON.parse(fields.dataset.stepVideo) : undefined,
       videoUrl: fields.querySelector('[name="routine-video-url"]').value.trim(),
+      videoTitle: fields.querySelector('[name="routine-video-title"]').value.trim(),
+      videoPick: routineVideoDrafts.get(fields.dataset.stepId)?.pick,
       videoOpen: fields.querySelector(".routine-video-options").open,
       videoHelpOpen: fields.querySelector(".routine-video-help").open,
       name: data.getAll("step-name")[index],
       minutes: data.getAll("step-minutes")[index],
       auto: data.getAll("step-mode")[index] === "auto",
+      kind: data.getAll("step-kind")[index] === "once" ? "once" : undefined,
     })),
   };
 }
@@ -1665,23 +1866,53 @@ function routineEditor(routine, focusIndex) {
       <div class="step-fields" data-step-id="${escape(routineStepId(step, index))}" data-step-bgm="${step.bgm ? escape(JSON.stringify(step.bgm)) : ""}" data-step-video="${step.video ? escape(JSON.stringify(step.video)) : ""}"><div class="spread"><strong>ステップ ${index + 1}</strong><div class="step-buttons">
       ${iconButton("move-step-up", `ステップ ${index + 1} を上へ`, "up", `data-index="${index}" ${index === 0 ? "disabled" : ""}`)}
       ${iconButton("move-step-down", `ステップ ${index + 1} を下へ`, "down", `data-index="${index}" ${index === routine.steps.length - 1 ? "disabled" : ""}`)}
-      ${iconButton("remove-step", `ステップ ${index + 1} を削除`, "minus", `data-index="${index}" ${existing && routine.steps.length === 1 ? "disabled" : ""}`)}</div></div>
+      </div></div>
       <label>行動<input name="step-name" maxlength="35" required value="${escape(step.name)}"></label>
       <div class="field-pair"><label>分数<input name="step-minutes" type="number" min="1" max="180" required value="${escape(step.minutes)}"></label>
       <label>進め方<select name="step-mode"><option value="manual" ${step.auto ? "" : "selected"}>手動完了</option>
       <option value="auto" ${step.auto ? "selected" : ""}>自動進行</option></select></label></div>
+      <label>種類<select name="step-kind"><option value="habit">毎日の習慣（スタンプをためる）</option>
+      <option value="once" ${step.kind === "once" ? "selected" : ""}>きょうだけの用事</option></select></label>
       <small class="step-time-preview"></small>
       ${stepVideoFields(step)}
+      ${button("remove-step", "この行動を消す", "plain danger step-remove", "minus", `data-index="${index}" aria-label="ステップ ${index + 1}（${escape(step.name || "名前なし")}）を消す" ${existing && routine.steps.length === 1 ? 'disabled title="最後の1つは消せません。ルーティンごと消すときは下の「このルーティンを消す」へ"' : ""}`)}
       </div>`).join("")}
     ${button("add-step", "行動を追加", "plain", "plus", routine.steps.length >= 20 ? "disabled" : "")}
     </div>
     </details>
     <p id="routine-save-error" class="hint" role="status" hidden></p>
-    <div class="actions">${button("close-editor", "戻る")}<button type="submit" class="primary">保存</button></div></form>`;
+    <div class="actions">${button("close-editor", "戻る")}<button type="submit" class="primary">保存</button></div>
+    ${existing ? `<div class="routine-delete">
+      ${button("ask-delete-routine", "このルーティンを消す", "plain danger", "minus")}
+      <div class="routine-delete-confirm" hidden>
+        <p class="hint">「${escape(routine.name)}」を消しますか？これまでの記録とスタンプは残ります。</p>
+        <div class="actions">${button("keep-routine", "やめる")}${button("delete-routine", "消す", "primary danger", "", `data-id="${escape(routine.id)}"`)}</div>
+      </div>
+    </div>` : ""}</form>`;
   editor.querySelectorAll(".step-fields").forEach(updateRoutineVideoDraft);
   updateRoutineSchedulePreview();
   if (!editor.open) editor.showModal();
   if (focusIndex != null) editor.querySelectorAll('input[name="step-name"]')[focusIndex]?.focus();
+}
+function videoLibraryEditor() {
+  const editor = byId("editor");
+  const used = id => routinesWithRun().filter(routine => routine.steps.some(step => step.video?.id === id));
+  editor.innerHTML = `<h2 id="editor-title">${icon("play")} 動画ライブラリ</h2>
+    <p class="hint">一度追加した動画はここに残ります。ルーティンの行動の「＋ 動画」から、何度でも選べます。名前はここで直せます。</p>
+    ${state.videos?.length ? `<div class="list video-library">${state.videos.map(video => {
+      const routines = used(video.id);
+      return `<div class="video-library-row">
+        <label><span class="sr-only">動画の名前</span><input name="library-video-name" data-id="${escape(video.id)}" maxlength="30" value="${escape(video.name)}"></label>
+        <small>${video.url ? "リンク" : "端末の動画"}${routines.length ? ` · 使っているルーティン: ${routines.map(routine => escape(routine.name)).join("、")}` : " · いまは使っていません"}</small>
+        ${button("ask-delete-video", "消す", "plain danger", "minus", `aria-label="${escape(video.name)}を消す"`)}
+        <div class="video-delete-confirm" hidden>
+          <p class="hint">${routines.length ? "使っている行動からも外れます。" : ""}この動画を消しますか？</p>
+          <div class="actions">${button("keep-video", "やめる")}${button("delete-video", "消す", "primary danger", "", `data-id="${escape(video.id)}"`)}</div>
+        </div>
+      </div>`;
+    }).join("")}</div>` : '<p class="empty">まだ動画はありません。ルーティンの行動に動画を追加すると、ここに並びます。</p>'}
+    <div class="actions">${button("close-editor", "閉じる", "primary")}</div>`;
+  if (!editor.open) editor.showModal();
 }
 function stepVideoFields(step) {
   return `<details class="routine-option routine-video-options" ${step.videoOpen ? "open" : ""}>
@@ -1689,10 +1920,15 @@ function stepVideoFields(step) {
     <div class="routine-video-fields">
       <details class="routine-video-help" ${step.videoHelpOpen ? "open" : ""}>
         <summary aria-label="動画の添付方法" title="動画の添付方法">?</summary>
-        <p class="hint">行動ごとに動画を1本登録できます。ファイルはアプリ内で再生し、リンクは動画ページを開きます。</p>
+        <p class="hint">行動ごとに動画を1本登録できます。一度追加した動画は「動画ライブラリ」に残るので、ほかの行動でも選べます。ファイルはアプリ内で再生し、リンクは動画ページを開きます。</p>
       </details>
-      <label>端末の動画<input type="file" name="routine-video" accept="video/*,.mp4,.mov,.m4v,.webm"></label>
+      ${state.videos?.length ? `<label>前に使った動画から選ぶ<select name="routine-video-pick">
+        <option value="">（ここから選ぶ）</option>
+        ${state.videos.map(video => `<option value="${escape(video.id)}" ${(step.videoPick ?? (step.videoUrl ? "" : step.video?.id)) === video.id ? "selected" : ""}>${escape(video.name)}${video.url ? "（リンク）" : ""}</option>`).join("")}
+      </select></label>` : ""}
+      <label>新しく動画を追加<input type="file" name="routine-video" accept="video/*,.mp4,.mov,.m4v,.webm"></label>
       <label>動画リンク<input type="url" name="routine-video-url" value="${escape(step.videoUrl ?? step.video?.url ?? "")}" placeholder="https://…" inputmode="url" autocapitalize="off" spellcheck="false"></label>
+      <label>動画の名前<input name="routine-video-title" maxlength="30" value="${escape(step.videoTitle ?? step.video?.name ?? "")}" placeholder="例: 朝のストレッチ"></label>
       <p class="hint routine-video-name" hidden></p>
       ${button("remove-routine-video", "動画を外す", "plain", "minus", "hidden")}
       <p class="hint routine-video-error" role="status"></p>
@@ -1702,9 +1938,10 @@ function stepVideoFields(step) {
 
 function updateRoutineVideoDraft(fields) {
   const link = fields.querySelector('[name="routine-video-url"]').value.trim();
-  const file = routineVideoDrafts.get(fields.dataset.stepId);
+  const draft = routineVideoDrafts.get(fields.dataset.stepId);
   const saved = fields.dataset.stepVideo ? JSON.parse(fields.dataset.stepVideo) : undefined;
-  const name = link ? "動画リンク" : file === null ? "" : file?.name ?? (saved?.id ? saved.name : "");
+  const picked = draft?.pick ? state.videos?.find(video => video.id === draft.pick) : undefined;
+  const name = link ? "動画リンク" : draft === null ? "" : picked ? picked.name : draft?.name ?? (saved?.id && !saved.url ? saved.name : "");
   fields.querySelector(".routine-video-indicator").hidden = !name;
   const status = fields.querySelector(".routine-video-name");
   status.textContent = name;
@@ -1930,8 +2167,47 @@ document.addEventListener("click", event => {
     const urlInput = fields.querySelector('[name="routine-video-url"]');
     urlInput.value = "";
     urlInput.setCustomValidity("");
+    const pick = fields.querySelector('[name="routine-video-pick"]');
+    if (pick) pick.value = "";
+    fields.querySelector('[name="routine-video-title"]').value = "";
     fields.querySelector(".routine-video-error").textContent = "";
     updateRoutineVideoDraft(fields);
+    return;
+  }
+  if (action === "ask-delete-routine" || action === "keep-routine") {
+    const box = target.closest(".routine-delete");
+    box.querySelector(".routine-delete-confirm").hidden = action === "keep-routine";
+    box.querySelector('[data-action="ask-delete-routine"]').hidden = action === "ask-delete-routine";
+    box.querySelector(action === "ask-delete-routine" ? '[data-action="keep-routine"]' : '[data-action="ask-delete-routine"]').focus();
+    return;
+  }
+  if (action === "delete-routine") {
+    const routine = state.routines.find(item => item.id === id);
+    if (!routine) return;
+    state.routines = state.routines.filter(item => item !== routine);
+    delete state.routineReminders?.[id];
+    if (routineChoice === id) routineChoice = state.routines[0]?.id;
+    removeUnusedRoutineVideos(routine);
+    byId("editor").close();
+    byId("announcer").textContent = `${routine.name}を消しました。`;
+    commitAndRender();
+    return;
+  }
+  if (action === "open-video-library") {
+    videoLibraryEditor();
+    return;
+  }
+  if (action === "ask-delete-video" || action === "keep-video") {
+    const row = target.closest(".video-library-row");
+    row.querySelector(".video-delete-confirm").hidden = action === "keep-video";
+    row.querySelector('[data-action="ask-delete-video"]').hidden = action === "ask-delete-video";
+    return;
+  }
+  if (action === "delete-video") {
+    deleteLibraryVideo(id);
+    save();
+    videoLibraryEditor();
+    render();
     return;
   }
   if (action.startsWith("bgm-")) {
@@ -2083,6 +2359,35 @@ document.addEventListener("click", event => {
     case "cancel-routine":
       if (state.routineRun?.id === id) confirmRoutineCancel(state.routineRun);
       return;
+    case "set-step-kind":
+      setStepKind(id, target.dataset.kind);
+      byId("announcer").textContent = target.dataset.kind === "once" ? `${id}を、きょうだけの用事に分けました。` : `${id}を、毎日の習慣にしました。`;
+      break;
+    case "routine-done-today":
+    case "toggle-stamp": {
+      const offset = action === "toggle-stamp" ? Number(index) : 0;
+      const date = new Date(now);
+      const dayDate = offset ? new Date(date.getFullYear(), date.getMonth(), date.getDate() - offset, 12) : date;
+      const routine = state.routines.find(item => item.id === id);
+      let done;
+      let label;
+      if (action === "routine-done-today" || target.dataset.kind === "routine") {
+        if (!routine) return;
+        done = toggleRoutineDone(routine, dayDate);
+        label = routine.name;
+      } else {
+        const day = dateKey(dayDate);
+        done = !hasStamp(day, id);
+        if (done) addStamp(day, id);
+        else removeStamp(day, id);
+        label = id.slice(2);
+      }
+      byId("announcer").textContent = done ? `${label}にスタンプを付けました。` : `${label}のスタンプを外しました。`;
+      if (done) cheer();
+      commitAndRender();
+      byId("main").querySelector(`[data-action="${action}"][data-id="${CSS.escape(id)}"]${action === "toggle-stamp" ? `[data-index="${offset}"]` : ""}`)?.focus({ preventScroll: true });
+      return;
+    }
     case "confirm-cancel-routine":
       if (state.routineRun?.id !== id) return;
       clearRoutineRun();
@@ -2218,9 +2523,11 @@ document.addEventListener("submit", async event => {
     const editor = byId("editor");
     if (editor.dataset.routineBusy) return;
     const files = [];
+    const previousVideos = state.videos ?? [];
+    const videos = previousVideos.map(video => ({ ...video }));
     const fields = [...form.querySelectorAll(".step-fields")];
     for (const [index, step] of draft.steps.entries()) {
-      const { videoUrl, videoOpen, videoHelpOpen, ...savedStep } = step;
+      const { videoUrl, videoOpen, videoHelpOpen, videoTitle, videoPick, ...savedStep } = step;
       draft.steps[index] = savedStep;
       const url = routineVideoUrl(videoUrl);
       if (videoUrl && !url) {
@@ -2230,11 +2537,27 @@ document.addEventListener("submit", async event => {
         return;
       }
       const file = routineVideoDrafts.get(step.id);
-      if (url) savedStep.video = { url: url.href, name: url.hostname };
-      else if (file) {
-        savedStep.video = { id: uid(), name: file.name };
-        files.push({ id: savedStep.video.id, file });
+      if (url) {
+        let entry = videos.find(video => video.url === url.href);
+        if (!entry) videos.push(entry = { id: uid(), name: videoTitle || url.hostname, url: url.href, added: Date.now() });
+        else if (videoTitle) entry.name = videoTitle;
+        savedStep.video = { id: entry.id, url: entry.url, name: entry.name };
+      } else if (file?.pick) {
+        const entry = videos.find(video => video.id === file.pick);
+        if (entry) {
+          if (videoTitle) entry.name = videoTitle;
+          savedStep.video = { id: entry.id, name: entry.name, ...(entry.url ? { url: entry.url } : {}) };
+        } else delete savedStep.video;
+      } else if (file) {
+        const entry = { id: uid(), name: videoTitle || videoTitleFromFile(file.name), added: Date.now() };
+        videos.push(entry);
+        savedStep.video = { id: entry.id, name: entry.name };
+        files.push({ id: entry.id, file });
       } else if (file === null || savedStep.video?.url) delete savedStep.video;
+      else if (savedStep.video && videoTitle) {
+        const entry = videos.find(video => video.id === savedStep.video.id);
+        if (entry) entry.name = videoTitle;
+      }
     }
     const error = byId("routine-save-error");
     if (files.length) {
@@ -2257,8 +2580,11 @@ document.addEventListener("submit", async event => {
     const existing = previousRoutines.find(item => item.id === draft.id);
     if (existing?.bgm) draft.bgm = existing.bgm;
     state.routines = existing ? previousRoutines.map(item => item.id === draft.id ? draft : item) : [...previousRoutines, draft];
+    state.videos = videos;
+    syncVideoNames();
     if (!save()) {
       state.routines = previousRoutines;
+      state.videos = previousVideos;
       for (const { id } of files) routineVideos.remove(id).catch(() => {});
       error.textContent = "ルーティンを保存できませんでした。";
       error.hidden = false;
@@ -2283,7 +2609,13 @@ document.addEventListener("invalid", event => {
 }, true);
 document.addEventListener("input", event => {
   if (event.target.name === "routine-video-url") {
-    updateRoutineVideoDraft(event.target.closest(".step-fields"));
+    const fields = event.target.closest(".step-fields");
+    const pick = fields.querySelector('[name="routine-video-pick"]');
+    if (pick && event.target.value.trim()) {
+      pick.value = "";
+      if (routineVideoDrafts.get(fields.dataset.stepId)?.pick) routineVideoDrafts.delete(fields.dataset.stepId);
+    }
+    updateRoutineVideoDraft(fields);
   }
   if (event.target.form?.dataset.form === "routine" && ["time", "step-minutes"].includes(event.target.name)) updateRoutineSchedulePreview();
   if (event.target.matches("[data-bgm-volume]")) timerBgm.set({ volume: Number(event.target.value) });
@@ -2310,6 +2642,31 @@ document.addEventListener("change", event => {
     byId("routine-select")?.focus({ preventScroll: true });
     return;
   }
+  if (field.name === "library-video-name") {
+    const entry = state.videos?.find(video => video.id === field.dataset.id);
+    const name = field.value.trim();
+    if (!entry || !name) {
+      if (entry) field.value = entry.name;
+      return;
+    }
+    entry.name = name;
+    syncVideoNames();
+    save();
+    byId("announcer").textContent = `動画の名前を「${name}」にしました。`;
+    return;
+  }
+  if (field.name === "routine-video-pick") {
+    const fields = field.closest(".step-fields");
+    const video = state.videos?.find(item => item.id === field.value);
+    routineVideoDrafts.set(fields.dataset.stepId, video ? { pick: video.id } : null);
+    const urlInput = fields.querySelector('[name="routine-video-url"]');
+    urlInput.value = "";
+    urlInput.setCustomValidity("");
+    fields.querySelector('[name="routine-video-title"]').value = video?.name ?? "";
+    fields.querySelector(".routine-video-error").textContent = "";
+    updateRoutineVideoDraft(fields);
+    return;
+  }
   if (field.name === "routine-video") {
     const file = field.files[0];
     if (!file) return;
@@ -2320,6 +2677,9 @@ document.addEventListener("change", event => {
       const urlInput = fields.querySelector('[name="routine-video-url"]');
       urlInput.value = "";
       urlInput.setCustomValidity("");
+      const pick = fields.querySelector('[name="routine-video-pick"]');
+      if (pick) pick.value = "";
+      fields.querySelector('[name="routine-video-title"]').value = videoTitleFromFile(file.name);
     }
     field.value = "";
     fields.querySelector(".routine-video-error").textContent = accepted ? "" : "再生できる動画ファイルを選んでください。";
