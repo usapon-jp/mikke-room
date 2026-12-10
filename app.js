@@ -110,6 +110,9 @@ let state = load();
 const routineVideoDrafts = new Map();
 let timerMode = state.presetRun?.preset.id ?? (state.stopwatch ? "watch" : "five");
 let page = state.presetRun || state.stopwatch ? "timer" : state.routineRun ? "routine" : "home";
+// きなこのおへやの下のボタンから「?page=timer」などで来たときは、その画面を開く（実行中の計測があればそちらを優先）
+const askedPage = new URLSearchParams(location.search).get("page");
+if (page === "home" && menus.some(([id]) => id === askedPage)) page = askedPage;
 let shopReturn = "home";
 let shopGroup = "room";
 const shopCategories = { room: "small", outfit: "ribbon" };
