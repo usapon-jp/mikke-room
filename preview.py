@@ -25,7 +25,6 @@ FILES = {
     "/kinako.html",
     "/kinako/kinako-mode.js",
     "/kinako/kinako-mode.css",
-    "/kinako/demo.json",
     "/assets/kinako-body.png",
     "/assets/kinako-neutral.png",
     "/assets/kinako-blink.png",
