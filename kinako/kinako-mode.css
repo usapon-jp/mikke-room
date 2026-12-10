@@ -172,3 +172,20 @@ body.k-chat-open::after { content: ""; position: fixed; inset: 0; background: #3
 .k-file.k-audio { display: block; padding: 8px 10px; font-size: 13px; background: #f6ebdf; max-width: 260px; }
 .k-file.k-audio audio { display: block; width: 100%; margin-top: 6px; }
 .k-file.k-audio audio.is-gone { display: none; }
+/* きなこは真ん中でも弾みを控えめに */
+.k-member.k-kinako[data-center]:not(.is-walking):not([data-state="help"]) .k-sprite { animation: k-talk-soft 1.8s ease-in-out infinite; }
+@keyframes k-talk-soft { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.006, .994); } }
+/* おもちの衣装（衣装画像はミッケの体より上と左右に広いキャンバス。ミッケの体は 700x700 の (100,282) に来る） */
+.k-sprite img.k-costume { left: -20%; top: -67.46%; height: 167.46%; width: auto; pointer-events: none; }
+.k-badge { position: absolute; right: -4%; bottom: 6%; width: 24%; height: auto; filter: drop-shadow(0 1px 1px #0002); pointer-events: none; }
+.k-face .k-badge { display: none; }
+.mascot .k-badge { width: 18%; right: 2%; bottom: 8%; z-index: 2; }
+.k-row { display: flex; align-items: center; gap: 6px; }
+.k-row .k-check { flex: 1; }
+.k-edit { flex: 0 0 auto; border: 1px solid var(--k-line, #ead8c6); background: white; border-radius: 10px; width: 38px; height: 38px; font-size: 17px; cursor: pointer; }
+.k-edit[aria-expanded="true"] { background: var(--k-line, #ead8c6); }
+.k-dress { display: flex; gap: 8px; flex-wrap: wrap; margin: -2px 0 6px 54px; font-size: 12px; }
+.k-dress[hidden] { display: none; }
+.k-dress label { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.k-dress select { max-width: 9.5em; }
+.k-dress select { font: inherit; padding: 3px 6px; border: 1px solid var(--k-line, #ead8c6); border-radius: 8px; background: white; color: inherit; }
