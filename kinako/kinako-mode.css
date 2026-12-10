@@ -101,3 +101,71 @@ body.kinako-home .app.is-home { padding-bottom: calc(110px + env(safe-area-inset
 @keyframes k-wave { from { transform: rotate(-5deg); } to { transform: rotate(5deg) translateY(-3%); } }
 @keyframes k-float { 0%, 100% { transform: translateY(0); opacity: .5; } 50% { transform: translateY(-5px); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .k-member, .k-member * { animation: none !important; transition: none !important; } }
+
+/* おはぎとのチャット（Claudeのような会話の枠） */
+.bubble .k-more { display: block; margin-top: 4px; font-size: 11px; color: var(--k-accent); font-weight: bold; }
+.kinako-on #room .mascot { touch-action: manipulation; }
+.k-task[data-task] { cursor: pointer; }
+.k-chat-sheet { position: fixed; z-index: 30; left: 50%; bottom: 0; width: min(100%, 520px); height: min(92dvh, 900px); transform: translate(-50%, 104%);
+  transition: transform .32s cubic-bezier(.2, .9, .3, 1); background: #fffaf4; color: var(--k-ink); border-radius: 22px 22px 0 0; box-shadow: 0 -6px 26px #3a281a33;
+  display: flex; flex-direction: column; font-family: var(--rounded-font, inherit); }
+.k-chat-sheet.is-open { transform: translate(-50%, 0); }
+body.k-chat-open::after { content: ""; position: fixed; inset: 0; background: #3a281a40; z-index: 29; }
+.k-chat-sheet header { display: flex; align-items: center; gap: 6px; padding: 10px 10px 8px; border-bottom: 1px solid var(--k-line); }
+.k-chat-head { flex: 1; min-width: 0; text-align: center; }
+.k-chat-head strong { display: block; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.k-chat-head small { display: block; font-size: 11px; opacity: .65; }
+.k-icon { flex: 0 0 36px; height: 36px; display: grid; place-items: center; border: 0; background: none; color: inherit; font-size: 24px; line-height: 1; border-radius: 50%; cursor: pointer; }
+.k-icon[hidden] { visibility: hidden; display: grid; }
+.k-chat-log { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 14px 14px 8px; display: flex; flex-direction: column; gap: 12px; }
+.k-msg { display: flex; gap: 8px; max-width: 100%; font-size: 15px; line-height: 1.6; }
+.k-msg .k-face { flex-basis: 30px; height: 30px; }
+.k-msg .k-face .k-sprite { height: 28px; }
+.k-msg.is-ohagi > div { min-width: 0; flex: 1; }
+.k-msg.is-ohagi .k-text { padding-top: 3px; overflow-wrap: anywhere; }
+.k-msg.is-me { align-self: flex-end; flex-direction: column; align-items: flex-end; max-width: 82%; }
+.k-msg.is-me .k-text { background: #f1e4d6; border-radius: 18px; padding: 8px 14px; overflow-wrap: anywhere; }
+.k-msg.is-me small { font-size: 10.5px; opacity: .6; }
+.k-msg.is-pending .k-text { opacity: .75; }
+.k-msg a { color: var(--k-accent); }
+.k-msg .k-ok { margin: 6px 6px 0 0; font: inherit; font-size: 13.5px; font-weight: bold; color: white; background: var(--k-accent); border: 0; border-radius: 999px; padding: 6px 16px; }
+.k-msg .k-ok:disabled { background: #b9a89a; }
+.k-day { align-self: center; font-size: 11px; opacity: .55; margin: 2px 0; }
+.k-thread { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; font: inherit; color: inherit; background: white; border: 1px solid var(--k-line);
+  border-radius: 14px; padding: 9px 12px; cursor: pointer; margin-top: 8px; }
+.k-chat-log .k-thread { margin: 0; }
+.k-thread > span:nth-child(2) { flex: 1; min-width: 0; }
+.k-thread strong { display: block; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.k-thread small { display: block; font-size: 11px; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.k-thread .k-go { opacity: .5; font-size: 18px; }
+.k-mark { font-size: 15px; }
+.k-file { position: relative; display: inline-block; margin: 4px 4px 0 0; border-radius: 12px; overflow: hidden; background: #efe2d4; vertical-align: top; }
+.k-file img, .k-file video { display: block; max-width: 220px; max-height: 220px; min-width: 60px; min-height: 60px; object-fit: cover; }
+.k-file.is-gone { padding: 8px 12px; font-size: 12px; opacity: .6; }
+.k-file.is-gone img, .k-file.is-gone video, .k-file.is-gone .k-play { display: none; }
+.k-file.is-gone::after { content: "（Macに渡したので、ここからは消しました）"; font-size: 11px; padding: 8px; display: block; opacity: .7; }
+.k-play { position: absolute; inset: 0; display: grid; place-items: center; color: white; font-size: 28px; text-shadow: 0 1px 6px #0007; pointer-events: none; }
+.is-typing .k-text { display: flex; gap: 4px; padding-top: 12px !important; }
+.is-typing i { width: 7px; height: 7px; border-radius: 50%; background: #c9ad95; animation: k-dot 1.2s infinite; }
+.is-typing i:nth-child(2) { animation-delay: .2s; } .is-typing i:nth-child(3) { animation-delay: .4s; }
+@keyframes k-dot { 0%, 60%, 100% { opacity: .3; transform: none; } 30% { opacity: 1; transform: translateY(-3px); } }
+.k-chat-form { padding: 8px 10px calc(env(safe-area-inset-bottom) + 10px); }
+.k-chat-row { display: flex; align-items: flex-end; gap: 6px; background: white; border: 1px solid var(--k-line); border-radius: 22px; padding: 5px; box-shadow: 0 1px 4px #7a50300f; }
+.k-chat-row textarea { flex: 1; border: 0; outline: none; resize: none; font: inherit; font-size: 16px; line-height: 1.45; padding: 7px 4px; background: none; color: inherit; max-height: 140px; }
+.k-attach { font-size: 22px; color: #9a7b64; }
+.k-send-btn { flex: 0 0 34px; height: 34px; border-radius: 50%; border: 0; background: var(--k-accent); color: white; font-size: 18px; font-weight: bold; cursor: pointer; }
+.k-chat-picked { display: flex; gap: 6px; padding: 0 4px 8px; overflow-x: auto; }
+.k-chat-picked[hidden] { display: none; }
+.k-pick { position: relative; flex: 0 0 64px; height: 64px; border-radius: 12px; overflow: hidden; background: #efe2d4; display: grid; place-items: center; }
+.k-pick img { width: 100%; height: 100%; object-fit: cover; }
+.k-pick button { position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; border-radius: 50%; border: 0; background: #0008; color: white; font-size: 12px; line-height: 1; }
+.k-vid { font-size: 26px; }
+/* 引き出し：ライブラリ・チャット一覧 */
+.k-drawer .k-sub { font-size: 14px; margin: 18px 0 2px; }
+.k-library { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+.k-library .k-empty { grid-column: 1 / -1; font-size: 12px; }
+.k-lib-item { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: #efe2d4; }
+.k-lib-item .k-file { margin: 0; width: 100%; height: 100%; border-radius: 0; }
+.k-lib-item .k-file img, .k-lib-item .k-file video { width: 100%; height: 100%; max-width: none; max-height: none; min-width: 0; min-height: 0; }
+.k-lib-item .k-file.is-gone::after { content: "消しました"; }
+.k-lib-item em { position: absolute; left: 4px; bottom: 4px; font-style: normal; font-size: 9.5px; background: #fffaf4dd; border-radius: 999px; padding: 0 6px; pointer-events: none; }

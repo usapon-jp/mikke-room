@@ -18,11 +18,13 @@
   const FRONT = { x: 76, y: 96, h: 21 };
   const SIDE = [{ x: 13, y: 63, h: 11 }, { x: 87, y: 63, h: 11 }, { x: 16, y: 96, h: 14 }, { x: 84, y: 96, h: 14 }, { x: 37, y: 60, h: 9 }];
   const SCALE = { girl: 1.45, bunny: 1.15, kinako: 1.1 };
-  const ACTIVE = ["助けて", "OK待ち", "送信OK待ち", "確認待ち", "実行中", "待ち", "振り分け済み", "作業中", "依頼中"];
+  const ACTIVE = ["助けて", "返事待ち", "OK待ち", "送信OK待ち", "確認待ち", "実行中", "待ち", "振り分け済み", "作業中", "依頼中"];
   const ASK = { "OK待ち": { action: "ok", label: "OK" }, "送信OK待ち": { action: "go", label: "送ってOK" }, "確認待ち": { action: "done", label: "完了にする" } };
   const SUPA_URL = "https://gfuzmxkhhouhdrpjwajn.supabase.co";
   const SUPA_KEY = "sb_publishable_dj19Fkdm5oHjbWaTPW73_A_DDL3blnd";   // 公開してよい鍵。中身は本人だけの関数でしか読めない
   const SHOWN_KEY = "kinako.room.shown";
+  const PENDING_KEY = "kinako.chat.pending";
+  const BUCKET = "kinako-files";
   const A = "assets/";
 
   const $ = id => document.getElementById(id);
@@ -60,12 +62,13 @@
   function scene() {
     const active = (board.tasks || []).filter(t => ACTIVE.includes(t.status));
     const recent = list => [...list].sort((p, q) => String(q.updated_at).localeCompare(String(p.updated_at)))[0];
-    const help = recent(active.filter(t => t.status === "助けて"));
+    const help = recent(active.filter(t => t.status === "助けて" || t.status === "返事待ち"));
     const ask = recent(active.filter(t => ASK[t.status] && !sentOk.has(t.id)));
     const work = recent(active.filter(t => t.status !== "助けて" && !ASK[t.status]));
     const dl = t => t.deadline ? `締切は ${esc(t.deadline)}。` : "";
     let talk;
-    if (help) talk = { focus: help.assignee, state: "help", text: `わからない、きなこー！「${esc(help.title)}」で困ってるよ。${help.help ? `<br><small>${esc(String(help.help).replace(/^わからない、きなこー！\s*/, ""))}</small>` : ""}` };
+    if (help?.status === "返事待ち") talk = { focus: help.assignee, state: "help", text: `「${esc(help.title)}」で聞きたいことがあるよ。${help.help ? `<br><small>${esc(help.help)}</small>` : ""}` };
+    else if (help) talk = { focus: help.assignee, state: "help", text: `わからない、きなこー！「${esc(help.title)}」で困ってるよ。${help.help ? `<br><small>${esc(String(help.help).replace(/^わからない、きなこー！\s*/, ""))}</small>` : ""}` };
     else if (ask?.status === "確認待ち") talk = { focus: ask.assignee, state: "working", text: `${nameOf(ask.assignee)}の「${esc(ask.title)}」が終わったよ！ 確かめてね。`, ask };
     else if (ask?.status === "送信OK待ち") talk = { focus: ask.assignee, state: "working", text: `「${esc(ask.title)}」を${nameOf(ask.assignee)}に送ってもいい？`, ask };
     else if (ask) talk = { focus: ask.assignee, state: "working", text: `「${esc(ask.title)}」は、OKが要るよ。${dl(ask)}`, ask };
@@ -75,6 +78,7 @@
     else talk = { state: "working", text: "いまは静か。お仕事はぜんぶ片付いてるよ。" };
     // 報告するのはいつも番頭。話題の仕事の担当が前に出てくる
     talk.who = "banto";
+    talk.task = (help || ask || work)?.id || null;
     if (!shown().has(talk.focus) || talk.focus === "banto") talk.focus = null;
 
     const states = {};
@@ -83,6 +87,7 @@
       let st = "idle", tag = "おやすみ";
       if (m.id === "kinako" && mine.length) { st = "waiting"; tag = "いっしょに見張り中"; }
       else if (mine.some(t => t.status === "助けて")) { st = "help"; tag = "たすけて"; }
+      else if (mine.some(t => t.status === "返事待ち")) { st = "help"; tag = "返事待ち"; }
       else if (mine.some(t => t.status === "実行中" || t.status === "作業中")) { st = "waiting"; tag = "作業中"; }
       else if (mine.some(t => t.status === "確認待ち")) { st = "waiting"; tag = "確認待ち"; }
       else if (mine.some(t => t.status === "待ち")) { st = "idle"; tag = "上限で休憩中"; }
@@ -143,7 +148,8 @@
       if (bubble.dataset.kinako !== key) {
         bubble.dataset.kinako = key;
         bubble.classList.toggle("k-help", talk.state === "help");
-        bubble.innerHTML = `<span class="k-who">${esc(nameOf(talk.who))}</span>${talk.text}` +
+        bubble.dataset.task = talk.task || "";
+        bubble.innerHTML = `<span class="k-who">${esc(nameOf(talk.who))}</span>${talk.text}${talk.task ? `<span class="k-more">つづきを見る ›</span>` : ""}` +
           (talk.ask ? `<br><button class="k-ok" type="button" data-ok="${esc(talk.ask.id)}" data-act="${ASK[talk.ask.status].action}">${ASK[talk.ask.status].label}</button>` : "");
         bubble.querySelector(".k-ok")?.addEventListener("click", e => sendOk(e.currentTarget.dataset.ok, e.currentTarget.dataset.act));
       }
@@ -152,7 +158,7 @@
   }
 
   // ---------- 下の段：動いている仕事 ----------
-  const taskRow = t => `<div class="k-task"><strong>${esc(t.title)}</strong>${safeUrl(t.chat_url) ? `<a href="${esc(safeUrl(t.chat_url))}" target="_blank" rel="noopener">チャット ↗</a>` : ""}<small>${esc(nameOf(t.assignee))}・${esc(t.status)}${t.deadline ? `・締切 ${esc(t.deadline)}` : ""}${t.stale ? "・⚠️止まってる？" : ""}</small></div>`;
+  const taskRow = t => `<div class="k-task" data-task="${esc(t.id)}" role="button" tabindex="0"><strong>${esc(t.title)}</strong>${safeUrl(t.chat_url) ? `<a href="${esc(safeUrl(t.chat_url))}" target="_blank" rel="noopener">チャット ↗</a>` : ""}<small>${esc(nameOf(t.assignee))}・${esc(t.status)}${t.deadline ? `・締切 ${esc(t.deadline)}` : ""}${t.stale ? "・⚠️止まってる？" : ""}</small></div>`;
   function drawPanel() {
     if (!built) return;
     const { states, active } = scene();
@@ -175,10 +181,10 @@
   // ---------- 左から：作業中のチャット ----------
   function drawChats() {
     const chats = (board.chats || []).filter(c => safeUrl(c.url));
-    $("k-chats").innerHTML = MEMBERS.map(m => {
+    $("k-chats").innerHTML = (chats.length ? "" : `<p class="k-empty">いま開いているチャットはありません。</p>`) + MEMBERS.map(m => {
       const face = `<span class="k-face k-${m.look}"><span class="k-sprite">${sprite(m.look, false)}</span></span>`;
       const mine = chats.filter(c => c.member === m.id);
-      if (!mine.length) return `<div class="k-chat is-none">${face}<span><strong>${esc(m.name)}</strong><small>いま開いているチャットはありません</small></span></div>`;
+      if (!mine.length) return "";
       return mine.map(c => `<a class="k-chat" href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener">${face}<span><strong>${esc(m.name)}・${esc(c.title || "チャット")}</strong><small>${esc(c.app || "")}${c.status ? `・${esc(c.status)}` : ""}</small></span><span class="k-go">↗</span></a>`).join("");
     }).join("");
   }
@@ -186,7 +192,7 @@
     $("k-drawer").classList.toggle("is-open", open);
     $("k-drawer").setAttribute("aria-hidden", String(!open));
     $("k-shade").hidden = !open;
-    if (open) drawChats();
+    if (open) { drawChats(); chat.drawDrawer(); }
   }
 
   // ---------- 🔋 残りレート ----------
@@ -203,24 +209,207 @@
   }
 
   // ---------- 送る（OK・話しかける） ----------
-  async function sendOk(id, action = "ok") {
-    const btn = $("greeting")?.querySelector(".k-ok");
+  async function sendOk(id, action = "ok", btn = $("greeting")?.querySelector(".k-ok")) {
     if (btn) btn.disabled = true;
     if (live) {
       const { error } = await supa.rpc("kinako_reply", { p_task_id: id, p_action: action });
       if (error) { if (btn) { btn.disabled = false; btn.textContent = "送れなかった…もう一度"; } return; }
     }
     sentOk.add(id);
-    if (btn) btn.textContent = live ? "Macに伝えたよ（1分ほどで反映）" : "送ったよ（お試し）";
-    setTimeout(drawRoom, 2500);
+    if (btn) btn.textContent = "Macに伝えたよ（1分ほどで反映）";
+    setTimeout(() => { drawRoom(); chat.refresh(); }, 2500);
   }
-  async function say(kind, text) {
-    if (live) {
-      const { error } = await supa.rpc("kinako_say", { p_kind: kind, p_body: text });
-      if (error) return "うまく受け取れなかった…もう一度送ってね。";
+  // ---------- おはぎとのチャット（メイン＋仕事ごとのサブチャット） ----------
+  // board.chat: [{ id, at, from: "user"|"ohagi", text, task_id?, in_reply_to?, buttons?: [{ type, task_id, label }], files?: [{ path, type, name }] }]
+  // board.library: [{ path, type, name, at, from }]
+  const chat = (() => {
+    let view = null;        // null = メイン、文字列 = その仕事のサブチャット
+    let isOpen = false;
+    let files = [];         // 送る前の添付 { file, url, type, name }
+    const urls = new Map(); // path → { url, until }
+    const BTN = { ok_button: "ok", go_button: "go", done_button: "done" };
+    const uid = () => (crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`).replace(/[^A-Za-z0-9-]/g, "");
+    const pending = () => { try { return JSON.parse(localStorage.getItem(PENDING_KEY)) || []; } catch { return []; } };
+    const setPending = list => localStorage.setItem(PENDING_KEY, JSON.stringify(list.slice(-30)));
+    const norm = m => ({ ...m, from: m.from === "ohagi" ? "ohagi" : "user", text: m.text ?? m.body ?? "", buttons: m.buttons || m.actions || [] });
+    const taskOf = id => (board.tasks || []).find(t => t.id === id);
+    const all = () => {
+      const got = (board.chat || []).map(norm);
+      const ids = new Set(got.map(m => m.id));
+      const still = pending().filter(m => !ids.has(m.id));
+      if (still.length !== pending().length) setPending(still);
+      return [...got, ...still.map(m => ({ ...norm(m), pending: true }))].sort((p, q) => String(p.at).localeCompare(String(q.at)));
+    };
+    const fmt = t => esc(t).replace(/https:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`).replace(/\n/g, "<br>");
+    const day = t => { const d = new Date(t); return isNaN(d) ? "" : d.toLocaleDateString("ja-JP", { month: "numeric", day: "numeric" }); };
+
+    async function signed(paths) {
+      const need = paths.filter(p => !(urls.get(p)?.until > Date.now()));
+      if (need.length && live && supa) {
+        const { data } = await supa.storage.from(BUCKET).createSignedUrls(need, 3600);
+        for (const f of data || []) if (f.signedUrl) urls.set(f.path, { url: f.signedUrl, until: Date.now() + 3500e3 });
+      }
+      return p => urls.get(p)?.url || "";
     }
-    return `${kind === "メモ" ? "思いつき、メモしておいたよ！" : "受け取ったよ！ 仕分けして担当に渡すね。"}<br><small>「${esc(text.slice(0, 40))}${text.length > 40 ? "…" : ""}」${live ? "（1分ほどでMacの台帳に入ります）" : "（お試し：ログインするとMacに届きます）"}</small>`;
-  }
+    async function fillMedia(root) {
+      const els = [...root.querySelectorAll("[data-path]")];
+      if (!els.length) return;
+      const get = await signed([...new Set(els.map(e => e.dataset.path))]);
+      for (const el of els) {
+        const u = get(el.dataset.path);
+        if (!u) { el.classList.add("is-gone"); continue; }
+        if (el.tagName === "A") el.href = u; else if (!el.src) el.src = u;
+      }
+    }
+    const media = f => {
+      if (!f?.path) return `<span class="k-file is-gone">📎 ${esc(f?.name || "添付")}</span>`;
+      const video = String(f.type || "").startsWith("video");
+      return `<a class="k-file" data-path="${esc(f.path)}" target="_blank" rel="noopener">${video ? `<video data-path="${esc(f.path)}" muted playsinline preload="metadata"></video><span class="k-play">▶</span>` : `<img data-path="${esc(f.path)}" alt="${esc(f.name || "画像")}">`}</a>`;
+    };
+    function bubble(m) {
+      const fileHtml = (m.files || []).map(f => f.local_url ? `<span class="k-file"><img src="${f.local_url}" alt=""></span>` : media(f)).join("");
+      const btns = m.buttons.map(b => {
+        const act = BTN[b.type] || "ok", t = taskOf(b.task_id);
+        const done = sentOk.has(b.task_id) || (t && !ASK[t.status]);
+        return `<button type="button" class="k-ok" data-ok="${esc(b.task_id)}" data-act="${act}" ${done ? "disabled" : ""}>${done ? "伝えたよ" : esc(b.label || ASK[t?.status]?.label || "OK")}</button>`;
+      }).join("");
+      if (m.from === "ohagi") return `<div class="k-msg is-ohagi"><span class="k-face k-mikke"><span class="k-sprite">${sprite("mikke", false)}</span></span><div><div class="k-text">${fmt(m.text)}</div>${fileHtml ? `<div>${fileHtml}</div>` : ""}${btns ? `<div>${btns}</div>` : ""}</div></div>`;
+      return `<div class="k-msg is-me${m.pending ? " is-pending" : ""}">${fileHtml}${m.text ? `<div class="k-text">${fmt(m.text)}</div>` : ""}${m.pending ? `<small>${m.failed ? "送れなかった…もう一度送ってね" : "Macに届くのを待っています"}</small>` : ""}</div>`;
+    }
+    // メインでは、仕事の話は1行のカードにまとめる（押すとサブチャット）
+    function threadCard(id, msgs) {
+      const t = taskOf(id), last = msgs[msgs.length - 1];
+      const ask = t && ASK[t.status] && !sentOk.has(t.id);
+      const mark = t?.status === "助けて" || t?.status === "返事待ち" ? "❗" : ask ? "🟠" : t?.status === "完了" ? "✅" : "💬";
+      return `<button type="button" class="k-thread" data-open="${esc(id)}"><span class="k-mark">${mark}</span><span><strong>${esc(t?.title || last?.text?.slice(0, 30) || "お仕事")}</strong>
+        <small>${esc(t ? `${nameOf(t.assignee)}・${t.status}` : "")}${last ? `・${esc(String(last.text).slice(0, 40))}` : ""}</small></span><span class="k-go">›</span></button>`;
+    }
+    function draw(stick = true) {
+      if (!isOpen) return;
+      const list = all(), box = $("k-chat-log");
+      const near = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+      let html = "";
+      if (view) {
+        const t = taskOf(view);
+        $("k-chat-title").textContent = t?.title || "お仕事のチャット";
+        $("k-chat-sub").textContent = t ? `${nameOf(t.assignee)}・${t.status}${t.deadline ? `・締切 ${t.deadline}` : ""}` : "";
+        const mine = list.filter(m => m.task_id === view);
+        if (t?.help) html += `<div class="k-msg is-ohagi"><span class="k-face k-mikke"><span class="k-sprite">${sprite("mikke", false)}</span></span><div><div class="k-text">${fmt(t.help)}</div></div></div>`;
+        if (t && ASK[t.status] && !mine.some(m => m.buttons.some(b => b.task_id === t.id)))
+          html += bubble({ from: "ohagi", text: `「${t.title}」は、${ASK[t.status].label}を待ってるよ。`, buttons: [{ type: `${ASK[t.status].action}_button`, task_id: t.id }] });
+        html += mine.map(bubble).join("") || (t?.help ? "" : `<p class="k-empty">この仕事の会話はまだありません。ここで話すと、おはぎがこの仕事のこととして受け取ります。</p>`);
+      } else {
+        $("k-chat-title").textContent = "おはぎ";
+        $("k-chat-sub").textContent = live ? "" : "Googleでログインすると話せます";
+        const groups = new Map();
+        for (const m of list) if (m.task_id) groups.set(m.task_id, [...(groups.get(m.task_id) || []), m]);
+        // 返事が要る仕事は、会話がなくてもカードで出す
+        for (const t of (board.tasks || [])) if ((ASK[t.status] || t.status === "助けて" || t.status === "返事待ち") && !groups.has(t.id)) groups.set(t.id, []);
+        let lastDay = "", placed = new Set();
+        for (const m of list) {
+          const d = day(m.at);
+          if (d && d !== lastDay) { html += `<p class="k-day">${d}</p>`; lastDay = d; }
+          if (!m.task_id) { html += bubble(m); continue; }
+          const g = groups.get(m.task_id);
+          if (g[g.length - 1] === m) { html += threadCard(m.task_id, g); placed.add(m.task_id); }
+        }
+        const rest = [...groups].filter(([id]) => !placed.has(id));
+        if (rest.length) html += rest.map(([id, g]) => threadCard(id, g)).join("");
+        if (!html) html = `<p class="k-empty">おはぎに、なんでも話しかけてね。お願い・思いつき・写真もOK。</p>`;
+      }
+      const waiting = list.some(m => m.pending && !m.failed && (view ? m.task_id === view : true));
+      if (waiting) html += `<div class="k-msg is-ohagi is-typing"><span class="k-face k-mikke"><span class="k-sprite">${sprite("mikke", false)}</span></span><div class="k-text"><i></i><i></i><i></i></div></div>`;
+      if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; fillMedia(box); if (stick || near) box.scrollTop = box.scrollHeight; }
+      $("k-chat-back").hidden = !view;
+      $("k-chat-text").placeholder = view ? "この仕事について話す" : "おはぎに話しかける";
+    }
+    function open(task) {
+      view = task || null; isOpen = true;
+      $("k-chat").classList.add("is-open"); $("k-chat").setAttribute("aria-hidden", "false");
+      document.body.classList.add("k-chat-open");
+      $("k-chat-log").dataset.html = "";
+      draw(true);
+      if (!task) setTimeout(() => $("k-chat-text").focus({ preventScroll: true }), 250);
+      load();
+    }
+    function close() { isOpen = false; $("k-chat").classList.remove("is-open"); $("k-chat").setAttribute("aria-hidden", "true"); document.body.classList.remove("k-chat-open"); }
+    function refresh() { draw(false); if ($("k-drawer")?.classList.contains("is-open")) drawDrawer(); }
+
+    // 画像は小さくしてから送る（無料枠を守る）。動画はそのまま（45MBまで）
+    async function shrink(file) {
+      if (!file.type.startsWith("image/") || file.type === "image/gif") return file;
+      try {
+        const img = await createImageBitmap(file);
+        const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+        const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        return await new Promise(res => c.toBlob(b => res(b || file), "image/jpeg", 0.82));
+      } catch { return file; }
+    }
+    function drawPicked() {
+      $("k-chat-picked").innerHTML = files.map((f, i) => `<span class="k-pick">${f.type.startsWith("video") ? `<span class="k-vid">🎬</span>` : `<img src="${f.url}" alt="">`}<button type="button" data-unpick="${i}" aria-label="はずす">×</button></span>`).join("");
+      $("k-chat-picked").hidden = !files.length;
+    }
+    async function send() {
+      const box = $("k-chat-text"), text = box.value.trim();
+      if (!text && !files.length) return;
+      if (!live) { $("k-chat-sub").textContent = "Googleでログインすると話せます"; return; }
+      const id = uid(), at = new Date().toISOString(), picked = files;
+      const msg = { id, at, from: "user", text, task_id: view || undefined, files: picked.map(f => ({ name: f.name, type: f.type, local_url: f.url })) };
+      setPending([...pending(), msg]);
+      box.value = ""; box.style.height = ""; files = []; drawPicked(); draw(true);
+      const sent = [];
+      const day = at.slice(0, 10);
+      for (const f of picked) {
+        const blob = await shrink(f.file);
+        const ext = blob.type === "image/jpeg" ? "jpg" : (f.name.split(".").pop() || "bin").replace(/[^A-Za-z0-9]/g, "").slice(0, 5) || "bin";
+        const path = `sent/${day}/${id}-${sent.length}.${ext}`;
+        const { error } = await supa.storage.from(BUCKET).upload(path, blob, { contentType: blob.type || f.type, upsert: false });
+        if (!error) sent.push({ path, type: blob.type || f.type, name: f.name, size: blob.size });
+      }
+      const { error } = await supa.rpc("kinako_chat", { p_id: id, p_body: text, p_task_id: view || null, p_files: sent });
+      const list = pending(), me = list.find(m => m.id === id);
+      if (me) { me.failed = Boolean(error) || sent.length < picked.length; me.files = sent.length ? sent : me.files.map(f => ({ name: f.name, type: f.type })); setPending(list); }
+      draw(true);
+    }
+
+    // 左の引き出し：ライブラリ（送った・できた画像）とチャット一覧
+    function drawDrawer() {
+      const lib = [...(board.library || [])].sort((p, q) => String(q.at).localeCompare(String(p.at))).slice(0, 30);
+      $("k-library").innerHTML = lib.length ? lib.map(f => `<span class="k-lib-item">${media(f)}<em>${f.from === "made" ? "できた" : "送った"}</em></span>`).join("")
+        : `<p class="k-empty">まだ画像はありません。おはぎとのチャットで送った画像や、みんなが作った画像がここに並びます。</p>`;
+      fillMedia($("k-library"));
+      const list = all(), seen = new Map();
+      for (const m of list) if (m.task_id) seen.set(m.task_id, m);
+      const rows = [...seen].sort((p, q) => String(q[1].at).localeCompare(String(p[1].at))).slice(0, 12);
+      const main = list.filter(m => !m.task_id).pop();
+      $("k-threads").innerHTML = `<button type="button" class="k-thread" data-open=""><span class="k-face k-mikke"><span class="k-sprite">${sprite("mikke", false)}</span></span><span><strong>おはぎ（メイン）</strong><small>${esc(main ? String(main.text).slice(0, 40) : "話しかける")}</small></span><span class="k-go">›</span></button>` +
+        rows.map(([id]) => threadCard(id, list.filter(m => m.task_id === id))).join("");
+    }
+
+    function bind() {
+      $("k-chat-form").addEventListener("submit", e => { e.preventDefault(); send(); });
+      $("k-chat-text").addEventListener("input", e => { const t = e.currentTarget; t.style.height = ""; t.style.height = `${Math.min(t.scrollHeight, 140)}px`; });
+      $("k-chat-text").addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } });
+      $("k-chat-file").addEventListener("change", e => {
+        for (const f of [...e.currentTarget.files].slice(0, 6 - files.length)) {
+          if (f.size > 45 * 1024 * 1024) { $("k-chat-sub").textContent = "動画は45MBまでにしてね"; continue; }
+          files.push({ file: f, url: URL.createObjectURL(f), type: f.type || "", name: f.name });
+        }
+        e.currentTarget.value = ""; drawPicked();
+      });
+      $("k-chat-picked").addEventListener("click", e => { const b = e.target.closest("[data-unpick]"); if (b) { files.splice(Number(b.dataset.unpick), 1); drawPicked(); } });
+      $("k-chat-back").addEventListener("click", () => { view = null; $("k-chat-log").dataset.html = ""; draw(true); });
+      $("k-chat-close").addEventListener("click", close);
+      document.addEventListener("click", e => {
+        const o = e.target.closest("[data-open]");
+        if (o) { if (o.closest("#k-drawer")) setDrawer(false); if (isOpen) { view = o.dataset.open || null; $("k-chat-log").dataset.html = ""; draw(true); } else open(o.dataset.open || null); return; }
+        const ok = e.target.closest("#k-chat .k-ok");
+        if (ok) sendOk(ok.dataset.ok, ok.dataset.act, ok);
+      });
+    }
+    return { open, close, refresh, drawDrawer, bind, get isOpen() { return isOpen; } };
+  })();
 
   // ---------- データ ----------
   function loadSupabase() {
@@ -257,6 +446,7 @@
           const late = board.synced_at && Date.now() - new Date(board.synced_at) > 10 * 60000;
           setSource(late ? "Macがお休み中かも（しばらく同期がありません）" : "");
           drawAuth(session.user);
+          chat.refresh();
           return isOn() && drawRoom();
         }
         drawAuth(session.user, "このアカウントでは見られません");
@@ -280,19 +470,24 @@
           <div class="k-foot"><span id="k-source" class="k-source"></span><span id="k-auth" class="k-auth"></span></div></div>
       </section>
       <div id="k-shade" class="k-shade" hidden></div>
-      <aside id="k-drawer" class="k-drawer" aria-label="作業中のチャット" aria-hidden="true">
-        <header><h2>作業中のチャット</h2><button type="button" data-k="close-chats" aria-label="閉じる">×</button></header>
-        <div id="k-chats"></div><p class="k-hint">押すと、そのアプリのチャットが開きます。</p>
+      <aside id="k-drawer" class="k-drawer" aria-label="ライブラリとチャット" aria-hidden="true">
+        <header><h2>ライブラリ</h2><button type="button" data-k="close-chats" aria-label="閉じる">×</button></header>
+        <div id="k-library" class="k-library"></div>
+        <h2 class="k-sub">おはぎとのチャット</h2><div id="k-threads"></div>
+        <h2 class="k-sub">作業中のチャット</h2><div id="k-chats"></div><p class="k-hint">押すと、そのアプリのチャットが開きます。</p>
       </aside>
-      <dialog id="k-talk-sheet" class="k-dialog" aria-labelledby="k-talk-title">
-        <form id="k-talk-form" method="dialog">
-          <h2 id="k-talk-title">おはぎに話しかける</h2>
-          <div class="k-kind"><label><input type="radio" name="kind" value="依頼" checked>お願い</label><label><input type="radio" name="kind" value="メモ">思いつきメモ</label></div>
-          <textarea name="text" rows="4" maxlength="2000" required placeholder="例：うさぽん村のバグを直して。12月15日までに"></textarea>
-          <p class="k-hint">おはぎが受け取って、担当に振り分けます。公開・送信・支払いなどは、必ずフミオさんのOKを取ってから進めます。</p>
-          <div class="k-dialog-actions"><button type="button" data-k="close-dialog">やめる</button><button type="submit" class="k-send">渡す</button></div>
+      <section id="k-chat" class="k-chat-sheet" aria-hidden="true" aria-labelledby="k-chat-title">
+        <header><button id="k-chat-back" type="button" class="k-icon" aria-label="おはぎのメインチャットへ" hidden>‹</button>
+          <span class="k-chat-head"><strong id="k-chat-title">おはぎ</strong><small id="k-chat-sub"></small></span>
+          <button id="k-chat-close" type="button" class="k-icon" aria-label="閉じる">×</button></header>
+        <div id="k-chat-log" class="k-chat-log" aria-live="polite"></div>
+        <form id="k-chat-form" class="k-chat-form">
+          <div id="k-chat-picked" class="k-chat-picked" hidden></div>
+          <div class="k-chat-row"><label class="k-icon k-attach" aria-label="画像・動画をつける">＋<input id="k-chat-file" type="file" accept="image/*,video/*" multiple hidden></label>
+            <textarea id="k-chat-text" rows="1" maxlength="4000" placeholder="おはぎに話しかける"></textarea>
+            <button type="submit" class="k-send-btn" aria-label="送る">↑</button></div>
         </form>
-      </dialog>
+      </section>
       <dialog id="k-members-sheet" class="k-dialog" aria-labelledby="k-members-title"><h2 id="k-members-title">おへやに出す子</h2><div id="k-members-list" class="k-list"></div>
         <div class="k-dialog-actions"><button type="button" data-k="close-dialog">とじる</button></div></dialog>
       <dialog id="k-battery-sheet" class="k-dialog" aria-labelledby="k-battery-title"><h2 id="k-battery-title">みんなの残りレート</h2><div id="k-battery-list" class="k-list"></div>
@@ -303,7 +498,7 @@
       const b = e.target.closest("[data-k]");
       if (!b) return;
       const k = b.dataset.k;
-      if (k === "talk") { $("k-talk-sheet").showModal(); $("k-talk-form").text.focus(); }
+      if (k === "talk") chat.open(null);
       else if (k === "chats") setDrawer(true);
       else if (k === "close-chats") setDrawer(false);
       else if (k === "close-dialog") b.closest("dialog").close();
@@ -318,19 +513,27 @@
       else if (k === "logout") { b.closest("dialog")?.close(); await supa?.auth.signOut(); live = false; load(); }
     });
     $("k-shade").addEventListener("click", () => setDrawer(false));
+    chat.bind();
+    // 報告（吹き出し）や仕事を押すと、その仕事のつづきのチャット
+    document.addEventListener("click", e => {
+      if (!isOn() || e.target.closest(".k-ok, a")) return;
+      const b = e.target.closest("#greeting");
+      if (b?.dataset.task) { chat.open(b.dataset.task); return; }
+      if (b && b.dataset.kinako) { chat.open(null); return; }
+      const t = e.target.closest("#k-panel .k-task");
+      if (t) chat.open(t.dataset.task);
+    });
+    // おはぎ（いつもの部屋の子）をダブルタップ → チャット
+    let lastTap = 0;
+    document.addEventListener("pointerup", e => {
+      if (!isOn() || !e.target.closest("#room .mascot")) return;
+      const now = Date.now();
+      if (now - lastTap < 380) { lastTap = 0; chat.open(null); } else lastTap = now;
+    });
     $("k-sheet-handle").addEventListener("click", () => setSheet(!$("k-sheet").classList.contains("is-open")));
     $("k-members-list").addEventListener("change", () => {
       localStorage.setItem(SHOWN_KEY, JSON.stringify([...$("k-members-list").querySelectorAll("input:checked")].map(i => i.value).filter(id => id !== "banto")));
       drawRoom();
-    });
-    $("k-talk-form").addEventListener("submit", async e => {
-      const form = e.currentTarget, text = form.text.value.trim(), kind = form.kind.value;
-      if (!text) { e.preventDefault(); return; }
-      form.reset();
-      const reply = await say(kind, text);
-      const bubble = $("greeting");
-      if (bubble) { bubble.dataset.kinako = ""; bubble.innerHTML = `<span class="k-who">おはぎ</span>${reply}`; }
-      setTimeout(() => { if ($("greeting")) $("greeting").dataset.kinako = ""; drawRoom(); }, 6000);
     });
     // スワイプ：左端から右へ→チャット一覧、下の段を上へ→仕事一覧
     let sw = null;
@@ -346,12 +549,16 @@
       if (sw.sheet && Math.abs(dy) > 40 && Math.abs(dx) < 60) {
         if (dy < 0) setSheet(true);
         else if ($("k-sheet").querySelector(".k-sheet-body").scrollTop <= 0) setSheet(false);
+      } else if (chat.isOpen) { /* チャット中は引き出しを出さない */
       } else if (!drawer && sw.edge && dx > 50 && Math.abs(dy) < 60) setDrawer(true);
       else if (drawer && dx < -50 && Math.abs(dy) < 60) setDrawer(false);
       sw = null;
     }, { passive: true });
-    load();
-    setInterval(() => { if (isOn()) load(); }, 30000);
+    // 通知から開いた時：?ohagi=1（&task=仕事ID）ならおはぎのチャットを開く
+    const q = new URLSearchParams(location.search);
+    load().then(() => { if (q.get("ohagi")) { chat.open(q.get("task") || null); q.delete("ohagi"); q.delete("task"); history.replaceState(null, "", location.pathname + (q.size ? `?${q}` : "") + location.hash); } });
+    setInterval(() => { if (isOn() && (!chat.isOpen || document.hidden)) load(); }, 30000);
+    setInterval(() => { if (isOn() && chat.isOpen && !document.hidden) load(); }, 8000);   // 話している間は早めに返事を見に行く
   }
 
   // ---------- 本体の描画のあとに呼ばれる ----------
