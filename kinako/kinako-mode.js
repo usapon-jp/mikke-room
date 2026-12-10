@@ -11,7 +11,7 @@
     { id: "codex", name: "Codex", look: "daikon", role: "開発" },
     { id: "luna", name: "Luna", look: "bunny", role: "投稿" },
     { id: "claude", name: "Claude", look: "girl", role: "企画・文章" },
-    { id: "kinako", name: "きなこ", look: "kinako", role: "スケジュール見張り" },
+    { id: "kinako", name: "きなこ", look: "kinako", role: "画像の受け取り・見張り" },
     { id: "gemini", name: "Gemini", look: "gemini", role: "Antigravity（T3 Code経由）" },
   ];
   // 番頭はいつもの部屋のキャラ（着せ替えもそのまま）。ほかの子はまわりに座り、話す子は前に出てくる
@@ -85,7 +85,7 @@
     for (const m of MEMBERS) {
       const mine = active.filter(t => t.assignee === m.id || (m.id === "kinako" && t.cc_kinako));
       let st = "idle", tag = "おやすみ";
-      if (m.id === "kinako" && mine.length) { st = "waiting"; tag = "いっしょに見張り中"; }
+      if (m.id === "kinako" && mine.length && !mine.some(t => t.assignee === "kinako")) { st = "waiting"; tag = "いっしょに見張り中"; }
       else if (mine.some(t => t.status === "助けて")) { st = "help"; tag = "たすけて"; }
       else if (mine.some(t => t.status === "返事待ち")) { st = "help"; tag = "返事待ち"; }
       else if (mine.some(t => t.status === "実行中" || t.status === "作業中")) { st = "waiting"; tag = "作業中"; }
