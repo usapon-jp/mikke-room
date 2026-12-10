@@ -6,13 +6,14 @@
   <meta name="theme-color" content="#f3e3d3">
   <meta name="robots" content="noindex">
   <link rel="icon" href="assets/mikke-face.png">
-  <link rel="stylesheet" href="kinako/kinako.css?v=5">
+  <link rel="stylesheet" href="kinako/kinako.css?v=6">
   <title>きなこのおへや</title>
   <script>
     // 合言葉を入れた端末だけ。ほかの人がURLを開いたときは、ミッケのおへやに戻す（目隠し。中身はログインで守る）
     try { if (!JSON.parse(localStorage.getItem("mikke.prototype.v1"))?.settings?.kinakoUnlocked) location.replace("./"); } catch { location.replace("./"); }
   </script>
-  <script src="kinako/kinako.js?v=5" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js" defer></script>
+  <script src="kinako/kinako.js?v=6" defer></script>
 </head>
 <body>
   <main class="k-app">
@@ -36,6 +37,7 @@
     <footer class="k-foot">
       <button id="k-demo" type="button">▶ 動きを見る（お試し）</button>
       <span id="k-source" class="k-source"></span>
+      <span id="k-auth" class="k-auth"></span>
     </footer>
   </main>
   <dialog id="k-talk-sheet" class="k-sheet" aria-labelledby="k-talk-title">

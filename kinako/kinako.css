@@ -100,3 +100,6 @@ body { margin: 0; background: #f3e3d3; color: var(--k-ink); font-family: "Hiragi
 .k-batt-high span { background: #8fd18a; } .k-batt-mid span { background: #f2c46b; } .k-batt-low span { background: #f08f7a; }
 .k-batt-empty span { background: none; } .k-batt-empty { border-color: var(--k-help); }
 .k-batt-unknown span { background: repeating-linear-gradient(45deg, #eee, #eee 4px, #f8f8f8 4px, #f8f8f8 8px); }
+
+.k-auth { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%; }
+.k-login { font-weight: bold; background: white !important; border-color: var(--k-accent) !important; color: var(--k-accent) !important; }
