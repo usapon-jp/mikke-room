@@ -20,7 +20,13 @@ const SLOTS = { center: { x: 50, y: 90, h: 25 }, side: [
   { x: 15, y: 68, h: 12 }, { x: 85, y: 68, h: 12 }, { x: 19, y: 95, h: 15 }, { x: 81, y: 95, h: 15 }, { x: 50, y: 64, h: 10 },
 ] };
 const SCALE = { girl: 1.45, bunny: 1.15, kinako: 1.1 };
-const ACTIVE = ["助けて", "OK待ち", "作業中", "依頼中", "振り分け済み"];
+const ACTIVE = ["助けて", "OK待ち", "送信OK待ち", "確認待ち", "実行中", "待ち", "振り分け済み", "作業中", "依頼中"];
+const ASK = { "OK待ち": { action: "ok", label: "OK" }, "送信OK待ち": { action: "go", label: "送ってOK" }, "確認待ち": { action: "done", label: "完了にする" } };
+// 本物のデータ（Supabase）。publishable キーは公開してよい鍵。中身は「本人だけ」の関数でしか読めない
+const SUPA_URL = "https://gfuzmxkhhouhdrpjwajn.supabase.co";
+const SUPA_KEY = "sb_publishable_dj19Fkdm5oHjbWaTPW73_A_DDL3blnd";
+const supa = globalThis.supabase?.createClient ? globalThis.supabase.createClient(SUPA_URL, SUPA_KEY) : null;
+let live = false;
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const limitOf = id => { const l = (board.limits || {})[id]; return l && l.same_as ? (board.limits || {})[l.same_as] && { ...(board.limits || {})[l.same_as], shared: l.same_as } : l; };
@@ -51,12 +57,15 @@ function scene(tasks) {
   const active = tasks.filter(t => ACTIVE.includes(t.status));
   const recent = list => [...list].sort((p, q) => String(q.updated_at).localeCompare(String(p.updated_at)))[0];
   const help = recent(active.filter(t => t.status === "助けて"));
-  const ok = recent(active.filter(t => t.status === "OK待ち" && !sentOk.has(t.id)));
-  const work = recent(active.filter(t => t.status !== "助けて" && t.status !== "OK待ち"));
+  const ask = recent(active.filter(t => ASK[t.status] && !sentOk.has(t.id)));
+  const work = recent(active.filter(t => t.status !== "助けて" && !ASK[t.status]));
   let talk;
   if (help) talk = { who: help.assignee || "banto", state: "help", text: `わからない、きなこー！「${help.title}」${help.help ? `<br><small>${esc(help.help.replace(/^わからない、きなこー！\s*/, ""))}</small>` : ""}` };
-  else if (ok) talk = { who: "banto", state: "working", text: `「${ok.title}」は、フミオさんのOKが要るよ。${ok.deadline ? `締切は ${ok.deadline}。` : ""}`, ok };
+  else if (ask && ask.status === "確認待ち") talk = { who: ask.assignee || "banto", state: "working", text: `「${ask.title}」、終わったよ！ 確かめてね。`, ask };
+  else if (ask && ask.status === "送信OK待ち") talk = { who: "banto", state: "working", text: `「${ask.title}」を${nameOf(ask.assignee)}に送ってもいい？`, ask };
+  else if (ask) talk = { who: "banto", state: "working", text: `「${ask.title}」は、フミオさんのOKが要るよ。${ask.deadline ? `締切は ${ask.deadline}。` : ""}`, ask };
   else if (work && work.status === "振り分け済み") talk = { who: "banto", state: "working", text: `「${work.title}」を${nameOf(work.assignee)}に振り分けたよ。${work.deadline ? `締切は ${work.deadline}。` : ""}` };
+  else if (work && work.status === "待ち") talk = { who: work.assignee || "banto", state: "working", text: `「${work.title}」、利用上限で休憩中。${work.retry_after ? `${timeOf(work.retry_after)}ごろ再開するね。` : "回復したら続けるね。"}` };
   else if (work) talk = { who: work.assignee || "banto", state: "working", text: `「${work.title}」、${work.status === "依頼中" ? "受け取ったよ。これから始めるね" : "いまやってるよ"}。` };
   else talk = { who: "banto", state: "working", text: "いまは静か。お仕事はぜんぶ片付いてるよ。" };
 
@@ -66,8 +75,10 @@ function scene(tasks) {
     let state = "idle", tag = "おやすみ";
     if (m.id === "kinako" && mine.length) { state = "waiting"; tag = "いっしょに見張り中"; }
     else if (mine.some(t => t.status === "助けて")) { state = "help"; tag = "たすけて"; }
-    else if (mine.some(t => t.status === "作業中")) { state = "waiting"; tag = "作業中"; }
-    else if (mine.length) { state = "waiting"; tag = mine.some(t => t.status === "OK待ち") ? "OK待ち" : "順番待ち"; }
+    else if (mine.some(t => t.status === "実行中" || t.status === "作業中")) { state = "waiting"; tag = "作業中"; }
+    else if (mine.some(t => t.status === "確認待ち")) { state = "waiting"; tag = "確認待ち"; }
+    else if (mine.some(t => t.status === "待ち")) { state = "idle"; tag = "上限で休憩中"; }
+    else if (mine.length) { state = "waiting"; tag = mine.some(t => t.status === "OK待ち" || t.status === "送信OK待ち") ? "OK待ち" : "順番待ち"; }
     if (m.id === "banto" && state === "idle") { state = "waiting"; tag = "見張り中"; }
     const lim = limitOf(m.id);
     if (lim && lim.left === 0) { state = "idle"; tag = `力尽き中${lim.resets_at ? `・${timeOf(lim.resets_at)}回復` : ""}`; }
@@ -116,8 +127,8 @@ function draw() {
     lastCenter = talk.who + talk.text;
     bubble.classList.toggle("is-help", talk.state === "help");
     bubble.innerHTML = `<span class="k-who">${esc(nameOf(talk.who))}</span>${talk.text.replace(/「(.*?)」/g, (_, t) => `「${esc(t)}」`)}` +
-      (talk.ok ? `<br><button class="k-ok" type="button" data-ok="${esc(talk.ok.id)}">OK</button>` : "");
-    bubble.querySelector(".k-ok")?.addEventListener("click", e => sendOk(e.currentTarget.dataset.ok));
+      (talk.ask ? `<br><button class="k-ok" type="button" data-ok="${esc(talk.ask.id)}" data-act="${ASK[talk.ask.status].action}">${ASK[talk.ask.status].label}</button>` : "");
+    bubble.querySelector(".k-ok")?.addEventListener("click", e => sendOk(e.currentTarget.dataset.ok, e.currentTarget.dataset.act));
   }
   $("k-updated").textContent = board.updated_at ? `更新 ${new Date(board.updated_at).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" })}` : "";
   drawPanel(states);
@@ -173,16 +184,48 @@ document.addEventListener("touchend", e => {
   swipe = null;
 }, { passive: true });
 
-function sendOk(id) {
-  // いまはお試し。本番では Supabase の「お返事箱」に入れ、Mac の見回りが台帳に記録する。
-  sentOk.add(id);
+// OKボタン: Supabase の「お返事箱」に入れ、Mac の橋が台帳に記録する（1分ほどで反映）
+async function sendOk(id, action = "ok") {
   const btn = $("k-bubble").querySelector(".k-ok");
-  if (btn) { btn.disabled = true; btn.textContent = "OKを送ったよ（お試し）"; }
-  setTimeout(draw, 1500);
+  if (btn) btn.disabled = true;
+  if (live) {
+    const { error } = await supa.rpc("kinako_reply", { p_task_id: id, p_action: action });
+    if (error) { if (btn) { btn.disabled = false; btn.textContent = "送れなかった…もう一度"; } return; }
+  }
+  sentOk.add(id);
+  if (btn) btn.textContent = live ? "Macに伝えたよ（1分ほどで反映）" : "送ったよ（お試し）";
+  setTimeout(draw, 2500);
+}
+
+// ---------- ログイン（Googleで、本人だけ） ----------
+function drawAuth(user, note = "") {
+  const box = $("k-auth");
+  if (!supa) { box.innerHTML = `<span class="k-source">ログインの部品が読めませんでした</span>`; return; }
+  box.innerHTML = user
+    ? `<span class="k-source">${esc(note || "ログイン中")}</span> <button type="button" id="k-logout">ログアウト</button>`
+    : `<button type="button" id="k-login" class="k-login">Googleでログインして本物を見る</button>${note ? `<span class="k-source">${esc(note)}</span>` : ""}`;
+  $("k-login")?.addEventListener("click", () => supa.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } }));
+  $("k-logout")?.addEventListener("click", async () => { await supa.auth.signOut(); live = false; load(); });
+}
+async function loadLive() {
+  if (!supa) return false;
+  const { data: { session } } = await supa.auth.getSession();
+  if (!session) { drawAuth(null); return false; }
+  const { data, error } = await supa.rpc("kinako_board");
+  if (error) { live = false; drawAuth(session.user, "このアカウントでは見られません"); return false; }
+  board = data || { tasks: [] };
+  live = true;
+  const synced = board.synced_at ? new Date(board.synced_at) : null;
+  const late = synced && Date.now() - synced > 10 * 60000;
+  $("k-source").textContent = synced ? `表示中: Macの台帳（${timeOf(board.synced_at)}に同期${late ? "・Macがお休み中かも" : ""}）` : "表示中: Macの台帳（まだ同期されていません）";
+  drawAuth(session.user, "本物を表示中");
+  draw();
+  return true;
 }
 
 async function load() {
-  for (const [src, label] of [["kinako/board.json", "Macの台帳"], ["kinako/demo.json", "お試しデータ"]]) {
+  if (await loadLive()) return;
+  for (const [src, label] of [["kinako/demo.json", "お試しデータ"]]) {
     try {
       const r = await fetch(`${src}?t=${Date.now()}`, { cache: "no-store" });
       if (!r.ok) continue;
@@ -244,19 +287,24 @@ $("k-battery-close").addEventListener("click", () => $("k-battery-sheet").close(
 let heard = null;
 $("k-talk").addEventListener("click", () => { $("k-talk-sheet").showModal(); $("k-talk-form").text.focus(); });
 $("k-talk-cancel").addEventListener("click", () => $("k-talk-sheet").close());
-$("k-talk-form").addEventListener("submit", e => {
+$("k-talk-form").addEventListener("submit", async e => {
   const form = e.currentTarget, text = form.text.value.trim(), kind = form.kind.value;
   if (!text) { e.preventDefault(); return; }
+  if (live) {
+    const { error } = await supa.rpc("kinako_say", { p_kind: kind, p_body: text });
+    if (error) { $("k-bubble").innerHTML = `<span class="k-who">番頭</span>うまく受け取れなかった…もう一度送ってね。`; lastCenter = null; return; }
+  }
   heard = { kind, text };
   form.reset();
   const bubble = $("k-bubble");
   bubble.classList.remove("is-help");
-  bubble.innerHTML = `<span class="k-who">番頭</span>${kind === "メモ" ? "思いつき、メモしておいたよ！" : "受け取ったよ！ 仕分けして担当に渡すね。"}<br><small>「${esc(text.slice(0, 40))}${text.length > 40 ? "…" : ""}」（お試し：まだMacには届きません）</small>`;
+  bubble.innerHTML = `<span class="k-who">番頭</span>${kind === "メモ" ? "思いつき、メモしておいたよ！" : "受け取ったよ！ 仕分けして担当に渡すね。"}<br><small>「${esc(text.slice(0, 40))}${text.length > 40 ? "…" : ""}」${live ? "（Macに届けたよ。1分ほどで台帳に入ります）" : "（お試し：ログインするとMacに届きます）"}</small>`;
   lastCenter = null;
   const banto = $("k-room").querySelector('[data-id="banto"] .k-sprite');
   banto?.animate([{ transform: "translateY(0)" }, { transform: "translateY(-12%)" }, { transform: "translateY(0)" }], { duration: 600 });
   setTimeout(() => { if (!demoTimer) draw(); }, 6000);
 });
 
+supa?.auth.onAuthStateChange((event) => { if (event === "SIGNED_IN" || event === "SIGNED_OUT") load(); });
 load();
-setInterval(() => { if (!demoTimer) load(); }, 60000);
+setInterval(() => { if (!demoTimer) load(); }, 30000);
