@@ -1723,7 +1723,7 @@ function nameSettings(step = "settings") {
       <label>キャラクター<select name="character">${availableCharacters().map(id =>
         `<option value="${id}" ${selectedCharacter() === id ? "selected" : ""}>${characterNames[id]}</option>`).join("")}</select></label>
       ${state.settings.daikonUnlocked && state.settings.kinakoUnlocked ? "" : '<details class="routine-option"><summary>ひみつの合言葉</summary><label>合言葉<input name="character-code" maxlength="24" autocomplete="off" spellcheck="false"></label></details>'}
-      ${state.settings.kinakoUnlocked ? `<label class="inline-check"><input type="checkbox" name="kinako-mode" ${state.settings.kinakoMode ? "checked" : ""}>きなこモード（ミニミニきなこ達の仕事を見る）</label>` : ""}
+      ${state.settings.kinakoUnlocked ? `<label class="inline-check"><input type="checkbox" name="kinako-mode" ${state.settings.kinakoMode ? "checked" : ""}>きなこモード（ミニミニきなこ達の仕事を見る）</label>${state.settings.kinakoMode ? '<button type="button" class="plain" data-k="logout">きなこモードのログアウト</button>' : ""}` : ""}
       <fieldset><legend>おへやに置くもの</legend>${roomLayers.map(layer =>
         `<label class="inline-check"><input type="checkbox" name="room-layer" value="${layer.id}" ${state.settings.layers.includes(layer.id) ? "checked" : ""}>${layer.title}</label>`).join("")}</fieldset>
       <div class="actions">${button("close-editor", "戻る")}<button type="submit" class="primary">保存</button></div>
