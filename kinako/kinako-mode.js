@@ -237,8 +237,8 @@
     const box = $("k-auth");
     if (!box) return;
     if (!supa) { box.innerHTML = `<span class="k-source">ログインの部品が読めませんでした</span>`; return; }
-    box.innerHTML = user
-      ? `<span class="k-source">${esc(note || "ログイン中")}</span> <button type="button" data-k="logout">ログアウト</button>`
+    // ログイン中は何も出さない（ログアウトはリボンの設定から）
+    box.innerHTML = user ? (note ? `<span class="k-source">${esc(note)}</span>` : "")
       : `<button type="button" data-k="login" class="k-login">Googleでログインして本物を見る</button>`;
   }
   async function load() {
@@ -256,18 +256,20 @@
           board = data || { tasks: [] };
           live = true;
           const late = board.synced_at && Date.now() - new Date(board.synced_at) > 10 * 60000;
-          setSource(board.synced_at ? `Macの台帳（${timeOf(board.synced_at)}に同期${late ? "・Macがお休み中かも" : ""}）` : "Macの台帳（まだ同期されていません）");
-          drawAuth(session.user, "本物を表示中");
+          setSource(late ? "Macがお休み中かも（しばらく同期がありません）" : "");
+          drawAuth(session.user);
+          const demoBtn = $("k-demo"); if (demoBtn) demoBtn.hidden = true;
           return isOn() && drawRoom();
         }
         drawAuth(session.user, "このアカウントでは見られません");
       } else drawAuth(null);
     } else drawAuth(null);
     live = false;
+    const demoBtn = $("k-demo"); if (demoBtn) demoBtn.hidden = false;
     try { board = await (await fetch("kinako/demo.json", { cache: "no-store" })).json(); setSource("お試しデータ"); } catch { board = { tasks: [] }; }
     if (isOn()) drawRoom();
   }
-  const setSource = t => { const el = $("k-source"); if (el) el.textContent = `表示中: ${t}`; };
+  const setSource = t => { const el = $("k-source"); if (el) el.textContent = t; };
 
   // ---------- 部品を一度だけ作る ----------
   function build() {
@@ -315,7 +317,7 @@
         $("k-members-sheet").showModal();
       }
       else if (k === "login") supa?.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } });
-      else if (k === "logout") { await supa?.auth.signOut(); live = false; load(); }
+      else if (k === "logout") { b.closest("dialog")?.close(); await supa?.auth.signOut(); live = false; load(); }
       else if (k === "demo") toggleDemo();
     });
     $("k-shade").addEventListener("click", () => setDrawer(false));
