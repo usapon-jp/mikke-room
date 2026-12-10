@@ -2,79 +2,10 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f3e3d3">
   <meta name="robots" content="noindex">
-  <link rel="icon" href="assets/mikke-face.png">
-  <link rel="stylesheet" href="kinako/kinako.css?v=7">
   <title>きなこのおへや</title>
-  <script>
-    // 合言葉を入れた端末だけ。ほかの人がURLを開いたときは、ミッケのおへやに戻す（目隠し。中身はログインで守る）
-    try { if (!JSON.parse(localStorage.getItem("mikke.prototype.v1"))?.settings?.kinakoUnlocked) location.replace("./"); } catch { location.replace("./"); }
-  </script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js" defer></script>
-  <script src="kinako/kinako.js?v=7" defer></script>
+  <!-- きなこモードは、いつものミッケのおへやの中に引っ越しました（設定のリボン →「きなこモード」） -->
+  <script>location.replace("./" + location.hash);</script>
 </head>
-<body>
-  <main class="k-app">
-    <header class="k-top">
-      <a class="k-back" href="./" aria-label="ミッケのおへやに戻る">‹</a>
-      <button id="k-open-battery" class="k-chat-btn" type="button" aria-label="みんなの残りレート">🔋</button>
-      <button id="k-open-members" class="k-chat-btn" type="button" aria-label="おへやに出す子を選ぶ">👥</button>
-      <button id="k-open-chats" class="k-chat-btn" type="button" aria-controls="k-drawer" aria-expanded="false" aria-label="作業中のチャット">💬</button>
-      <h1>きなこのおへや</h1>
-      <span id="k-updated" class="k-updated"></span>
-    </header>
-    <section id="k-room" class="k-room" aria-label="担当たちのおへや">
-      <div id="k-bubble" class="k-bubble" role="status"></div>
-    </section>
-    <section id="k-sheet" class="k-sheet-panel" aria-label="動いている仕事">
-      <button id="k-sheet-handle" class="k-handle" type="button" aria-expanded="false" aria-controls="k-panel"><span class="k-grip" aria-hidden="true"></span><span id="k-sheet-title">動いている仕事</span></button>
-      <div class="k-sheet-body">
-        <div id="k-panel" class="k-panel"></div>
-        <footer class="k-foot">
-          <button id="k-demo" type="button">▶ 動きを見る（お試し）</button>
-          <span id="k-source" class="k-source"></span>
-          <span id="k-auth" class="k-auth"></span>
-        </footer>
-      </div>
-    </section>
-    <nav class="k-nav" aria-label="きなこのおへやのメニュー">
-      <a href="./" class="k-nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2h-4v-6H9v6H5a2 2 0 0 1-2-2z"/></svg>おへや</a>
-      <a href="./?page=timer" class="k-nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 2h6m-3 0v3m5.5 1.5L19 5"/></svg>タイマー</a>
-      <button id="k-talk" class="k-plus" type="button" aria-label="ミニミニきなこに話しかける">＋</button>
-      <a href="./?page=routine" class="k-nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="3"/><path d="M8 3v4m8-4v4m-8 7 3 3 5-5"/></svg>ルーティン</a>
-      <a href="./?page=records" class="k-nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18M5 17v-5m5 5V7m5 10v-7m5 7V4"/></svg>記録</a>
-    </nav>
-  </main>
-  <dialog id="k-talk-sheet" class="k-sheet" aria-labelledby="k-talk-title">
-    <form id="k-talk-form" method="dialog">
-      <h2 id="k-talk-title">ミニミニきなこに話しかける</h2>
-      <div class="k-kind" role="radiogroup" aria-label="種類">
-        <label><input type="radio" name="kind" value="依頼" checked>お願い</label>
-        <label><input type="radio" name="kind" value="メモ">思いつきメモ</label>
-      </div>
-      <textarea name="text" rows="4" maxlength="2000" required placeholder="例：うさぽん村のバグを直して。12月15日までに"></textarea>
-      <p class="k-hint">番頭が受け取って、担当に振り分けます。公開・送信・支払いなどは、必ずフミオさんのOKを取ってから進めます。</p>
-      <div class="k-sheet-actions"><button type="button" id="k-talk-cancel">やめる</button><button type="submit" class="k-send">渡す</button></div>
-    </form>
-  </dialog>
-  <dialog id="k-members-sheet" class="k-sheet" aria-labelledby="k-members-title">
-    <h2 id="k-members-title">おへやに出す子</h2>
-    <div id="k-members-list" class="k-list"></div>
-    <div class="k-sheet-actions"><button type="button" id="k-members-close">とじる</button></div>
-  </dialog>
-  <dialog id="k-battery-sheet" class="k-sheet" aria-labelledby="k-battery-title">
-    <h2 id="k-battery-title">みんなの残りレート</h2>
-    <div id="k-battery-list" class="k-list"></div>
-    <p class="k-hint">Macの見回りが測った値です。測れない子は「？」になり、力尽きた時刻と回復予定を台帳から出します。</p>
-    <div class="k-sheet-actions"><button type="button" id="k-battery-close">とじる</button></div>
-  </dialog>
-  <div id="k-shade" class="k-shade" hidden></div>
-  <aside id="k-drawer" class="k-drawer" aria-label="作業中のチャット" aria-hidden="true">
-    <header><h2>作業中のチャット</h2><button id="k-close-chats" type="button" aria-label="閉じる">×</button></header>
-    <div id="k-chats"></div>
-    <p class="k-hint">押すと、そのアプリのチャットが開きます。</p>
-  </aside>
-</body>
+<body><p><a href="./">ミッケのおへやへ</a></p></body>
 </html>
