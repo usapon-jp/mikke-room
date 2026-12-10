@@ -6,14 +6,14 @@
   <meta name="theme-color" content="#f3e3d3">
   <meta name="robots" content="noindex">
   <link rel="icon" href="assets/mikke-face.png">
-  <link rel="stylesheet" href="kinako/kinako.css?v=6">
+  <link rel="stylesheet" href="kinako/kinako.css?v=7">
   <title>きなこのおへや</title>
   <script>
     // 合言葉を入れた端末だけ。ほかの人がURLを開いたときは、ミッケのおへやに戻す（目隠し。中身はログインで守る）
     try { if (!JSON.parse(localStorage.getItem("mikke.prototype.v1"))?.settings?.kinakoUnlocked) location.replace("./"); } catch { location.replace("./"); }
   </script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js" defer></script>
-  <script src="kinako/kinako.js?v=6" defer></script>
+  <script src="kinako/kinako.js?v=7" defer></script>
 </head>
 <body>
   <main class="k-app">
@@ -28,17 +28,24 @@
     <section id="k-room" class="k-room" aria-label="担当たちのおへや">
       <div id="k-bubble" class="k-bubble" role="status"></div>
     </section>
-    <section id="k-panel" class="k-panel"></section>
+    <section id="k-sheet" class="k-sheet-panel" aria-label="動いている仕事">
+      <button id="k-sheet-handle" class="k-handle" type="button" aria-expanded="false" aria-controls="k-panel"><span class="k-grip" aria-hidden="true"></span><span id="k-sheet-title">動いている仕事</span></button>
+      <div class="k-sheet-body">
+        <div id="k-panel" class="k-panel"></div>
+        <footer class="k-foot">
+          <button id="k-demo" type="button">▶ 動きを見る（お試し）</button>
+          <span id="k-source" class="k-source"></span>
+          <span id="k-auth" class="k-auth"></span>
+        </footer>
+      </div>
+    </section>
     <nav class="k-nav" aria-label="きなこのおへやのメニュー">
-      <a href="./" class="k-nav-item"><span aria-hidden="true">🏠</span>おへや</a>
+      <a href="./" class="k-nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2h-4v-6H9v6H5a2 2 0 0 1-2-2z"/></svg>おへや</a>
+      <a href="./?page=timer" class="k-nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 2h6m-3 0v3m5.5 1.5L19 5"/></svg>タイマー</a>
       <button id="k-talk" class="k-plus" type="button" aria-label="ミニミニきなこに話しかける">＋</button>
-      <button id="k-open-chats2" class="k-nav-item" type="button"><span aria-hidden="true">💬</span>チャット</button>
+      <a href="./?page=routine" class="k-nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="3"/><path d="M8 3v4m8-4v4m-8 7 3 3 5-5"/></svg>ルーティン</a>
+      <a href="./?page=records" class="k-nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18M5 17v-5m5 5V7m5 10v-7m5 7V4"/></svg>記録</a>
     </nav>
-    <footer class="k-foot">
-      <button id="k-demo" type="button">▶ 動きを見る（お試し）</button>
-      <span id="k-source" class="k-source"></span>
-      <span id="k-auth" class="k-auth"></span>
-    </footer>
   </main>
   <dialog id="k-talk-sheet" class="k-sheet" aria-labelledby="k-talk-title">
     <form id="k-talk-form" method="dialog">

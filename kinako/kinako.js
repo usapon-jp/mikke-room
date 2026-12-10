@@ -140,16 +140,27 @@ function drawPanel(states = scene(board.tasks || []).states) {
   if (selected) {
     const m = MEMBERS.find(x => x.id === selected);
     const list = states[selected].tasks;
-    panel.innerHTML = `<h2>${esc(m.name)}（${esc(m.role)}）の仕事</h2>` +
+    $("k-sheet-title").textContent = `${m.name}（${m.role}）の仕事`;
+    setSheet(true);
+    panel.innerHTML =
       (list.length ? list.map(taskRow).join("") : `<p class="k-empty">いまは持っている仕事はありません。</p>`);
     return;
   }
   const active = (board.tasks || []).filter(t => ACTIVE.includes(t.status));
-  panel.innerHTML = `<h2>動いている仕事（${active.length}）</h2>` +
+  $("k-sheet-title").textContent = `動いている仕事（${active.length}）`;
+  panel.innerHTML =
     (active.length ? active.map(taskRow).join("") : `<p class="k-empty">ありません。キャラを押すと、その子の仕事が見られます。</p>`);
 }
 const safeUrl = u => /^https:\/\//.test(String(u || "")) ? String(u) : "";
 const taskRow = t => `<div class="k-task"><strong>${esc(t.title)}</strong>${safeUrl(t.chat_url) ? `<a href="${esc(safeUrl(t.chat_url))}" target="_blank" rel="noopener">チャット ↗</a>` : ""}<small>${esc(nameOf(t.assignee))}・${esc(t.status)}${t.deadline ? `・締切 ${esc(t.deadline)}` : ""}${t.stale ? "・⚠️止まってる？" : ""}</small></div>`;
+
+// ---------- 下の段：動いている仕事（下から上へスワイプで出てくる） ----------
+function setSheet(open) {
+  $("k-sheet").classList.toggle("is-open", open);
+  $("k-sheet-handle").setAttribute("aria-expanded", String(open));
+  if (!open && selected) { selected = null; drawPanel(); }
+}
+$("k-sheet-handle").addEventListener("click", () => setSheet(!$("k-sheet").classList.contains("is-open")));
 
 // ---------- 左から引き出す「作業中のチャット」 ----------
 function drawChats() {
@@ -170,14 +181,19 @@ function setDrawer(open) {
   if (open) drawChats();
 }
 $("k-open-chats").addEventListener("click", () => setDrawer(true));
-$("k-open-chats2").addEventListener("click", () => setDrawer(true));
 $("k-close-chats").addEventListener("click", () => setDrawer(false));
 $("k-shade").addEventListener("click", () => setDrawer(false));
 let swipe;
-document.addEventListener("touchstart", e => { const t = e.touches[0]; swipe = { x: t.clientX, y: t.clientY, edge: t.clientX < 32 }; }, { passive: true });
+document.addEventListener("touchstart", e => { const t = e.touches[0]; swipe = { x: t.clientX, y: t.clientY, edge: t.clientX < 32, sheet: Boolean(e.target.closest("#k-sheet")) || t.clientY > innerHeight - 150 }; }, { passive: true });
 document.addEventListener("touchend", e => {
   if (!swipe) return;
-  const t = e.changedTouches[0], dx = t.clientX - swipe.x, dy = Math.abs(t.clientY - swipe.y);
+  const t = e.changedTouches[0], dyRaw = t.clientY - swipe.y;
+  if (Math.abs(dyRaw) > 50 && Math.abs(t.clientX - swipe.x) < 60 && swipe.sheet) {   // 下の段：上へ→出す、下へ→しまう
+    const body = $("k-sheet").querySelector(".k-sheet-body");
+    if (dyRaw < 0) setSheet(true);
+    else if (body.scrollTop <= 0) setSheet(false);
+    swipe = null; return;
+  }
   const open = $("k-drawer").classList.contains("is-open");
   if (!open && swipe.edge && dx > 50 && dy < 60) setDrawer(true);       // 左端から右へ → 開く
   else if (open && dx < -50 && dy < 60) setDrawer(false);                // 左へ戻す → 閉じる
