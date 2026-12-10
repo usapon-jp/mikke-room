@@ -187,8 +187,11 @@ body.k-chat-open::after { content: ""; position: fixed; inset: 0; background: #3
 /* きなこは真ん中でも弾みを控えめに */
 .k-member.k-kinako[data-center]:not(.is-walking):not([data-state="help"]) .k-sprite { animation: k-talk-soft 1.8s ease-in-out infinite; }
 @keyframes k-talk-soft { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.006, .994); } }
-/* おもちの衣装（衣装画像はミッケの体より上と左右に広いキャンバス。ミッケの体は 700x700 の (100,282) に来る） */
-.k-sprite img.k-costume { left: -20%; top: -67.46%; height: 167.46%; width: auto; max-width: none; pointer-events: none; }
+/* おもち：体・顔・衣装はすべて同じ正方形キャンバス。重ねる位置の計算はしない */
+.k-sprite img.k-sq { left: 0; top: 0; width: auto; height: 100%; max-width: none; aspect-ratio: 1; }
+.k-sprite img.k-sq.k-base { position: relative; }
+.k-mochi .k-badge { right: 10%; bottom: 3%; width: 16%; }
+.k-face.k-mochi .k-sprite { height: 66px; }
 .k-badge { position: absolute; right: -4%; bottom: 6%; width: 24%; height: auto; filter: drop-shadow(0 1px 1px #0002); pointer-events: none; }
 .k-face .k-badge { display: none; }
 .mascot .k-badge { width: 18%; right: 2%; bottom: 8%; z-index: 2; }
@@ -201,3 +204,10 @@ body.k-chat-open::after { content: ""; position: fixed; inset: 0; background: #3
 .k-dress label { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 .k-dress select { max-width: 9.5em; }
 .k-dress select { font: inherit; padding: 3px 6px; border: 1px solid var(--k-line, #ead8c6); border-radius: 8px; background: white; color: inherit; }
+.k-msg .k-face.k-mochi .k-sprite { height: 46px; }
+.k-member[data-behind] .k-tag { display: none; }
+/* 指で動かす */
+.k-layer .k-member { touch-action: none; user-select: none; -webkit-user-select: none; }
+.k-member.is-dragging { transition: none; }
+.k-member.is-dragging .k-sprite { animation: none; filter: drop-shadow(0 6px 6px #0003); }
+.k-reset { font: inherit; font-size: 12px; padding: 3px 8px; border: 1px solid var(--k-line, #ead8c6); border-radius: 8px; background: white; color: inherit; }
