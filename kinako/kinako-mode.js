@@ -371,16 +371,11 @@
     document.body.classList.toggle("kinako-home", on && page === "home");
     if (!on) return;
     build();
-    // 下のメニュー：いつもの5つの真ん中（タイマーとルーティンの間）に＋
-    const nav = $("nav");
-    if (nav && !nav.querySelector(".kinako-plus")) {
-      const items = nav.querySelectorAll("button");
-      items[1]?.insertAdjacentHTML("afterend", `<button type="button" class="kinako-plus" data-k="talk" aria-label="ミニミニきなこに話しかける">＋</button>`);
-    }
+    // 下のメニューはいつものまま（さわらない）
     // 上のボタン：🔋・👥・💬（おへやの画面だけ）
     const head = $("header");
     if (page === "home" && head && !head.querySelector(".k-tools")) {
-      head.querySelector(".points")?.insertAdjacentHTML("beforebegin", `<span class="k-tools"><button type="button" data-k="battery" aria-label="みんなの残りレート">🔋</button><button type="button" data-k="members" aria-label="おへやに出す子を選ぶ">👥</button><button type="button" data-k="chats" aria-label="作業中のチャット">💬</button></span>`);
+      head.querySelector(".points")?.insertAdjacentHTML("beforebegin", `<span class="k-tools"><button type="button" data-k="talk" aria-label="ミニミニきなこに話しかける">💭</button><button type="button" data-k="battery" aria-label="みんなの残りレート">🔋</button><button type="button" data-k="members" aria-label="おへやに出す子を選ぶ">👥</button><button type="button" data-k="chats" aria-label="作業中のチャット">💬</button></span>`);
     }
     if (page === "home") { const g = $("greeting"); if (g) g.dataset.kinako = ""; drawRoom(); }
   }
