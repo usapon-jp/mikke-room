@@ -25,7 +25,7 @@
   // 番頭はいつもの部屋のキャラ（着せ替えもそのまま）。ほかの子はまわりに座り、話す子は前に出てくる
   const FRONT = { x: 76, y: 96, h: 21 };
   const SIDE = [{ x: 13, y: 63, h: 11 }, { x: 87, y: 63, h: 11 }, { x: 16, y: 96, h: 14 }, { x: 84, y: 96, h: 14 }, { x: 37, y: 60, h: 9 }];
-  const SCALE = { girl: 1.45, bunny: 1.15, kinako: 1.1 };
+  const SCALE = { girl: 1.45, bunny: 1.15, kinako: 1.1, mochi: 1.675 };  // おもちは正方形キャンバス（体は下の 418/700）
   const ACTIVE = ["助けて", "返事待ち", "OK待ち", "送信OK待ち", "確認待ち", "実行中", "待ち", "振り分け済み", "作業中", "依頼中"];
   const ASK = { "OK待ち": { action: "ok", label: "OK" }, "送信OK待ち": { action: "go", label: "送ってOK" }, "確認待ち": { action: "done", label: "完了にする" } };
   const SUPA_URL = "https://gfuzmxkhhouhdrpjwajn.supabase.co";
@@ -71,9 +71,12 @@
       (idle ? "" : `<img class="k-blink" src="${A}daikon-blink.png" alt="">`);
     // おもち（ミッケと同じ形）：顔はミッケの顔を共用し、体の色・衣装・バッジを担当ごとに替える
     const o = mochiOf(m);
-    const costume = COSTUMES.some(c => c[0] && c[0] === o.costume) ? `<img class="k-costume" src="${A}costume-${o.costume}.png" alt="">` : "";
-    return `<img class="k-base" src="${A}${bodyOf(m)}-body.png" alt=""><img src="${A}mikke-${idle ? "sleepy" : "neutral"}.png" alt="">` +
-      (idle ? "" : `<img class="k-blink" src="${A}mikke-blink.png" alt="">`) + costume + (o.badge ? badgeSvg(o.badge) : "");
+    // 体・顔・まばたき・衣装は、すべて同じ正方形のキャンバス（560角）に描いてあるので、重ねるだけでずれない
+    const sq = n => `<img class="k-sq${n.c ? ` ${n.c}` : ""}" src="${A}${n.src}.png" alt="">`;
+    const color = (MOCHI_COLORS.find(c => c[0] === o.color) || MOCHI_COLORS[0])[0];
+    return sq({ c: "k-base", src: color === "ohagi" ? "sq-ohagi" : `sq-mochi-${color}` }) + sq({ src: `sq-mochi-face-${idle ? "sleepy" : "neutral"}` }) +
+      (idle ? "" : sq({ c: "k-blink", src: "sq-mochi-face-blink" })) +
+      (COSTUMES.some(c => c[0] && c[0] === o.costume) ? sq({ src: `costume-${o.costume}` }) : "") + (o.badge ? badgeSvg(o.badge) : "");
   }
 
 
@@ -151,6 +154,8 @@
       const front = talk.focus === m.id;
       const slot = front ? FRONT : SIDE[side++] || SIDE[0];
       const moved = el.style.left && el.style.left !== `${slot.x}%`;
+      // 前に出てきた子と重なる場所（右下）の子は、名札を隠して後ろに下がる
+      el.toggleAttribute("data-behind", Boolean(talk.focus && shown().has(talk.focus)) && slot === SIDE[3]);
       el.style.left = `${slot.x}%`; el.style.top = `${slot.y}%`; el.style.height = `${slot.h * (SCALE[lookOf(m)] || 1)}%`;
       el.className = `k-member k-${lookOf(m)}${el.classList.contains("is-walking") ? " is-walking" : ""}`;
       el.style.zIndex = front ? 3 : slot.y > 90 ? 2 : 0;
