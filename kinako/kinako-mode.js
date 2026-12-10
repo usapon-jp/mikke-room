@@ -520,7 +520,11 @@
           <div id="k-chat-picked" class="k-chat-picked" hidden></div>
           <div class="k-chat-row"><label class="k-icon k-attach" aria-label="画像・動画・音楽をつける">＋<input id="k-chat-file" type="file" accept="image/*,video/*,audio/*,.mp3,.m4a,.wav,.aac" multiple hidden></label>
             <textarea id="k-chat-text" rows="1" maxlength="4000" placeholder="おはぎに話しかける"></textarea>
-            <button type="submit" class="k-send-btn" aria-label="送る">↑</button></div>
+            <button type="submit" class="k-send-btn" aria-label="送る" title="送る">
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" focusable="false">
+                <path d="M5 9l5-5 5 5M10 4v12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button></div>
         </form>
       </section>
       <dialog id="k-members-sheet" class="k-dialog" aria-labelledby="k-members-title"><h2 id="k-members-title">おへやに出す子</h2><div id="k-members-list" class="k-list"></div>

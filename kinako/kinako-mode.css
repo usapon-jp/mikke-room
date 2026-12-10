@@ -153,7 +153,19 @@ body.k-chat-open::after { content: ""; position: fixed; inset: 0; background: #3
 .k-chat-row { display: flex; align-items: flex-end; gap: 6px; background: white; border: 1px solid var(--k-line); border-radius: 22px; padding: 5px; box-shadow: 0 1px 4px #7a50300f; }
 .k-chat-row textarea { flex: 1; border: 0; outline: none; resize: none; font: inherit; font-size: 16px; line-height: 1.45; padding: 7px 4px; background: none; color: inherit; max-height: 140px; }
 .k-attach { font-size: 22px; color: #9a7b64; }
-.k-send-btn { flex: 0 0 34px; height: 34px; border-radius: 50%; border: 0; background: var(--k-accent); color: white; font-size: 18px; font-weight: bold; cursor: pointer; }
+.k-send-btn {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--k-accent);
+  color: white;
+}
+.k-send-btn svg { display: block; width: 18px; height: 18px; }
 .k-chat-picked { display: flex; gap: 6px; padding: 0 4px 8px; overflow-x: auto; }
 .k-chat-picked[hidden] { display: none; }
 .k-pick { position: relative; flex: 0 0 64px; height: 64px; border-radius: 12px; overflow: hidden; background: #efe2d4; display: grid; place-items: center; }
