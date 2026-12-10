@@ -7,13 +7,21 @@
 //     chats: [{ member, title, app, url, status }], limits: { member: { left, text, label, resets_at, note, checked_at, same_as } } }
 (() => {
   const MEMBERS = [
-    { id: "banto", name: "おはぎ", look: "mikke", role: "見張り・仕分け" },
-    { id: "codex", name: "Codex", look: "daikon", role: "開発" },
-    { id: "luna", name: "Luna", look: "bunny", role: "投稿" },
-    { id: "claude", name: "Claude", look: "girl", role: "企画・文章" },
-    { id: "kinako", name: "きなこ", look: "kinako", role: "画像の受け取り・見張り" },
-    { id: "gemini", name: "Gemini", look: "gemini", role: "Antigravity（T3 Code経由）" },
+    { id: "banto", name: "おはぎ", look: "mochi", role: "見張り・仕分け", mochi: { color: "ohagi", costume: "", badge: ["番", "#9a5a46"] } },
+    { id: "codex", name: "Codex", look: "mochi", role: "開発", mochi: { color: "white", costume: "witch", badge: ["Cx", "#3c8c6e"] } },
+    { id: "luna", name: "Luna", look: "mochi", role: "投稿", mochi: { color: "white", costume: "bunny", badge: ["L", "#c86ea0"] } },
+    { id: "claude", name: "Claude", look: "mochi", role: "企画・文章", mochi: { color: "white", costume: "cat", badge: ["Cl", "#d67850"] } },
+    { id: "kinako", name: "きなこ", look: "kinako", role: "画像の受け取り・見張り", mochi: { color: "kiiro", costume: "", badge: ["き", "#c08a3e"] } },
+    { id: "gemini", name: "Gemini", look: "mochi", role: "Antigravity（T3 Code経由）", mochi: { color: "white", costume: "angel", badge: ["G", "#5a82d2"] } },
   ];
+  // すがた・衣装・おもちの色は、担当ごとに「おへやに出す子」の✏️から変えられる（端末に保存）
+  // バッジは各社のロゴではなく、色＋頭文字のオリジナル
+  const MOCHI_COLORS = [["white", "しろ", "mikke"], ["sakura", "さくら", "mochi-sakura"], ["yomogi", "よもぎ", "mochi-yomogi"], ["kiiro", "たまご", "mochi-kiiro"],
+    ["sora", "そら", "mochi-sora"], ["fuji", "ふじ", "mochi-fuji"], ["ohagi", "あんこ", "ohagi"]];
+  const COSTUMES = [["", "なし"], ["witch", "まじょ"], ["cat", "ねこずきん"], ["angel", "てんし"], ["bunny", "うさぎずきん"], ["bear", "くまずきん"], ["santa", "サンタ"],
+    ["reindeer", "トナカイ"], ["strawberry", "いちご"], ["crown", "おうかん"], ["beret", "ベレーとマフラー"], ["tophat", "シルクハットとマフラー"]];
+  const SHAPES = [["mochi", "おもち"], ["kinako", "きなこ"], ["daikon", "だいこん"], ["bunny", "うさぎ"], ["girl", "女の子"]];
+  const LOOKS_KEY = "kinako.room.looks";
   // 番頭はいつもの部屋のキャラ（着せ替えもそのまま）。ほかの子はまわりに座り、話す子は前に出てくる
   const FRONT = { x: 76, y: 96, h: 21 };
   const SIDE = [{ x: 13, y: 63, h: 11 }, { x: 87, y: 63, h: 11 }, { x: 16, y: 96, h: 14 }, { x: 84, y: 96, h: 14 }, { x: 37, y: 60, h: 9 }];
@@ -32,6 +40,10 @@
   const nameOf = id => MEMBERS.find(m => m.id === id)?.name ?? "だれか";
   const timeOf = t => { const d = new Date(t); return isNaN(d) ? String(t ?? "") : d.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" }); };
   const safeUrl = u => /^https:\/\//.test(String(u || "")) ? String(u) : "";
+  const savedLooks = () => { try { return JSON.parse(localStorage.getItem(LOOKS_KEY)) || {}; } catch { return {}; } };
+  const mochiOf = m => ({ ...m.mochi, ...(savedLooks()[m.id] || {}) });
+  const lookOf = m => m.id === "banto" ? "mochi" : savedLooks()[m.id]?.look || m.look;  // おはぎは部屋のいつもの子なので、すがたは変えない
+  const bodyOf = m => (MOCHI_COLORS.find(c => c[0] === mochiOf(m).color) || MOCHI_COLORS[0])[2];
   const shown = () => { try { const v = JSON.parse(localStorage.getItem(SHOWN_KEY)); if (Array.isArray(v)) return new Set(["banto", ...v]); } catch {} return new Set(MEMBERS.map(m => m.id)); };
 
   let board = { tasks: [] };
@@ -45,18 +57,25 @@
   const isOn = () => typeof state !== "undefined" && Boolean(state.settings?.kinakoUnlocked && state.settings.kinakoMode);
   const limitOf = id => { const all = board.limits || {}; const l = all[id]; return l?.same_as ? (all[l.same_as] && { ...all[l.same_as], shared: l.same_as }) : l; };
 
-  function sprite(look, idle) {
+  function badgeSvg([text, color]) {
+    return `<svg class="k-badge" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17" fill="${color}" stroke="white" stroke-width="4"/>` +
+      `<text x="20" y="21" text-anchor="middle" dominant-baseline="middle" fill="white" font-size="${text.length > 1 ? 14 : 18}" font-weight="700">${esc(text)}</text></svg>`;
+  }
+  function sprite(m, idle) {
+    const look = lookOf(m);
     if (look === "girl") return `<img class="k-base" src="${A}girl-standing.png" alt="">`;
     if (look === "bunny") return `<img class="k-base" src="${A}bunny-body.png" alt="">`;
     if (look === "kinako") return `<img class="k-base" src="${A}kinako-body.png" alt=""><img src="${A}kinako-${idle ? "sleepy" : "neutral"}.png" alt="">` +
       (idle ? "" : `<img class="k-blink" src="${A}kinako-blink.png" alt=""><img class="k-mouth" src="${A}kinako-talk.png" alt="">`);
-    const body = look === "daikon" ? "daikon" : "mikke";
-    const face = idle ? (body === "daikon" ? "blink" : "sleepy") : "neutral";
-    const extra = look === "gemini" ? `<img class="k-hat" src="${A}shop-scarf.png" alt="" style="left:18%;top:61%;width:62%">` +
-      `<img class="k-hat" src="${A}shop-bow.png" alt="" style="left:58%;top:-6%;width:34%;transform:rotate(14deg)">` : "";
-    return `<img class="k-base" src="${A}${body}-body.png" alt=""><img src="${A}${body}-${face}.png" alt="">` +
-      (idle ? "" : `<img class="k-blink" src="${A}${body}-blink.png" alt="">`) + extra;
+    if (look === "daikon") return `<img class="k-base" src="${A}daikon-body.png" alt=""><img src="${A}daikon-${idle ? "blink" : "neutral"}.png" alt="">` +
+      (idle ? "" : `<img class="k-blink" src="${A}daikon-blink.png" alt="">`);
+    // おもち（ミッケと同じ形）：顔はミッケの顔を共用し、体の色・衣装・バッジを担当ごとに替える
+    const o = mochiOf(m);
+    const costume = COSTUMES.some(c => c[0] && c[0] === o.costume) ? `<img class="k-costume" src="${A}costume-${o.costume}.png" alt="">` : "";
+    return `<img class="k-base" src="${A}${bodyOf(m)}-body.png" alt=""><img src="${A}mikke-${idle ? "sleepy" : "neutral"}.png" alt="">` +
+      (idle ? "" : `<img class="k-blink" src="${A}mikke-blink.png" alt="">`) + costume + (o.badge ? badgeSvg(o.badge) : "");
   }
+
 
   // 台帳から「話す子」と「みんなの様子」を決める
   function scene() {
@@ -102,6 +121,14 @@
   }
 
   // ---------- 部屋に重ねる ----------
+  // ✏️で開く着せ替え欄（おはぎは部屋のいつもの子なので、おもちの色だけ。衣装は「ポイント交換所」の着せ替え）
+  function dressHtml(m) {
+    const o = mochiOf(m), mochi = lookOf(m) === "mochi", opt = (list, v) => list.map(([k, t]) => `<option value="${k}" ${v === k ? "selected" : ""}>${t}</option>`).join("");
+    return `<div class="k-dress" data-id="${m.id}" hidden>` +
+      (m.id === "banto" ? "" : `<label>🧸 すがた<select data-look="look">${opt(SHAPES, lookOf(m))}</select></label><label>👕 衣装<select data-look="costume" ${mochi ? "" : "disabled"}>${opt(COSTUMES, o.costume)}</select></label>`) +
+      `<label>🎨 おもちの色<select data-look="color" ${mochi ? "" : "disabled"}>${opt(MOCHI_COLORS, o.color)}</select></label></div>`;
+  }
+
   function drawRoom() {
     const art = document.querySelector("#room .room-art");
     if (!art) return;
@@ -116,7 +143,6 @@
       if (!el) {
         el = document.createElement("button");
         el.type = "button";
-        el.className = `k-member k-${m.look}`;
         el.dataset.id = m.id;
         el.addEventListener("click", () => { selected = m.id; drawPanel(); setSheet(true); });
         layer.append(el);
@@ -125,18 +151,23 @@
       const front = talk.focus === m.id;
       const slot = front ? FRONT : SIDE[side++] || SIDE[0];
       const moved = el.style.left && el.style.left !== `${slot.x}%`;
-      el.style.left = `${slot.x}%`; el.style.top = `${slot.y}%`; el.style.height = `${slot.h * (SCALE[m.look] || 1)}%`;
+      el.style.left = `${slot.x}%`; el.style.top = `${slot.y}%`; el.style.height = `${slot.h * (SCALE[lookOf(m)] || 1)}%`;
+      el.className = `k-member k-${lookOf(m)}${el.classList.contains("is-walking") ? " is-walking" : ""}`;
       el.style.zIndex = front ? 3 : slot.y > 90 ? 2 : 0;
       el.toggleAttribute("data-center", front);
       el.toggleAttribute("data-stale", s.stale);
       el.dataset.state = s.state;
       el.setAttribute("aria-label", `${m.name}（${m.role}）: ${s.tag}`);
-      const html = `<span class="k-sprite">${sprite(m.look, s.state === "idle")}</span>${s.state === "idle" ? '<span class="k-zzz">z</span>' : ""}<span class="k-tag">${esc(m.name)}・${esc(s.tag)}</span>`;
+      const html = `<span class="k-sprite">${sprite(m, s.state === "idle")}</span>${s.state === "idle" ? '<span class="k-zzz">z</span>' : ""}<span class="k-tag">${esc(m.name)}・${esc(s.tag)}</span>`;
       if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
       if (moved) { el.classList.add("is-walking"); setTimeout(() => el.classList.remove("is-walking"), 1600); }
     }
     // 番頭（いつものキャラ）の名札
     const mascot = document.querySelector("#room .mascot");
+    // おはぎ＝いつものミッケを、選んだおもちの色に（ミッケの姿のときだけ）＋「番」バッジ
+    const mBody = mascot?.querySelector('img.mikke-body[src*="mikke-body"], img.mikke-body[data-k-body]');
+    if (mBody) { mBody.dataset.kBody = "1"; const want = `${A}${bodyOf(MEMBERS[0])}-body.png`; if (!mBody.getAttribute("src").endsWith(want)) mBody.setAttribute("src", want); }
+    if (mascot && mBody && !mascot.querySelector(".k-badge")) mBody.parentElement.insertAdjacentHTML("beforeend", badgeSvg(mochiOf(MEMBERS[0]).badge));
     if (mascot && !mascot.querySelector(".k-tag")) mascot.insertAdjacentHTML("beforeend", `<span class="k-tag k-banto-tag"></span>`);
     const bantoTag = mascot?.querySelector(".k-tag");
     if (bantoTag) bantoTag.textContent = "おはぎ・報告中";
@@ -182,7 +213,7 @@
   function drawChats() {
     const chats = (board.chats || []).filter(c => safeUrl(c.url));
     $("k-chats").innerHTML = (chats.length ? "" : `<p class="k-empty">いま開いているチャットはありません。</p>`) + MEMBERS.map(m => {
-      const face = `<span class="k-face k-${m.look}"><span class="k-sprite">${sprite(m.look, false)}</span></span>`;
+      const face = `<span class="k-face k-${lookOf(m)}"><span class="k-sprite">${sprite(m, false)}</span></span>`;
       const mine = chats.filter(c => c.member === m.id);
       if (!mine.length) return "";
       return mine.map(c => `<a class="k-chat" href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener">${face}<span><strong>${esc(m.name)}・${esc(c.title || "チャット")}</strong><small>${esc(c.app || "")}${c.status ? `・${esc(c.status)}` : ""}</small></span><span class="k-go">↗</span></a>`).join("");
@@ -203,7 +234,7 @@
     const text = l?.text ?? (left == null ? "？" : `${left}%`);
     const sub = [l?.label, l?.shared ? `${nameOf(l.shared)}と同じ枠` : "", left === 0 && l?.resets_at ? `${timeOf(l.resets_at)}に回復` : l?.resets_at ? `${timeOf(l.resets_at)}にリセット` : "",
       l?.note, l?.checked_at ? `${timeOf(l.checked_at)}に確認` : "", !l ? "まだ測れていません" : ""].filter(Boolean).join("・");
-    return `<div class="k-batt-row"><span class="k-face k-${m.look}"><span class="k-sprite">${sprite(m.look, left === 0)}</span></span>
+    return `<div class="k-batt-row"><span class="k-face k-${lookOf(m)}"><span class="k-sprite">${sprite(m, left === 0)}</span></span>
       <span class="k-batt-info"><strong>${esc(m.name)}</strong><small>${esc(sub)}</small></span>
       <span class="k-batt k-batt-${level}" aria-label="${esc(m.name)}の残り ${esc(text)}"><span style="width:${left ?? 100}%"></span><em>${esc(text)}</em></span></div>`;
   }
@@ -274,7 +305,7 @@
         const done = sentOk.has(b.task_id) || (t && !ASK[t.status]);
         return `<button type="button" class="k-ok" data-ok="${esc(b.task_id)}" data-act="${act}" ${done ? "disabled" : ""}>${done ? "伝えたよ" : esc(b.label || ASK[t?.status]?.label || "OK")}</button>`;
       }).join("");
-      if (m.from === "ohagi") return `<div class="k-msg is-ohagi"><span class="k-face k-mikke"><span class="k-sprite">${sprite("mikke", false)}</span></span><div><div class="k-text">${fmt(m.text)}</div>${fileHtml ? `<div>${fileHtml}</div>` : ""}${btns ? `<div>${btns}</div>` : ""}</div></div>`;
+      if (m.from === "ohagi") return `<div class="k-msg is-ohagi"><span class="k-face k-mochi"><span class="k-sprite">${sprite(MEMBERS[0], false)}</span></span><div><div class="k-text">${fmt(m.text)}</div>${fileHtml ? `<div>${fileHtml}</div>` : ""}${btns ? `<div>${btns}</div>` : ""}</div></div>`;
       return `<div class="k-msg is-me${m.pending ? " is-pending" : ""}">${fileHtml}${m.text ? `<div class="k-text">${fmt(m.text)}</div>` : ""}${m.pending ? `<small>${m.failed ? "送れなかった…もう一度送ってね" : "Macに届くのを待っています"}</small>` : ""}</div>`;
     }
     // メインでは、仕事の話は1行のカードにまとめる（押すとサブチャット）
@@ -295,7 +326,7 @@
         $("k-chat-title").textContent = t?.title || "お仕事のチャット";
         $("k-chat-sub").textContent = t ? `${nameOf(t.assignee)}・${t.status}${t.deadline ? `・締切 ${t.deadline}` : ""}` : "";
         const mine = list.filter(m => m.task_id === view);
-        if (t?.help) html += `<div class="k-msg is-ohagi"><span class="k-face k-mikke"><span class="k-sprite">${sprite("mikke", false)}</span></span><div><div class="k-text">${fmt(t.help)}</div></div></div>`;
+        if (t?.help) html += `<div class="k-msg is-ohagi"><span class="k-face k-mochi"><span class="k-sprite">${sprite(MEMBERS[0], false)}</span></span><div><div class="k-text">${fmt(t.help)}</div></div></div>`;
         if (t && ASK[t.status] && !mine.some(m => m.buttons.some(b => b.task_id === t.id)))
           html += bubble({ from: "ohagi", text: `「${t.title}」は、${ASK[t.status].label}を待ってるよ。`, buttons: [{ type: `${ASK[t.status].action}_button`, task_id: t.id }] });
         html += mine.map(bubble).join("") || (t?.help ? "" : `<p class="k-empty">この仕事の会話はまだありません。ここで話すと、おはぎがこの仕事のこととして受け取ります。</p>`);
@@ -319,7 +350,7 @@
         if (!html) html = `<p class="k-empty">おはぎに、なんでも話しかけてね。お願い・思いつき・写真もOK。</p>`;
       }
       const waiting = list.some(m => m.pending && !m.failed && (view ? m.task_id === view : true));
-      if (waiting) html += `<div class="k-msg is-ohagi is-typing"><span class="k-face k-mikke"><span class="k-sprite">${sprite("mikke", false)}</span></span><div class="k-text"><i></i><i></i><i></i></div></div>`;
+      if (waiting) html += `<div class="k-msg is-ohagi is-typing"><span class="k-face k-mochi"><span class="k-sprite">${sprite(MEMBERS[0], false)}</span></span><div class="k-text"><i></i><i></i><i></i></div></div>`;
       if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; fillMedia(box); if (stick || near) box.scrollTop = box.scrollHeight; }
       $("k-chat-back").hidden = !view;
       $("k-chat-text").placeholder = view ? "この仕事について話す" : "おはぎに話しかける";
@@ -385,7 +416,7 @@
       for (const m of list) if (m.task_id) seen.set(m.task_id, m);
       const rows = [...seen].sort((p, q) => String(q[1].at).localeCompare(String(p[1].at))).slice(0, 12);
       const main = list.filter(m => !m.task_id).pop();
-      $("k-threads").innerHTML = `<button type="button" class="k-thread" data-open=""><span class="k-face k-mikke"><span class="k-sprite">${sprite("mikke", false)}</span></span><span><strong>おはぎ（メイン）</strong><small>${esc(main ? String(main.text).slice(0, 40) : "話しかける")}</small></span><span class="k-go">›</span></button>` +
+      $("k-threads").innerHTML = `<button type="button" class="k-thread" data-open=""><span class="k-face k-mochi"><span class="k-sprite">${sprite(MEMBERS[0], false)}</span></span><span><strong>おはぎ（メイン）</strong><small>${esc(main ? String(main.text).slice(0, 40) : "話しかける")}</small></span><span class="k-go">›</span></button>` +
         rows.map(([id]) => threadCard(id, list.filter(m => m.task_id === id))).join("");
     }
 
@@ -509,8 +540,9 @@
       else if (k === "battery") { $("k-battery-list").innerHTML = MEMBERS.map(batteryRow).join(""); $("k-battery-sheet").showModal(); }
       else if (k === "members") {
         const s = shown();
-        $("k-members-list").innerHTML = MEMBERS.map(m => `<label class="k-check"><input type="checkbox" value="${m.id}" ${s.has(m.id) ? "checked" : ""} ${m.id === "banto" ? "disabled" : ""}>
-          <span class="k-face k-${m.look}"><span class="k-sprite">${sprite(m.look, false)}</span></span><span><strong>${esc(m.name)}</strong><small>${esc(m.role)}${m.id === "banto" ? "・いつもの部屋の子がおはぎ役です" : ""}</small></span></label>`).join("");
+        $("k-members-list").innerHTML = MEMBERS.map(m => `<div class="k-row"><label class="k-check"><input type="checkbox" value="${m.id}" ${s.has(m.id) ? "checked" : ""} ${m.id === "banto" ? "disabled" : ""}>
+          <span class="k-face k-${lookOf(m)}"><span class="k-sprite">${sprite(m, false)}</span></span><span><strong>${esc(m.name)}</strong><small>${esc(m.role)}${m.id === "banto" ? "・いつもの部屋の子がおはぎ役です" : ""}</small></span></label>` +
+          `<button type="button" class="k-edit" data-id="${m.id}" aria-label="${esc(m.name)}のすがたと衣装を変える" aria-expanded="false">✏️</button></div>` + dressHtml(m)).join("");
         $("k-members-sheet").showModal();
       }
       else if (k === "login") supa?.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } });
@@ -535,7 +567,25 @@
       if (now - lastTap < 380) { lastTap = 0; chat.open(null); } else lastTap = now;
     });
     $("k-sheet-handle").addEventListener("click", () => setSheet(!$("k-sheet").classList.contains("is-open")));
-    $("k-members-list").addEventListener("change", () => {
+    $("k-members-list").addEventListener("click", e => {
+      const b = e.target.closest(".k-edit");
+      if (!b) return;
+      const panel = $("k-members-list").querySelector(`.k-dress[data-id="${b.dataset.id}"]`);
+      panel.hidden = !panel.hidden;
+      b.setAttribute("aria-expanded", String(!panel.hidden));
+    });
+    $("k-members-list").addEventListener("change", e => {
+      const sel = e.target.closest("select[data-look]");
+      if (sel) {
+        const dress = sel.closest(".k-dress"), id = dress.dataset.id, looks = savedLooks();
+        looks[id] = { ...(looks[id] || {}), [sel.dataset.look]: sel.value };
+        localStorage.setItem(LOOKS_KEY, JSON.stringify(looks));
+        const m = MEMBERS.find(x => x.id === id), face = dress.previousElementSibling.querySelector(".k-face");
+        face.className = `k-face k-${lookOf(m)}`; face.querySelector(".k-sprite").innerHTML = sprite(m, false);
+        dress.querySelectorAll('select:not([data-look="look"])').forEach(x => { x.disabled = lookOf(m) !== "mochi"; });
+        drawRoom();
+        return;
+      }
       localStorage.setItem(SHOWN_KEY, JSON.stringify([...$("k-members-list").querySelectorAll("input:checked")].map(i => i.value).filter(id => id !== "banto")));
       drawRoom();
     });
