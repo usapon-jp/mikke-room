@@ -16,6 +16,8 @@ body { margin: 0; background: #f3e3d3; color: var(--k-ink); font-family: "Hiragi
 .k-sprite img.k-base { position: relative; display: block; }
 .k-blink { opacity: 0; animation: k-blink 5.7s step-end infinite; }
 .k-member[data-state="idle"] .k-blink { display: none; }
+.k-mouth { opacity: 0; }
+.k-member[data-center] .k-mouth { animation: k-mouth .5s step-end infinite; }
 .k-member[data-state="idle"] .k-sprite { filter: saturate(.75); }
 .k-member[data-state="idle"].k-bunny .k-sprite { opacity: .85; }
 .k-member[data-center] .k-sprite { animation: k-talk 1.8s ease-in-out infinite; }
@@ -40,6 +42,7 @@ body { margin: 0; background: #f3e3d3; color: var(--k-ink); font-family: "Hiragi
 .k-foot button { font: inherit; font-size: 13px; background: var(--k-card); border: 1px solid var(--k-line); border-radius: 999px; padding: 6px 12px; color: inherit; }
 .k-source { font-size: 11px; opacity: .6; }
 @keyframes k-blink { 0%, 94% { opacity: 0; } 91% { opacity: 1; } }
+@keyframes k-mouth { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
 @keyframes k-talk { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.03, .97); } }
 @keyframes k-walk { from { transform: translateY(0) rotate(-3deg); } to { transform: translateY(-6%) rotate(3deg); } }
 @keyframes k-wave { from { transform: rotate(-5deg); } to { transform: rotate(5deg) translateY(-3%); } }

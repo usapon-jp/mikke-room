@@ -19,7 +19,7 @@ const visibleMembers = () => { const s = shown(); return MEMBERS.filter(m => s.h
 const SLOTS = { center: { x: 50, y: 90, h: 25 }, side: [
   { x: 15, y: 68, h: 12 }, { x: 85, y: 68, h: 12 }, { x: 19, y: 95, h: 15 }, { x: 81, y: 95, h: 15 }, { x: 50, y: 64, h: 10 },
 ] };
-const SCALE = { girl: 1.45, bunny: 1.15 };
+const SCALE = { girl: 1.45, bunny: 1.15, kinako: 1.1 };
 const ACTIVE = ["助けて", "OK待ち", "作業中", "依頼中", "振り分け済み"];
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -35,6 +35,8 @@ function sprite(look, idle) {
   const a = "assets/";
   if (look === "girl") return `<img class="k-base" src="${a}girl-standing.png" alt="">`;
   if (look === "bunny") return `<img class="k-base" src="${a}bunny-body.png" alt="">`;
+  if (look === "kinako") return `<img class="k-base" src="${a}kinako-body.png" alt=""><img src="${a}kinako-${idle ? "sleepy" : "neutral"}.png" alt="">` +
+    (idle ? "" : `<img class="k-blink" src="${a}kinako-blink.png" alt=""><img class="k-mouth" src="${a}kinako-talk.png" alt="">`);
   const body = look === "daikon" ? "daikon" : "mikke";
   const face = idle ? (body === "daikon" ? "blink" : "sleepy") : "neutral";
   const scarf = look === "gemini" ? `<img class="k-hat" src="${a}shop-scarf.png" alt="" style="left:18%;top:61%;width:62%;height:auto">` +
