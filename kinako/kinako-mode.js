@@ -137,7 +137,7 @@
       if (!isOn()) return;
       const el = e.target.closest?.(".k-layer .k-member");
       if (!drag) {
-        if (!el) return;
+        if (!el || (typeof mascotDrag !== "undefined" && mascotDrag)) return;
         drag = { el, id: el.dataset.id, pts: new Map(), moved: false, rect: el.parentElement.getBoundingClientRect(),
           x: parseFloat(el.style.left), y: parseFloat(el.style.top), h: parseFloat(el.style.height) };
       } else if (drag.pts.size >= 2) return;

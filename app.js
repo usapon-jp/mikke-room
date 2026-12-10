@@ -574,8 +574,10 @@ function applyRoomView() {
       y: parseFloat(cushion.style.getPropertyValue("--layer-y")),
     });
   } else {
-    setLayerPosition(mascot, mikkePosition);
+    setLayerPosition(mascot, state.settings.mascotPlace || mikkePosition);
   }
+  // 指で決めた大きさ（座っているときは元の大きさ）
+  mascot.style.width = state.settings.mascotPlace?.s && !mascot.classList.contains("is-seated") ? `${31 * state.settings.mascotPlace.s}%` : "";
   const table = room.querySelector(".room-table");
   if (table) table.style.setProperty("--table-wall-limit", `${tableWallLimit(table)}%`);
   for (const element of room.querySelectorAll("[data-furniture].room-decoration")) {
@@ -588,7 +590,7 @@ function applyRoomView() {
 }
 function followRoomView(room) {
   const mascot = room.querySelector(".mascot");
-  if (mascot.classList.contains("is-seated")) return;
+  if (mascot.classList.contains("is-seated") || state.settings.mascotPlace) return;   // 指で置いた場所からは動かない
   const x = (room.clientWidth * .52 - roomView.x) / (room.clientWidth * roomView.scale) * 100;
   const y = (room.clientHeight * .73 - roomView.y) / (room.clientHeight * roomView.scale) * 100;
   const next = { x: limit(x, 24, 77), y: limit(y, 68, 90) };
@@ -785,6 +787,62 @@ function endRoomPointer(event) {
   furnitureDrag = undefined;
 }
 document.addEventListener("pointerup", endRoomPointer);
+// 部屋の子を指で動かす・2本指で大きさを変える。
+// 1本指で押さえて動かし、押さえたまま2本目の指（部屋のどこでも）を広げる・つまむと大きさが変わる。
+// 部屋全体の2本指ズームより先に受け取るため capture で拾う。模様替え中と座っているときは動かさない
+let mascotDrag = null;
+document.addEventListener("pointerdown", event => {
+  const mascot = event.target.closest?.("#room .mascot");
+  if (!mascotDrag) {
+    if (!mascot || decorating || mascot.classList.contains("is-seated") || document.querySelector(".k-member.is-dragging")) return;
+    const place = state.settings.mascotPlace || mikkePosition;
+    mascotDrag = { el: mascot, pts: new Map(), moved: false, rect: mascot.parentElement.getBoundingClientRect(), x: place.x, y: place.y, s: state.settings.mascotPlace?.s || 1 };
+  } else if (mascotDrag.pts.size >= 2) return;
+  mascotDrag.pts.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  if (mascotDrag.pts.size === 1) mascotDrag.p0 = { x: event.clientX, y: event.clientY };
+  else { mascotDrag.d0 = pointerSpread(); mascotDrag.s0 = mascotDrag.s; mascotDrag.moved = true; }
+  event.stopPropagation();
+}, true);
+function pointerSpread() {
+  const [a, b] = [...mascotDrag.pts.values()];
+  return Math.hypot(a.x - b.x, a.y - b.y) || 1;
+}
+document.addEventListener("pointermove", event => {
+  const drag = mascotDrag;
+  if (!drag?.pts.has(event.pointerId)) return;
+  drag.pts.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  event.stopPropagation();
+  if (drag.pts.size >= 2) {
+    drag.s = limit(drag.s0 * pointerSpread() / drag.d0, .4, 2.5);
+    drag.el.style.width = `${31 * drag.s}%`;
+    return;
+  }
+  const dx = event.clientX - drag.p0.x, dy = event.clientY - drag.p0.y;
+  if (!drag.moved && Math.hypot(dx, dy) < 8) return;
+  drag.moved = true;
+  drag.nx = limit(drag.x + dx / drag.rect.width * 100, 5, 95);
+  drag.ny = limit(drag.y + dy / drag.rect.height * 100, 25, 100);
+  setLayerPosition(drag.el, { x: drag.nx, y: drag.ny });
+}, true);
+function endMascotPointer(event) {
+  const drag = mascotDrag;
+  if (!drag?.pts.has(event.pointerId)) return;
+  drag.pts.delete(event.pointerId);
+  event.stopPropagation();
+  if (drag.pts.size === 1) {   // 2本目を離したら、残った指でまた動かせる
+    const [p] = drag.pts.values();
+    drag.p0 = p; drag.x = drag.nx ?? drag.x; drag.y = drag.ny ?? drag.y;
+    return;
+  }
+  mascotDrag = null;
+  if (!drag.moved) return;
+  ignoreGreetUntil = Date.now() + 400;
+  state.settings.mascotPlace = { x: drag.nx ?? drag.x, y: drag.ny ?? drag.y, s: drag.s };
+  Object.assign(mikkePosition, { x: state.settings.mascotPlace.x, y: state.settings.mascotPlace.y });
+  save();
+}
+document.addEventListener("pointerup", endMascotPointer, true);
+document.addEventListener("pointercancel", endMascotPointer, true);
 document.addEventListener("pointercancel", endRoomPointer);
 function cheer() {
   cheering = true;
@@ -1724,6 +1782,7 @@ function nameSettings(step = "settings") {
         `<option value="${id}" ${selectedCharacter() === id ? "selected" : ""}>${characterNames[id]}</option>`).join("")}</select></label>
       ${state.settings.daikonUnlocked && state.settings.kinakoUnlocked ? "" : '<details class="routine-option"><summary>ひみつの合言葉</summary><label>合言葉<input name="character-code" maxlength="24" autocomplete="off" spellcheck="false"></label></details>'}
       ${state.settings.kinakoUnlocked ? `<label class="inline-check"><input type="checkbox" name="kinako-mode" ${state.settings.kinakoMode ? "checked" : ""}>おはぎモード（おはぎ達の仕事を見る）</label>${state.settings.kinakoMode ? '<button type="button" class="plain" data-k="logout">おはぎモードのログアウト</button>' : ""}` : ""}
+      ${state.settings.mascotPlace ? button("reset-mascot-place", `${escape(mascotName())}の場所と大きさをもとに戻す`, "plain") : ""}
       <fieldset><legend>おへやに置くもの</legend>${roomLayers.map(layer =>
         `<label class="inline-check"><input type="checkbox" name="room-layer" value="${layer.id}" ${state.settings.layers.includes(layer.id) ? "checked" : ""}>${layer.title}</label>`).join("")}</fieldset>
       <div class="actions">${button("close-editor", "戻る")}<button type="submit" class="primary">保存</button></div>
@@ -1859,6 +1918,12 @@ document.addEventListener("click", event => {
   if (action.startsWith("bgm-")) {
     reconcile(Date.now());
     handleBgmAction(action, id, index);
+    return;
+  }
+  if (action === "reset-mascot-place") {
+    delete state.settings.mascotPlace;
+    byId("editor").close();
+    commitAndRender();
     return;
   }
   if (action === "poke-mikke") {
