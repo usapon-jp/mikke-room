@@ -144,6 +144,10 @@ function save() {
     return false;
   }
 }
+// きなこのおへやの合言葉（公開ページなので鍵ではなく「目隠し」。中身はGoogleログインで守る）
+const kinakoCodeHash = "4bda2af9";
+const codeHash = text => { let h = 0x811c9dc5; for (const c of text) { h ^= c.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16); };
+const isKinakoCode = code => Boolean(code) && codeHash(code) === kinakoCodeHash;
 const uid = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const escape = value => String(value).replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
 const mascotName = () => state.settings.mascot || "ミッケ";
@@ -1685,7 +1689,8 @@ function nameSettings(step = "settings") {
         `<option value="${id}" ${roomAccentChoice() === id ? "selected" : ""}>${label}</option>`).join("")}</select></label>
       <label>キャラクター<select name="character">${availableCharacters().map(id =>
         `<option value="${id}" ${selectedCharacter() === id ? "selected" : ""}>${characterNames[id]}</option>`).join("")}</select></label>
-      ${state.settings.daikonUnlocked ? "" : '<details class="routine-option"><summary>ひみつの合言葉</summary><label>合言葉<input name="character-code" maxlength="24" autocomplete="off" spellcheck="false"></label></details>'}
+      ${state.settings.daikonUnlocked && state.settings.kinakoUnlocked ? "" : '<details class="routine-option"><summary>ひみつの合言葉</summary><label>合言葉<input name="character-code" maxlength="24" autocomplete="off" spellcheck="false"></label></details>'}
+      ${state.settings.kinakoUnlocked ? '<p class="kinako-entry"><a href="kinako.html" style="display:block;text-align:center;padding:10px;border-radius:999px;background:#fff7ee;border:1px solid #ead8c6;color:inherit;text-decoration:none;font-weight:bold">きなこのおへやへ ›</a></p>' : ""}
       <fieldset><legend>おへやに置くもの</legend>${roomLayers.map(layer =>
         `<label class="inline-check"><input type="checkbox" name="room-layer" value="${layer.id}" ${state.settings.layers.includes(layer.id) ? "checked" : ""}>${layer.title}</label>`).join("")}</fieldset>
       <div class="actions">${button("close-editor", "戻る")}<button type="submit" class="primary">保存</button></div>
@@ -2000,7 +2005,8 @@ document.addEventListener("submit", async event => {
   if (kind === "names") {
     const step = form.dataset.step;
     const code = data.get("character-code")?.normalize("NFKC").replace(/\s/g, "");
-    if (code && code !== "ぽりぽり" && code !== "ポリポリ") {
+    const kinakoCode = isKinakoCode(code);
+    if (code && !kinakoCode && code !== "ぽりぽり" && code !== "ポリポリ") {
       const field = form.elements["character-code"];
       field.setCustomValidity("合言葉がちがうみたい。");
       field.reportValidity();
@@ -2020,7 +2026,11 @@ document.addEventListener("submit", async event => {
       if (theme.dataset.explicit && Object.hasOwn(roomThemes, theme.value)) state.settings.roomTheme = theme.value;
       const accent = data.get("room-accent");
       if (Object.hasOwn(roomAccentChoices, accent)) state.settings.roomAccent = accent;
-      if (code) {
+      if (kinakoCode) {
+        state.settings.kinakoUnlocked = true;
+        const character = data.get("character");
+        if (availableCharacters().includes(character)) state.settings.character = character;
+      } else if (code) {
         state.settings.daikonUnlocked = true;
         state.settings.character = "daikon";
       } else {
