@@ -22,6 +22,7 @@
     ["reindeer", "トナカイ"], ["strawberry", "いちご"], ["crown", "おうかん"], ["beret", "ベレーとマフラー"], ["tophat", "シルクハットとマフラー"]];
   const SHAPES = [["mochi", "おもち"], ["kinako", "きなこ"], ["daikon", "だいこん"], ["bunny", "うさぎ"], ["girl", "女の子"]];
   const LOOKS_KEY = "kinako.room.looks";
+  const PLACE_KEY = "kinako.room.place";   // 指で動かした場所と大きさ { id: { x, y, s } }（%と倍率）
   // 番頭はいつもの部屋のキャラ（着せ替えもそのまま）。ほかの子はまわりに座り、話す子は前に出てくる
   const FRONT = { x: 76, y: 96, h: 21 };
   const SIDE = [{ x: 13, y: 63, h: 11 }, { x: 87, y: 63, h: 11 }, { x: 16, y: 96, h: 14 }, { x: 84, y: 96, h: 14 }, { x: 37, y: 60, h: 9 }];
@@ -44,6 +45,9 @@
   const mochiOf = m => ({ ...m.mochi, ...(savedLooks()[m.id] || {}) });
   const lookOf = m => m.id === "banto" ? "mochi" : savedLooks()[m.id]?.look || m.look;  // おはぎは部屋のいつもの子なので、すがたは変えない
   const bodyOf = m => (MOCHI_COLORS.find(c => c[0] === mochiOf(m).color) || MOCHI_COLORS[0])[2];
+  const places = () => { try { return JSON.parse(localStorage.getItem(PLACE_KEY)) || {}; } catch { return {}; } };
+  const savePlace = (id, v) => { const all = places(); if (v) all[id] = v; else delete all[id]; localStorage.setItem(PLACE_KEY, JSON.stringify(all)); };
+  let drag = null;   // 指でつかんでいる子
   const shown = () => { try { const v = JSON.parse(localStorage.getItem(SHOWN_KEY)); if (Array.isArray(v)) return new Set(["banto", ...v]); } catch {} return new Set(MEMBERS.map(m => m.id)); };
 
   let board = { tasks: [] };
@@ -124,12 +128,65 @@
   }
 
   // ---------- 部屋に重ねる ----------
+  // ---------- 指で動かす・2本指で大きさを変える ----------
+  // 1本指でつかんで動かす。つかんだまま2本目の指（部屋のどこでも）を置いて広げる・つまむと大きさが変わる。
+  // 部屋全体の2本指ズームより先に受け取るため、document の capture で拾う
+  function bindPlaceGestures() {
+    const dist = () => { const [a, b] = [...drag.pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
+    document.addEventListener("pointerdown", e => {
+      if (!isOn()) return;
+      const el = e.target.closest?.(".k-layer .k-member");
+      if (!drag) {
+        if (!el) return;
+        drag = { el, id: el.dataset.id, pts: new Map(), moved: false, rect: el.parentElement.getBoundingClientRect(),
+          x: parseFloat(el.style.left), y: parseFloat(el.style.top), h: parseFloat(el.style.height) };
+      } else if (drag.pts.size >= 2) return;
+      drag.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (drag.pts.size === 1) drag.p0 = { x: e.clientX, y: e.clientY };
+      else { drag.d0 = dist(); drag.h0 = parseFloat(drag.el.style.height); drag.moved = true; }
+      drag.el.classList.add("is-dragging");
+      e.stopPropagation();
+    }, true);
+    document.addEventListener("pointermove", e => {
+      if (!drag?.pts.has(e.pointerId)) return;
+      drag.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      e.stopPropagation();
+      if (drag.pts.size >= 2) {
+        drag.el.style.height = `${Math.max(4, Math.min(60, drag.h0 * dist() / drag.d0))}%`;
+        return;
+      }
+      const dx = e.clientX - drag.p0.x, dy = e.clientY - drag.p0.y;
+      if (!drag.moved && Math.hypot(dx, dy) < 8) return;
+      drag.moved = true;
+      drag.el.style.left = `${Math.max(3, Math.min(97, drag.x + dx / drag.rect.width * 100))}%`;
+      drag.el.style.top = `${Math.max(20, Math.min(100, drag.y + dy / drag.rect.height * 100))}%`;
+      drag.el.style.zIndex = parseFloat(drag.el.style.top) > 90 ? 2 : 0;
+    }, true);
+    const up = e => {
+      if (!drag?.pts.has(e.pointerId)) return;
+      drag.pts.delete(e.pointerId);
+      e.stopPropagation();
+      if (drag.pts.size === 1) {   // 2本目を離したら、残った指でまた動かせるように
+        const [p] = drag.pts.values(); drag.p0 = p; drag.x = parseFloat(drag.el.style.left); drag.y = parseFloat(drag.el.style.top); return;
+      }
+      const { el, id, moved } = drag;
+      drag = null;
+      el.classList.remove("is-dragging");
+      if (!moved) return;
+      el.dataset.dragEnd = Date.now();
+      savePlace(id, { x: parseFloat(el.style.left), y: parseFloat(el.style.top), s: parseFloat(el.style.height) / (+el.dataset.baseH || parseFloat(el.style.height)) });
+    };
+    document.addEventListener("pointerup", up, true);
+    document.addEventListener("pointercancel", up, true);
+  }
+
   // ✏️で開く着せ替え欄（おはぎは部屋のいつもの子なので、おもちの色だけ。衣装は「ポイント交換所」の着せ替え）
   function dressHtml(m) {
     const o = mochiOf(m), mochi = lookOf(m) === "mochi", opt = (list, v) => list.map(([k, t]) => `<option value="${k}" ${v === k ? "selected" : ""}>${t}</option>`).join("");
     return `<div class="k-dress" data-id="${m.id}" hidden>` +
       (m.id === "banto" ? "" : `<label>🧸 すがた<select data-look="look">${opt(SHAPES, lookOf(m))}</select></label><label>👕 衣装<select data-look="costume" ${mochi ? "" : "disabled"}>${opt(COSTUMES, o.costume)}</select></label>`) +
-      `<label>🎨 おもちの色<select data-look="color" ${mochi ? "" : "disabled"}>${opt(MOCHI_COLORS, o.color)}</select></label></div>`;
+      `<label>🎨 おもちの色<select data-look="color" ${mochi ? "" : "disabled"}>${opt(MOCHI_COLORS, o.color)}</select></label>` +
+      (m.id === "banto" ? "" : `<button type="button" class="k-reset" data-reset="${m.id}">📍 場所と大きさをもとに戻す</button>`) + `</div>`;
   }
 
   function drawRoom() {
@@ -147,15 +204,20 @@
         el = document.createElement("button");
         el.type = "button";
         el.dataset.id = m.id;
-        el.addEventListener("click", () => { selected = m.id; drawPanel(); setSheet(true); });
+        el.addEventListener("click", () => { if (Date.now() - (+el.dataset.dragEnd || 0) < 400) return; selected = m.id; drawPanel(); setSheet(true); });
         layer.append(el);
       }
       const s = states[m.id];
       const front = talk.focus === m.id;
-      const slot = front ? FRONT : SIDE[side++] || SIDE[0];
+      const base = front ? FRONT : SIDE[side++] || SIDE[0];
+      // 指で動かした子は、その場所と大きさで（前に出てきて話す間だけは前へ）
+      const place = !front && places()[m.id];
+      const slot = place ? { x: place.x, y: place.y, h: base.h * (place.s || 1) } : base;
+      el.dataset.baseH = base.h * (SCALE[lookOf(m)] || 1);
+      if (drag?.el === el) continue;
       const moved = el.style.left && el.style.left !== `${slot.x}%`;
       // 前に出てきた子と重なる場所（右下）の子は、名札を隠して後ろに下がる
-      el.toggleAttribute("data-behind", Boolean(talk.focus && shown().has(talk.focus)) && slot === SIDE[3]);
+      el.toggleAttribute("data-behind", Boolean(talk.focus && shown().has(talk.focus)) && !place && slot === SIDE[3]);
       el.style.left = `${slot.x}%`; el.style.top = `${slot.y}%`; el.style.height = `${slot.h * (SCALE[lookOf(m)] || 1)}%`;
       el.className = `k-member k-${lookOf(m)}${el.classList.contains("is-walking") ? " is-walking" : ""}`;
       el.style.zIndex = front ? 3 : slot.y > 90 ? 2 : 0;
@@ -558,6 +620,7 @@
       else if (k === "logout") { b.closest("dialog")?.close(); await supa?.auth.signOut(); live = false; load(); }
     });
     $("k-shade").addEventListener("click", () => setDrawer(false));
+    bindPlaceGestures();
     chat.bind();
     // 報告（吹き出し）や仕事を押すと、その仕事のつづきのチャット
     document.addEventListener("click", e => {
@@ -577,6 +640,8 @@
     });
     $("k-sheet-handle").addEventListener("click", () => setSheet(!$("k-sheet").classList.contains("is-open")));
     $("k-members-list").addEventListener("click", e => {
+      const r = e.target.closest(".k-reset");
+      if (r) { savePlace(r.dataset.reset, null); drawRoom(); r.textContent = "📍 もとに戻しました"; return; }
       const b = e.target.closest(".k-edit");
       if (!b) return;
       const panel = $("k-members-list").querySelector(`.k-dress[data-id="${b.dataset.id}"]`);

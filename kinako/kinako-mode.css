@@ -206,3 +206,8 @@ body.k-chat-open::after { content: ""; position: fixed; inset: 0; background: #3
 .k-dress select { font: inherit; padding: 3px 6px; border: 1px solid var(--k-line, #ead8c6); border-radius: 8px; background: white; color: inherit; }
 .k-msg .k-face.k-mochi .k-sprite { height: 46px; }
 .k-member[data-behind] .k-tag { display: none; }
+/* 指で動かす */
+.k-layer .k-member { touch-action: none; user-select: none; -webkit-user-select: none; }
+.k-member.is-dragging { transition: none; }
+.k-member.is-dragging .k-sprite { animation: none; filter: drop-shadow(0 6px 6px #0003); }
+.k-reset { font: inherit; font-size: 12px; padding: 3px 8px; border: 1px solid var(--k-line, #ead8c6); border-radius: 8px; background: white; color: inherit; }
