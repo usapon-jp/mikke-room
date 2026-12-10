@@ -37,7 +37,6 @@
   let supa = null;
   let selected = null;
   let lastTalk = "";
-  let demoTimer = null;
   let built = false;
   const sentOk = new Set();
 
@@ -66,16 +65,17 @@
     const work = recent(active.filter(t => t.status !== "助けて" && !ASK[t.status]));
     const dl = t => t.deadline ? `締切は ${esc(t.deadline)}。` : "";
     let talk;
-    if (help) talk = { who: help.assignee || "banto", state: "help", text: `わからない、きなこー！「${esc(help.title)}」${help.help ? `<br><small>${esc(String(help.help).replace(/^わからない、きなこー！\s*/, ""))}</small>` : ""}` };
-    else if (ask?.status === "確認待ち") talk = { who: ask.assignee || "banto", state: "working", text: `「${esc(ask.title)}」、終わったよ！ 確かめてね。`, ask };
-    else if (ask?.status === "送信OK待ち") talk = { who: "banto", state: "working", text: `「${esc(ask.title)}」を${nameOf(ask.assignee)}に送ってもいい？`, ask };
-    else if (ask) talk = { who: "banto", state: "working", text: `「${esc(ask.title)}」は、OKが要るよ。${dl(ask)}`, ask };
-    else if (work?.status === "振り分け済み") talk = { who: "banto", state: "working", text: `「${esc(work.title)}」を${nameOf(work.assignee)}に振り分けたよ。${dl(work)}` };
-    else if (work?.status === "待ち") talk = { who: work.assignee || "banto", state: "working", text: `「${esc(work.title)}」、利用上限で休憩中。${work.retry_after ? `${timeOf(work.retry_after)}ごろ再開するね。` : ""}` };
-    else if (work) talk = { who: work.assignee || "banto", state: "working", text: `「${esc(work.title)}」、いまやってるよ。` };
-    else talk = { who: "banto", state: "working", text: "いまは静か。お仕事はぜんぶ片付いてるよ。" };
-    const vis = shown();
-    if (!vis.has(talk.who) || !MEMBERS.some(m => m.id === talk.who)) talk.who = "banto";
+    if (help) talk = { focus: help.assignee, state: "help", text: `わからない、きなこー！「${esc(help.title)}」で困ってるよ。${help.help ? `<br><small>${esc(String(help.help).replace(/^わからない、きなこー！\s*/, ""))}</small>` : ""}` };
+    else if (ask?.status === "確認待ち") talk = { focus: ask.assignee, state: "working", text: `${nameOf(ask.assignee)}の「${esc(ask.title)}」が終わったよ！ 確かめてね。`, ask };
+    else if (ask?.status === "送信OK待ち") talk = { focus: ask.assignee, state: "working", text: `「${esc(ask.title)}」を${nameOf(ask.assignee)}に送ってもいい？`, ask };
+    else if (ask) talk = { focus: ask.assignee, state: "working", text: `「${esc(ask.title)}」は、OKが要るよ。${dl(ask)}`, ask };
+    else if (work?.status === "振り分け済み") talk = { focus: work.assignee, state: "working", text: `「${esc(work.title)}」を${nameOf(work.assignee)}に振り分けたよ。${dl(work)}` };
+    else if (work?.status === "待ち") talk = { focus: work.assignee, state: "working", text: `${nameOf(work.assignee)}は「${esc(work.title)}」の途中で利用上限。休憩中だよ。${work.retry_after ? `${timeOf(work.retry_after)}ごろ再開するね。` : ""}` };
+    else if (work) talk = { focus: work.assignee, state: "working", text: `${nameOf(work.assignee)}が「${esc(work.title)}」をやってるよ。` };
+    else talk = { state: "working", text: "いまは静か。お仕事はぜんぶ片付いてるよ。" };
+    // 報告するのはいつも番頭。話題の仕事の担当が前に出てくる
+    talk.who = "banto";
+    if (!shown().has(talk.focus) || talk.focus === "banto") talk.focus = null;
 
     const states = {};
     for (const m of MEMBERS) {
@@ -92,7 +92,7 @@
       if (lim && lim.left === 0) { st = "idle"; tag = `力尽き中${lim.resets_at ? `・${timeOf(lim.resets_at)}回復` : ""}`; }
       states[m.id] = { state: st, tag, stale: mine.some(t => t.stale), tasks: mine };
     }
-    states[talk.who].state = talk.state;
+    if (talk.state === "help") states.banto.state = "help";
     return { talk, states, active };
   }
 
@@ -117,7 +117,7 @@
         layer.append(el);
       }
       const s = states[m.id];
-      const front = talk.who === m.id;
+      const front = talk.focus === m.id;
       const slot = front ? FRONT : SIDE[side++] || SIDE[0];
       const moved = el.style.left && el.style.left !== `${slot.x}%`;
       el.style.left = `${slot.x}%`; el.style.top = `${slot.y}%`; el.style.height = `${slot.h * (SCALE[m.look] || 1)}%`;
@@ -126,7 +126,7 @@
       el.toggleAttribute("data-stale", s.stale);
       el.dataset.state = s.state;
       el.setAttribute("aria-label", `${m.name}（${m.role}）: ${s.tag}`);
-      const html = `<span class="k-sprite">${sprite(m.look, s.state === "idle")}</span>${s.state === "idle" ? '<span class="k-zzz">z</span>' : ""}<span class="k-tag">${esc(m.name)}・${esc(front ? "おはなし中" : s.tag)}</span>`;
+      const html = `<span class="k-sprite">${sprite(m.look, s.state === "idle")}</span>${s.state === "idle" ? '<span class="k-zzz">z</span>' : ""}<span class="k-tag">${esc(m.name)}・${esc(s.tag)}</span>`;
       if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
       if (moved) { el.classList.add("is-walking"); setTimeout(() => el.classList.remove("is-walking"), 1600); }
     }
@@ -134,7 +134,7 @@
     const mascot = document.querySelector("#room .mascot");
     if (mascot && !mascot.querySelector(".k-tag")) mascot.insertAdjacentHTML("beforeend", `<span class="k-tag k-banto-tag"></span>`);
     const bantoTag = mascot?.querySelector(".k-tag");
-    if (bantoTag) bantoTag.textContent = `番頭・${talk.who === "banto" ? "おはなし中" : states.banto.tag}`;
+    if (bantoTag) bantoTag.textContent = "番頭・報告中";
 
     // 吹き出し：いつもの吹き出しを、きなこモードの報告に使う
     const bubble = $("greeting");
@@ -242,7 +242,6 @@
       : `<button type="button" data-k="login" class="k-login">Googleでログインして本物を見る</button>`;
   }
   async function load() {
-    if (demoTimer) return;
     await loadSupabase();
     if (!supa && globalThis.supabase?.createClient) {
       supa = globalThis.supabase.createClient(SUPA_URL, SUPA_KEY);
@@ -258,15 +257,14 @@
           const late = board.synced_at && Date.now() - new Date(board.synced_at) > 10 * 60000;
           setSource(late ? "Macがお休み中かも（しばらく同期がありません）" : "");
           drawAuth(session.user);
-          const demoBtn = $("k-demo"); if (demoBtn) demoBtn.hidden = true;
           return isOn() && drawRoom();
         }
         drawAuth(session.user, "このアカウントでは見られません");
       } else drawAuth(null);
     } else drawAuth(null);
     live = false;
-    const demoBtn = $("k-demo"); if (demoBtn) demoBtn.hidden = false;
-    try { board = await (await fetch("kinako/demo.json", { cache: "no-store" })).json(); setSource("お試しデータ"); } catch { board = { tasks: [] }; }
+    board = { tasks: [] };   // ログインしていない時は、何も見せない
+    setSource("");
     if (isOn()) drawRoom();
   }
   const setSource = t => { const el = $("k-source"); if (el) el.textContent = t; };
@@ -279,7 +277,7 @@
       <section id="k-sheet" class="k-sheet-panel" aria-label="動いている仕事">
         <button id="k-sheet-handle" class="k-handle" type="button" aria-expanded="false"><span class="k-grip" aria-hidden="true"></span><span id="k-sheet-title">動いている仕事</span></button>
         <div class="k-sheet-body"><div id="k-panel" class="k-panel"></div>
-          <div class="k-foot"><button type="button" data-k="demo" id="k-demo">▶ 動きを見る（お試し）</button><span id="k-source" class="k-source"></span><span id="k-auth" class="k-auth"></span></div></div>
+          <div class="k-foot"><span id="k-source" class="k-source"></span><span id="k-auth" class="k-auth"></span></div></div>
       </section>
       <div id="k-shade" class="k-shade" hidden></div>
       <aside id="k-drawer" class="k-drawer" aria-label="作業中のチャット" aria-hidden="true">
@@ -318,7 +316,6 @@
       }
       else if (k === "login") supa?.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } });
       else if (k === "logout") { b.closest("dialog")?.close(); await supa?.auth.signOut(); live = false; load(); }
-      else if (k === "demo") toggleDemo();
     });
     $("k-shade").addEventListener("click", () => setDrawer(false));
     $("k-sheet-handle").addEventListener("click", () => setSheet(!$("k-sheet").classList.contains("is-open")));
@@ -355,15 +352,6 @@
     }, { passive: true });
     load();
     setInterval(() => { if (isOn()) load(); }, 30000);
-  }
-
-  async function toggleDemo() {
-    if (demoTimer) { clearInterval(demoTimer); demoTimer = null; $("k-demo").textContent = "▶ 動きを見る（お試し）"; return load(); }
-    const demo = await (await fetch("kinako/demo.json", { cache: "no-store" })).json();
-    let i = 0;
-    const step = () => { board = { ...demo.scenes[i % demo.scenes.length], chats: demo.chats, limits: demo.limits }; setSource(`お試し ${i % demo.scenes.length + 1}/${demo.scenes.length}`); i++; drawRoom(); };
-    step(); demoTimer = setInterval(step, 6000);
-    $("k-demo").textContent = "■ お試しを止める";
   }
 
   // ---------- 本体の描画のあとに呼ばれる ----------
