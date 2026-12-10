@@ -176,7 +176,7 @@ body.k-chat-open::after { content: ""; position: fixed; inset: 0; background: #3
 .k-member.k-kinako[data-center]:not(.is-walking):not([data-state="help"]) .k-sprite { animation: k-talk-soft 1.8s ease-in-out infinite; }
 @keyframes k-talk-soft { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.006, .994); } }
 /* おもちの衣装（衣装画像はミッケの体より上と左右に広いキャンバス。ミッケの体は 700x700 の (100,282) に来る） */
-.k-sprite img.k-costume { left: -20%; top: -67.46%; height: 167.46%; width: auto; pointer-events: none; }
+.k-sprite img.k-costume { left: -20%; top: -67.46%; height: 167.46%; width: auto; max-width: none; pointer-events: none; }
 .k-badge { position: absolute; right: -4%; bottom: 6%; width: 24%; height: auto; filter: drop-shadow(0 1px 1px #0002); pointer-events: none; }
 .k-face .k-badge { display: none; }
 .mascot .k-badge { width: 18%; right: 2%; bottom: 8%; z-index: 2; }
