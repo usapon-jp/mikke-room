@@ -841,3 +841,6 @@ legend { font-size: 12px; font-weight: 500; }
 .routine-record-steps ul { display: grid; gap: 4px; padding-inline-start: 14px; margin-block: 4px 0; }
 .routine-record-steps li { font-size: 12px; overflow-wrap: anywhere; }
 .routine-record-steps li > small { display: inline; margin-inline-start: 4px; }
+
+.routine-session-actions > button { padding-inline: 8px; white-space: nowrap; }
+.routine-cancel-actions { margin-top: 12px; }

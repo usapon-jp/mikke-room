@@ -270,6 +270,7 @@ function startRoutine(routine, now) {
 function clearRoutineRun() {
   const routine = state.routineRun?.routine;
   state.routineRun = null;
+  if (byId("editor").open && byId("routine-cancel-warning")) byId("editor").close();
   syncSessionBgm();
   removeUnusedRoutineVideos(routine);
 }
@@ -299,31 +300,54 @@ function upcomingRoutineSteps(run) {
   return upcoming;
 }
 
-function advanceStep(now) {
+function advanceStep(now, skip = false) {
   const run = state.routineRun;
   const completed = run.routine.steps[run.index];
-  if (run.end == null) return;
-  const planned = completed.minutes * minute;
-  const duration = Math.max(0, now - (run.end - planned));
-  (run.completedSteps ??= []).push({ name: completed.name, duration, planned });
+  if (skip) {
+    (run.skipped ??= []).push(run.index);
+  } else {
+    if (run.end == null) return;
+    const planned = completed.minutes * minute;
+    const duration = Math.max(0, now - (run.end - planned));
+    (run.completedSteps ??= []).push({ name: completed.name, duration, planned });
+  }
+
   run.index = nextRoutineStepIndex(run);
   delete run.stepAuto;
   const step = run.routine.steps[run.index];
   if (step) {
     run.end = step.video ? null : now + step.minutes * minute;
     syncSessionBgm();
+    if (skip) byId("announcer").textContent = `${completed.name}を今回だけ飛ばしました。`;
+    return;
   }
-  else {
+
+  const steps = run.routine.steps.length - (run.skipped?.length ?? 0);
+  if (steps) {
+    const completedSteps = run.completedSteps;
     record({
-      id: run.id, type: "routine", name: run.routine.name, at: now,
-      steps: run.routine.steps.length - (run.skipped?.length ?? 0),
-      duration: run.completedSteps.reduce((sum, step) => sum + step.duration, 0),
-      completedSteps: run.completedSteps,
+      id: run.id, type: "routine", name: run.routine.name, at: now, steps,
+      duration: completedSteps?.reduce((sum, step) => sum + step.duration, 0),
+      completedSteps,
     });
-    clearRoutineRun();
-    byId("announcer").textContent = "ルーティンを完了しました。";
   }
+  clearRoutineRun();
+  byId("announcer").textContent = !skip ? "ルーティンを完了しました。" :
+    steps ? "最後の行動を飛ばし、ここまでの実績を記録しました。" : "ルーティンのすべての行動を飛ばしました。";
 }
+
+function confirmRoutineCancel(run) {
+  const editor = byId("editor");
+  if (editor.open) return;
+  editor.innerHTML = `<h2 id="editor-title">セットを中止しますか？</h2>
+    <p id="routine-cancel-warning" class="name-intro">今回ここまでにかかった時間と、完了した行動の実績は記録に残りません。</p>
+    <div class="actions routine-cancel-actions">
+      ${button("close-editor", "続ける", "primary", "", "autofocus")}
+      ${button("confirm-cancel-routine", "記録せず中止", "plain", "", `data-id="${escape(run.id)}"`)}
+    </div>`;
+  editor.showModal();
+}
+
 function routineReminder(now) {
   return state.routines.find(routine => routine.steps[0].video &&
     state.routineReminders?.[routine.id] === dateKey(now));
@@ -1283,7 +1307,12 @@ function renderRoutine() {
         </div>
       </div>
       <div class="session-footer">
-        <div class="actions">${auto || run.end == null ? "" : button("complete-step", finish, "primary", "check")}${button("cancel-routine", "中止")}${routineMusicButton(routine, step, index)}</div>
+        <div class="actions routine-session-actions">
+          ${auto || run.end == null ? "" : button("complete-step", finish, "primary", "check")}
+          ${button("routine-skip-current", "スキップ", "secondary", "", `data-id="${escape(run.id)}" data-index="${index}" aria-label="${escape(step.name)}を今回だけスキップ"`)}
+          ${button("cancel-routine", "中止", "plain", "", `data-id="${escape(run.id)}" aria-label="ルーティンセットを中止"`)}
+          ${routineMusicButton(routine, step, index)}
+        </div>
         ${step.video ? `<div class="actions">${button("replay-routine-video", run.end == null ? "動画を開いて始める" : step.video.url ? "動画リンクを開く" : "動画を再生", "secondary", "play")}
           ${run.end == null ? button("start-step-without-video", "動画なしで始める", "plain") : ""}</div>` : ""}
         ${renderRoutineAgenda(run, upcoming)}
@@ -1957,7 +1986,18 @@ document.addEventListener("click", event => {
       if (run?.end != null && !stepAuto(run)) advanceStep(now);
       break;
     }
-    case "cancel-routine": clearRoutineRun(); break;
+    case "routine-skip-current": {
+      const run = state.routineRun;
+      if (run?.id === id && run.index === Number(index)) advanceStep(now, true);
+      break;
+    }
+    case "cancel-routine":
+      if (state.routineRun?.id === id) confirmRoutineCancel(state.routineRun);
+      return;
+    case "confirm-cancel-routine":
+      if (state.routineRun?.id !== id) return;
+      clearRoutineRun();
+      break;
     case "sleep-log": {
       const name = id === "bed" ? "おやすみ" : "おはよう";
       if (!state.records.some(item => item.type === id && now - item.at < 1000)) record({ id: uid(), type: id, name, at: now });
