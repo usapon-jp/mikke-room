@@ -844,3 +844,7 @@ legend { font-size: 12px; font-weight: 500; }
 
 .routine-session-actions > button { padding-inline: 8px; white-space: nowrap; }
 .routine-cancel-actions { margin-top: 12px; }
+
+/* リボンを下にスライドで、おはぎモードの切り替え（合言葉を入れた端末だけ） */
+.brand-medallion.can-swipe { touch-action: none; position: relative; }
+.brand-medallion.can-swipe::after { content: ""; position: absolute; left: 50%; bottom: 3px; width: 12px; height: 3px; margin-left: -6px; border-radius: 2px; background: currentColor; opacity: .35; }

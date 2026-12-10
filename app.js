@@ -791,6 +791,25 @@ document.addEventListener("pointerup", endRoomPointer);
 // 1本指で押さえて動かし、押さえたまま2本目の指（部屋のどこでも）を広げる・つまむと大きさが変わる。
 // 部屋全体の2本指ズームより先に受け取るため capture で拾う。模様替え中と座っているときは動かさない
 let mascotDrag = null;
+// リボンのボタンを下にスライド → ふつうのおへや ⇄ おはぎモード（合言葉を入れた端末だけ）
+let ribbonSwipe = null, ignoreRibbonClickUntil = 0;
+document.addEventListener("pointerdown", event => {
+  if (!event.target.closest?.(".brand-medallion") || !state.settings.kinakoUnlocked) return;
+  ribbonSwipe = { id: event.pointerId, x: event.clientX, y: event.clientY };
+}, true);
+document.addEventListener("pointerup", event => {
+  const swipe = ribbonSwipe;
+  if (!swipe || swipe.id !== event.pointerId) return;
+  ribbonSwipe = null;
+  const dx = event.clientX - swipe.x, dy = event.clientY - swipe.y;
+  if (dy < 30 || Math.abs(dx) > 45) return;
+  ignoreRibbonClickUntil = Date.now() + 500;
+  state.settings.kinakoMode = !state.settings.kinakoMode;
+  greeting = state.settings.kinakoMode ? "おはぎモードにしたよ。" : "いつものおへやに戻ったよ。";
+  roomMessageUntil = Date.now() + roomTextDuration;
+  commitAndRender();
+}, true);
+document.addEventListener("pointercancel", () => { ribbonSwipe = null; }, true);
 document.addEventListener("pointerdown", event => {
   const mascot = event.target.closest?.("#room .mascot");
   if (!mascotDrag) {
@@ -872,7 +891,7 @@ function render() {
   app.classList.toggle("is-session", inSession);
   app.classList.toggle("is-home", page === "home");
   byId("header").hidden = inSession || page === "shop";
-  byId("header").innerHTML = page === "shop" ? "" : decorating ? decorToolbar() : `<div class="brand">${button("open-settings", "", "brand-medallion", "ribbon", 'aria-label="お名前とおへやの設定"')}${page === "home" ? "" : escape(roomName())}</div>
+  byId("header").innerHTML = page === "shop" ? "" : decorating ? decorToolbar() : `<div class="brand">${button("open-settings", "", `brand-medallion${state.settings.kinakoUnlocked ? " can-swipe" : ""}`, "ribbon", `aria-label="お名前とおへやの設定${state.settings.kinakoUnlocked ? "（下にスライドで、おはぎモードの切り替え）" : ""}"`)}${page === "home" ? "" : escape(roomName())}</div>
     ${button("navigate", `<strong id="total">${pointBalance()}</strong> pt`, "points", "star", 'data-page="shop" aria-label="ポイント交換所を開く"')}`;
   const nav = byId("nav");
   document.documentElement.dataset.theme = roomTheme();
@@ -1920,6 +1939,7 @@ document.addEventListener("click", event => {
     handleBgmAction(action, id, index);
     return;
   }
+  if (action === "open-settings" && Date.now() < ignoreRibbonClickUntil) return;
   if (action === "reset-mascot-place") {
     delete state.settings.mascotPlace;
     byId("editor").close();
