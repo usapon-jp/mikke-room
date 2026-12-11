@@ -345,10 +345,17 @@
       if (changed) localStorage.setItem(REACT_KEY, JSON.stringify(mine));
     }
     async function react(id, emoji) {
-      const mine = myReacts();
+      const mine = myReacts(), had = id in mine, before = mine[id];
       mine[id] = emoji; localStorage.setItem(REACT_KEY, JSON.stringify(mine));
       hidePicker(); draw(false);
-      if (live) await supa.rpc("kinako_react", { p_message_id: id, p_emoji: emoji });
+      const { error } = live ? await supa.rpc("kinako_react", { p_message_id: id, p_emoji: emoji }) : { error: true };
+      if (!error) return;
+      // 届かなかったら元に戻して知らせる（届いていないリアクションを出しっぱなしにしない）
+      const now = myReacts();
+      if (had) now[id] = before; else delete now[id];
+      localStorage.setItem(REACT_KEY, JSON.stringify(now));
+      $("k-chat-sub").textContent = live ? "リアクションを送れませんでした。もう一度試してね" : "ログインするとリアクションできます";
+      draw(false);
     }
     function showPicker(msg) {
       const pick = $("k-react-pick"), id = msg.dataset.mid, now = reactsOf({ id, reactions: {} , ...all().find(m => m.id === id) }).fumio;
