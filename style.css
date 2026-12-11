@@ -923,3 +923,28 @@ legend { font-size: 12px; font-weight: 500; }
 .icon-help-mark .kind-stamp-img { width: 36px; height: 36px; }
 .icon-help-mark .kind-stamp-none { width: 24px; height: 24px; }
 .icon-help-stamp { width: 36px; min-height: 36px; padding: 0; place-items: center; }
+
+/* きょうの記録に書き足す */
+.done-add { display: grid; gap: 6px; margin: 6px 0 4px; }
+.done-add input[name="done-name"] { width: 100%; }
+.done-add-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.done-add-kind { display: inline-flex; align-items: center; gap: 3px; padding: 3px 8px 3px 4px; border: 1px solid var(--line); border-radius: 14px; font-size: 11px; cursor: pointer; background: var(--paper); }
+.done-add-kind input { position: absolute; opacity: 0; pointer-events: none; }
+.done-add-kind .kind-stamp-img { width: 24px; height: 24px; }
+.done-add-kind:has(input:checked) { background: var(--selected); border-color: var(--edge, var(--line)); }
+.done-add-kind:has(input:focus-visible) { outline: 3px solid var(--mark); outline-offset: 2px; }
+.done-add-row .primary { margin-left: auto; }
+/* 月のカレンダー */
+.calendar-card .section-head h2 { flex: 1; text-align: center; }
+.calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin-top: 8px; }
+.calendar-weekday { text-align: center; font-size: 10px; color: var(--sub); }
+.calendar-cell { display: grid; grid-template-rows: auto 1fr; align-content: start; justify-items: center; min-height: 58px; padding: 3px 1px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink); }
+.calendar-cell.empty { border: 0; background: none; }
+.calendar-cell.today { border-color: var(--mark); border-width: 2px; }
+.calendar-cell.has-stamps { background: var(--wash); }
+.calendar-date { font-size: 11px; line-height: 1.2; }
+.calendar-stamps { display: flex; flex-wrap: wrap; justify-content: center; gap: 1px; margin-top: 2px; }
+.calendar-stamps img { width: 13px; height: 13px; }
+.calendar-stamps small { font-size: 9px; line-height: 13px; }
+.done-add-kind, .kind-pick label { position: relative; overflow: hidden; }
+.done-add-kind input, .kind-pick input { width: 1px; height: 1px; left: 0; top: 0; }
