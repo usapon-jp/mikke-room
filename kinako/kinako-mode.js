@@ -399,7 +399,7 @@
         html += mine.map(bubble).join("") || (t?.help ? "" : `<p class="k-empty">この仕事の会話はまだありません。ここで話すと、おはぎがこの仕事のこととして受け取ります。</p>`);
       } else {
         $("k-chat-title").textContent = "おはぎ";
-        $("k-chat-sub").textContent = live ? "" : "Googleでログインすると話せます";
+        $("k-chat-sub").textContent = "";
         const groups = new Map();
         for (const m of list) if (m.task_id) groups.set(m.task_id, [...(groups.get(m.task_id) || []), m]);
         // 返事が要る仕事は、会話がなくてもカードで出す
@@ -416,6 +416,7 @@
         if (rest.length) html += rest.map(([id, g]) => threadCard(id, g)).join("");
         if (!html) html = `<p class="k-empty">おはぎに、なんでも話しかけてね。お願い・思いつき・写真もOK。</p>`;
       }
+      if (!live) html += `<div class="k-relogin"><p>Googleのログインが切れています。もう一度ログインすると、おはぎと話せます。</p><button type="button" data-k="login" class="k-login">Googleでログイン</button></div>`;
       const waiting = list.some(m => m.pending && !m.failed && (view ? m.task_id === view : true));
       if (waiting) html += `<div class="k-msg is-ohagi is-typing"><span class="k-face k-mochi"><span class="k-sprite">${sprite(MEMBERS[0], false)}</span></span><div class="k-text"><i></i><i></i><i></i></div></div>`;
       if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; fillMedia(box); if (stick || near) box.scrollTop = box.scrollHeight; }
@@ -453,7 +454,7 @@
     async function send() {
       const box = $("k-chat-text"), text = box.value.trim();
       if (!text && !files.length) return;
-      if (!live) { $("k-chat-sub").textContent = "Googleでログインすると話せます"; return; }
+      if (!live) { draw(true); return; }
       const id = uid(), at = new Date().toISOString(), picked = files;
       const msg = { id, at, from: "user", text, task_id: view || undefined, files: picked.map(f => ({ name: f.name, type: f.type, local_url: f.url })) };
       setPending([...pending(), msg]);
@@ -557,6 +558,7 @@
     live = false;
     board = { tasks: [] };   // ログインしていない時は、何も見せない
     setSource("");
+    chat.refresh();
     if (isOn()) drawRoom();
   }
   const setSource = t => { const el = $("k-source"); if (el) el.textContent = t; };
@@ -617,7 +619,7 @@
         $("k-members-sheet").showModal();
       }
       else if (k === "login") supa?.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } });
-      else if (k === "logout") { b.closest("dialog")?.close(); await supa?.auth.signOut(); live = false; load(); }
+      else if (k === "logout") { b.closest("dialog")?.close(); await supa?.auth.signOut({ scope: "local" }); live = false; load(); }   // この端末のミッケのおへやだけログアウト（ほかのアプリは巻き込まない）
     });
     $("k-shade").addEventListener("click", () => setDrawer(false));
     bindPlaceGestures();
@@ -686,6 +688,7 @@
     const q = new URLSearchParams(location.search);
     load().then(() => { if (q.get("ohagi")) { chat.open(q.get("task") || null); q.delete("ohagi"); q.delete("task"); history.replaceState(null, "", location.pathname + (q.size ? `?${q}` : "") + location.hash); } });
     setInterval(() => { if (isOn() && (!chat.isOpen || document.hidden)) load(); }, 30000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && isOn()) load(); });   // アプリに戻った時に、すぐ読み直す（ログインも更新される）
     setInterval(() => { if (isOn() && chat.isOpen && !document.hidden) load(); }, 8000);   // 話している間は早めに返事を見に行く
   }
 
