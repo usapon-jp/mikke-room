@@ -214,3 +214,13 @@ body.k-chat-open::after { content: ""; position: fixed; inset: 0; background: #3
 .k-relogin { align-self: center; text-align: center; background: white; border: 1px solid var(--k-line); border-radius: 14px; padding: 12px 14px; font-size: 13px; }
 .k-relogin p { margin: 0 0 8px; }
 .k-relogin .k-login { font: inherit; font-weight: bold; background: white; border: 1px solid var(--k-accent); color: var(--k-accent); border-radius: 999px; padding: 7px 16px; }
+/* リアクション */
+.k-msg[data-mid] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.k-reacts { display: flex; gap: 4px; margin-top: 4px; }
+.k-msg.is-me .k-reacts { justify-content: flex-end; }
+.k-react { min-height: 0; min-width: 0; height: auto; box-shadow: none; font: inherit; font-size: 14px; line-height: 1; background: white; border: 1px solid var(--k-line); border-radius: 999px; padding: 3px 7px; }
+.k-react.is-mine { border-color: var(--k-accent); background: #fff1e8; cursor: pointer; }
+.k-react-pick { position: absolute; z-index: 2; display: flex; gap: 2px; background: white; border: 1px solid var(--k-line); border-radius: 999px; padding: 4px 6px; box-shadow: 0 4px 14px #3a281a26; }
+.k-react-pick[hidden] { display: none; }
+.k-react-pick button { min-height: 0; min-width: 0; box-shadow: none; font-size: 22px; line-height: 1; border: 0; background: none; padding: 5px; border-radius: 50%; cursor: pointer; }
+.k-react-pick button.is-on { background: #fde3d3; }
