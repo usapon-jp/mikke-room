@@ -1046,6 +1046,7 @@ document.addEventListener("pointermove", event => {
     drag.s = limit(drag.s0 * pointerSpread() / drag.d0, .4, 2.5);
     drag.el.style.width = `${31 * drag.s}%`;
     roomDepth();
+    placeBubble();
     return;
   }
   const dx = event.clientX - drag.p0.x, dy = event.clientY - drag.p0.y;
@@ -1055,6 +1056,7 @@ document.addEventListener("pointermove", event => {
   drag.ny = limit(drag.y + dy / drag.rect.height * 100, 25, 100);
   setLayerPosition(drag.el, { x: drag.nx, y: drag.ny });
   roomDepth();
+  placeBubble();
 }, true);
 function endMascotPointer(event) {
   const drag = mascotDrag;
@@ -1072,6 +1074,7 @@ function endMascotPointer(event) {
   state.settings.mascotPlace = { x: drag.nx ?? drag.x, y: drag.ny ?? drag.y, s: drag.s };
   Object.assign(mikkePosition, { x: state.settings.mascotPlace.x, y: state.settings.mascotPlace.y });
   save();
+  placeBubble();
 }
 document.addEventListener("pointerup", endMascotPointer, true);
 document.addEventListener("pointercancel", endMascotPointer, true);
