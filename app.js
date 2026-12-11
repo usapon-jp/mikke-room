@@ -732,6 +732,20 @@ function updateRoom(now) {
   room.querySelector(".scene-title").classList.toggle("tucked", now >= roomIntroUntil);
   room.querySelector(".bubble").classList.toggle("tucked", now >= roomMessageUntil);
 }
+// 吹き出しは、キャラの頭の上に出す（キャラの大きさや置き場所が変わっても顔にかぶらない）
+function placeBubble() {
+  const bubble = byId("greeting"), mascot = document.querySelector("#room .mascot");
+  const box = bubble?.offsetParent;
+  if (!bubble || !mascot || !box) return;
+  const area = box.getBoundingClientRect(), head = mascot.getBoundingClientRect();
+  if (!area.height || !head.height) return;
+  const half = bubble.offsetWidth / 2, x = head.left + head.width / 2 - area.left;
+  bubble.style.left = `${Math.max(half + 6, Math.min(area.width - half - 6, x))}px`;
+  bubble.style.top = `${Math.max(6, head.top - area.top - bubble.offsetHeight - 10)}px`;
+  bubble.style.bottom = "auto";
+}
+addEventListener("resize", () => requestAnimationFrame(placeBubble));
+addEventListener("load", placeBubble, true);   // キャラの画像が読み込めたら位置を合わせ直す
 function applyRoomView() {
   const room = byId("room");
   if (!room) return;
@@ -780,7 +794,7 @@ function followRoomView(room) {
   mascot.classList.add("following");
   Object.assign(mikkePosition, next);
   setLayerPosition(mascot, mikkePosition);
-  followTimeout = setTimeout(() => { mascot.classList.remove("following"); roomDepth(); }, 950);
+  followTimeout = setTimeout(() => { mascot.classList.remove("following"); roomDepth(); placeBubble(); }, 950);
 }
 function pairGeometry(room) {
   const [first, second] = [...roomPointers.values()].slice(0, 2);
@@ -1107,6 +1121,7 @@ function render() {
   applyRoomView();
   positionGuide();
   globalThis.kinakoMode?.afterRender(page);
+  requestAnimationFrame(placeBubble);
   roomDepth();
 }
 function renderHome() {

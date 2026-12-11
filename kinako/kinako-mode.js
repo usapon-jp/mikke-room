@@ -254,6 +254,7 @@
         bubble.innerHTML = `<span class="k-who">${esc(nameOf(talk.who))}</span>${talk.text}${talk.task ? `<span class="k-more">つづきを見る ›</span>` : ""}` +
           (talk.ask ? `<br><button class="k-ok" type="button" data-ok="${esc(talk.ask.id)}" data-act="${ASK[talk.ask.status].action}">${ASK[talk.ask.status].label}</button>` : "");
         bubble.querySelector(".k-ok")?.addEventListener("click", e => sendOk(e.currentTarget.dataset.ok, e.currentTarget.dataset.act));
+        if (typeof placeBubble === "function") requestAnimationFrame(placeBubble);   // 中身が変わったら、頭の上に置き直す
       }
     }
     drawPanel();
