@@ -1735,12 +1735,13 @@ function renderStamps() {
   return `<section class="card stamp-card" aria-labelledby="stamp-title">
     <div class="section-head"><h2 id="stamp-title">${icon("star")} できたスタンプ</h2><div class="section-head-buttons"><small>この1週間</small>${button("icon-help", "?", "icon-button help-button", "", 'aria-label="印の意味" title="印の意味"')}</div></div>
     <p class="hint">「習慣」にした行動だけ、ここでスタンプがたまります。ルーティンを消しても、スタンプは残ります。</p>
-    ${state.routines.map(routine => {
+    ${state.routines.filter(routine => !state.settings.hiddenRoutineStamps?.includes(routine.id)).map(routine => {
       const routineKey = routineStampKey(routine.id);
       const doneToday = hasStamp(today, routineKey);
       return `<div class="stamp-group">
         <div class="stamp-row stamp-routine">
-          <div class="stamp-name"><strong>${escape(routine.name)}</strong><small>${countOf(routineKey)}回 / 7日 ${streakLabel(routineKey)}</small></div>
+          <div class="stamp-name"><strong>${escape(routine.name)}</strong><small>${countOf(routineKey)}回 / 7日 ${streakLabel(routineKey)}</small>
+            ${button("hide-routine-stamps", "ここから外す", "plain stamp-kind-button", "", `data-id="${escape(routine.id)}" aria-label="${escape(routine.name)}をできたスタンプから外す"`)}</div>
           ${button("routine-done-today", doneToday ? "きょうできた！" : "きょうできた", doneToday ? "primary stamp-done-button" : "secondary stamp-done-button", doneToday ? "check" : "",
             `data-id="${escape(routine.id)}" aria-pressed="${doneToday}" aria-label="${escape(routine.name)}がきょうできた"`)}
         </div>
@@ -1760,9 +1761,14 @@ function renderOnceTasks(days) {
   const today = days.at(-1).key;
   const groups = ["todo", "wish"].map(kind => [kind, namesOfKind(kind, [today])])
     .filter(([, names]) => names.length);
-  if (!groups.length) return "";
   return `<section class="card stamp-card" aria-labelledby="once-title">
     <div class="section-head"><h2 id="once-title">${icon("check")} きょうの記録</h2><small>一回できたらおしまい</small></div>
+    <form class="done-add" data-form="add-done">
+      <label class="done-add-name"><span class="sr-only">きょうできたこと</span><input name="done-name" maxlength="35" required placeholder="きょうできたことを書き足す"></label>
+      <div class="done-add-row" role="radiogroup" aria-label="仕分け">${["todo", "wish", "habit"].map((kind, index) =>
+        `<label class="done-add-kind"><input type="radio" name="done-kind" value="${kind}" ${index === 0 ? "checked" : ""}>${kindStampImage(kind)}<span>${stepKinds[kind].label}</span></label>`).join("")}
+      <button type="submit" class="primary">${icon("plus")}追加</button></div>
+    </form>
     ${groups.map(([kind, names]) => `<h3 class="once-heading">${kindStampImage(kind)} ${stepKinds[kind].label}</h3>
     <div class="list">${names.map(name => {
       const stepKey = stepStampKey(name);
@@ -1774,6 +1780,69 @@ function renderOnceTasks(days) {
           `data-id="${escape(stepKey)}" data-index="0" data-kind="step" aria-pressed="${done}" aria-label="${escape(name)}がきょうできた"`)}</div>`;
     }).join("")}</div>`).join("")}
   </section>`;
+}
+// 月のカレンダー: 日ごとに、できた習慣・ToDo・やりたいことのスタンプを並べる
+let calendarOffset = 0;
+function dayItems(day) {
+  const items = { habit: [], todo: [], wish: [], routine: [] };
+  for (const stampKey of state.stamps?.[day] ?? []) {
+    if (stampKey.startsWith("r:")) {
+      const routine = state.routines.find(item => item.id === stampKey.slice(2));
+      const done = state.records.find(entry => entry.type === "routine" && entry.routineId === stampKey.slice(2) && dateKey(entry.at) === day);
+      items.routine.push(routine?.name ?? done?.name ?? "ルーティン");
+      continue;
+    }
+    const name = stampKey.slice(2);
+    const kind = kindOfName(name);
+    if (items[kind]) items[kind].push(name);
+  }
+  return items;
+}
+function renderCalendar() {
+  const now = new Date();
+  const first = new Date(now.getFullYear(), now.getMonth() + calendarOffset, 1, 12);
+  const year = first.getFullYear();
+  const month = first.getMonth();
+  const lead = (first.getDay() + 6) % 7;
+  const length = new Date(year, month + 1, 0).getDate();
+  const today = dateKey(Date.now());
+  const cells = [];
+  for (let index = 0; index < lead; index++) cells.push('<span class="calendar-cell empty"></span>');
+  for (let date = 1; date <= length; date++) {
+    const day = dateKey(new Date(year, month, date, 12));
+    const items = dayItems(day);
+    const marks = ["habit", "todo", "wish"].flatMap(kind => items[kind].map(() => kind));
+    const shown = marks.slice(0, 6);
+    const total = marks.length + items.routine.length;
+    cells.push(`<button type="button" class="calendar-cell${day === today ? " today" : ""}${total ? " has-stamps" : ""}" data-action="calendar-day" data-id="${day}"
+      aria-label="${month + 1}月${date}日 ${total ? `できたこと${marks.length}つ` : "記録なし"}">
+      <span class="calendar-date">${date}</span>
+      <span class="calendar-stamps" aria-hidden="true">${shown.map(kind => `<img src="assets/stamp-${kind}.png" alt="">`).join("")}${marks.length > shown.length ? `<small>+${marks.length - shown.length}</small>` : ""}</span>
+    </button>`);
+  }
+  return `<section class="card calendar-card" aria-labelledby="calendar-title">
+    <div class="section-head">
+      ${iconButton("calendar-move", "前の月", "back", 'data-index="-1"')}
+      <h2 id="calendar-title">${year}年${month + 1}月</h2>
+      ${iconButton("calendar-move", "次の月", "back", `data-index="1" ${calendarOffset >= 0 ? "disabled" : ""} style="transform: scaleX(-1)"`)}
+    </div>
+    <div class="calendar-grid">${weekdays.map(day => `<span class="calendar-weekday">${day}</span>`).join("")}${cells.join("")}</div>
+    <p class="hint">日付を押すと、その日にできたことが見られます。</p>
+  </section>`;
+}
+function calendarDayDetail(day) {
+  const [year, month, date] = day.split("-").map(Number);
+  const items = dayItems(day);
+  const editor = byId("editor");
+  const groups = [["habit", "習慣"], ["todo", "ToDo"], ["wish", "やりたいこと"]].filter(([kind]) => items[kind].length);
+  editor.innerHTML = `<h2 id="editor-title">${month}月${date}日（${weekdays[(new Date(year, month - 1, date).getDay() + 6) % 7]}）にできたこと</h2>
+    ${groups.length || items.routine.length ? `${groups.map(([kind, label]) => `<h3 class="once-heading">${kindStampImage(kind)} ${label}</h3>
+      <div class="list">${items[kind].map(name => `<div class="row"><span>${escape(name)}</span>
+        ${button("remove-day-stamp", "外す", "plain stamp-kind-button", "", `data-id="${escape(stepStampKey(name))}" data-index="${day}" aria-label="${escape(name)}のスタンプを外す"`)}</div>`).join("")}</div>`).join("")}
+      ${items.routine.length ? `<h3 class="once-heading">${icon("routine")} ルーティン</h3><div class="list">${items.routine.map(name => `<div class="row"><span>${escape(name)}</span></div>`).join("")}</div>` : ""}`
+      : '<p class="empty">この日の記録はありません。</p>'}
+    <div class="actions">${button("close-editor", "閉じる", "primary")}</div>`;
+  if (!editor.open) editor.showModal();
 }
 function renderRecords() {
   const focus = state.records.filter(item => item.type === "focus");
@@ -1789,6 +1858,7 @@ function renderRecords() {
       <div><small>ルーティン完了</small><strong>${entries.filter(item => item.type === "routine").length} <small>回</small></strong></div>
     </section>
     ${renderStamps()}
+    ${renderCalendar()}
     <section class="card"><div class="section-head"><h2>これまでの記録</h2></div>
       ${entries.length ? `<div class="list">${entries.map(entry => {
         const type = types[entry.type];
@@ -1973,6 +2043,7 @@ function routineEditor(routine, focusIndex) {
       ${button("routine-use-now", "現在時刻", "plain")}
     </div>
     <label class="inline-check"><input type="checkbox" name="scheduled" ${routine.scheduled ? "checked" : ""}>画面を開いているとき、設定時刻にお知らせ・開始</label>
+    <label class="inline-check"><input type="checkbox" name="show-stamps" ${state.settings.hiddenRoutineStamps?.includes(routine.id) ? "" : "checked"}>記録の「できたスタンプ」に出す</label>
     <details class="routine-option routine-notification-options">
       <summary>スマホ・腕時計の通知</summary>
       <p class="hint">アプリを表示中に開始時刻を迎えると、スマホに通知します。Garminへの転送はGarmin Connectで設定します。</p>
@@ -2324,11 +2395,35 @@ document.addEventListener("click", event => {
     if (!routine) return;
     state.routines = state.routines.filter(item => item !== routine);
     delete state.routineReminders?.[id];
+    state.settings.hiddenRoutineStamps = state.settings.hiddenRoutineStamps?.filter(item => item !== id);
     if (routineChoice === id) routineChoice = state.routines[0]?.id;
     removeUnusedRoutineVideos(routine);
     byId("editor").close();
     byId("announcer").textContent = `${routine.name}を消しました。`;
     commitAndRender();
+    return;
+  }
+  if (action === "hide-routine-stamps") {
+    state.settings.hiddenRoutineStamps = [...new Set([...(state.settings.hiddenRoutineStamps ?? []), id])];
+    byId("announcer").textContent = "できたスタンプから外しました。ルーティンの編集画面で戻せます。";
+    commitAndRender();
+    return;
+  }
+  if (action === "calendar-day") {
+    calendarDayDetail(id);
+    return;
+  }
+  if (action === "remove-day-stamp") {
+    removeStamp(index, id);
+    save();
+    calendarDayDetail(index);
+    render();
+    return;
+  }
+  if (action === "calendar-move") {
+    calendarOffset = Math.min(0, calendarOffset + Number(index));
+    render();
+    byId("main").querySelector(`[data-action="calendar-move"][data-index="${index}"]`)?.focus({ preventScroll: true });
     return;
   }
   if (action === "icon-help") {
@@ -2625,6 +2720,17 @@ document.addEventListener("submit", async event => {
     }
     return;
   }
+  if (kind === "add-done") {
+    const name = splitKindStamp(data.get("done-name")).name;
+    if (!name) return;
+    const doneKind = splitKindStamp(data.get("done-name")).kind ?? data.get("done-kind") ?? "todo";
+    rememberKind(name, doneKind);
+    addStamp(dateKey(Date.now()), stepStampKey(name));
+    byId("announcer").textContent = `${name}を、きょうの記録に書き足しました。`;
+    cheer();
+    commitAndRender();
+    return;
+  }
   if (kind === "sleep") {
     state.sleep = { bed: data.get("bed"), wake: data.get("wake") };
     save();
@@ -2672,6 +2778,10 @@ document.addEventListener("submit", async event => {
       return { ...step, name: parsed.name || step.name.trim(), minutes: Number(step.minutes), kind: kind === "none" ? undefined : kind };
     });
     for (const step of draft.steps) rememberKind(step.name, step.kind ?? "none");
+    const hidden = new Set(state.settings.hiddenRoutineStamps ?? []);
+    if (form.querySelector('[name="show-stamps"]')?.checked) hidden.delete(draft.id);
+    else hidden.add(draft.id);
+    state.settings.hiddenRoutineStamps = [...hidden];
     if (!draft.steps.length) draft.steps.push({ id: uid(), name: draft.name, minutes: 1, auto: false });
     const editor = byId("editor");
     if (editor.dataset.routineBusy) return;
