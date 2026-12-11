@@ -752,10 +752,10 @@ function applyRoomView() {
       y: parseFloat(cushion.style.getPropertyValue("--layer-y")),
     });
   } else {
-    setLayerPosition(mascot, state.settings.mascotPlace || mikkePosition);
+    setLayerPosition(mascot, mascotPlace() || mikkePosition);
   }
   // 指で決めた大きさ（座っているときは元の大きさ）
-  mascot.style.width = state.settings.mascotPlace?.s && !mascot.classList.contains("is-seated") ? `${31 * state.settings.mascotPlace.s}%` : "";
+  mascot.style.width = mascotPlace()?.s && !mascot.classList.contains("is-seated") ? `${31 * mascotPlace().s}%` : "";
   const table = room.querySelector(".room-table");
   if (table) table.style.setProperty("--table-wall-limit", `${tableWallLimit(table)}%`);
   for (const element of room.querySelectorAll("[data-furniture].room-decoration")) {
@@ -768,7 +768,7 @@ function applyRoomView() {
 }
 function followRoomView(room) {
   const mascot = room.querySelector(".mascot");
-  if (mascot.classList.contains("is-seated") || state.settings.mascotPlace) return;   // 指で置いた場所からは動かない
+  if (mascot.classList.contains("is-seated") || mascotPlace()) return;   // 指で置いた場所からは動かない
   const x = (room.clientWidth * .52 - roomView.x) / (room.clientWidth * roomView.scale) * 100;
   const y = (room.clientHeight * .73 - roomView.y) / (room.clientHeight * roomView.scale) * 100;
   const next = { x: limit(x, 24, 77), y: limit(y, 68, 90) };
@@ -777,7 +777,7 @@ function followRoomView(room) {
   mascot.classList.add("following");
   Object.assign(mikkePosition, next);
   setLayerPosition(mascot, mikkePosition);
-  followTimeout = setTimeout(() => mascot.classList.remove("following"), 950);
+  followTimeout = setTimeout(() => { mascot.classList.remove("following"); roomDepth(); }, 950);
 }
 function pairGeometry(room) {
   const [first, second] = [...roomPointers.values()].slice(0, 2);
@@ -941,6 +941,7 @@ document.addEventListener("pointermove", event => {
       drag.start.y + (event.clientY - drag.y) / (room.clientHeight * roomView.scale) * 100);
     setLayerPosition(drag.element, next);
     if (drag.id === "rose-dresser") moveDresserContents(room);
+    roomDepth();
   }
 });
 function endRoomPointer(event) {
@@ -969,6 +970,21 @@ document.addEventListener("pointerup", endRoomPointer);
 // 1本指で押さえて動かし、押さえたまま2本目の指（部屋のどこでも）を広げる・つまむと大きさが変わる。
 // 部屋全体の2本指ズームより先に受け取るため capture で拾う。模様替え中と座っているときは動かさない
 let mascotDrag = null;
+// おはぎモードでの、おはぎの最初の場所と大きさ（🎀の「もとに戻す」でここへ）
+const ohagiPlace = { x: 51.6, y: 80.8, s: 1.55 };
+const mascotPlace = () => state.settings.mascotPlace || (state.settings.kinakoMode ? ohagiPlace : null);
+// 奥行き：足元が下（手前）にあるものほど前に描く。机・いつもの子・おはぎ達で比べる
+function roomDepth() {
+  const art = document.querySelector("#room .room-art");
+  if (!art) return;
+  const box = art.getBoundingClientRect();
+  for (const el of art.querySelectorAll(".room-table, .mascot, .k-member")) {
+    const foot = el.matches(".k-member") ? el.querySelector(".k-sprite") : el.matches(".mascot") ? el.querySelector(".mikke-body") : null;
+    const bottom = (foot || el).getBoundingClientRect().bottom;
+    el.style.zIndex = 10 + Math.round((bottom - box.top) / (box.height || 1) * 1000);
+  }
+}
+globalThis.roomDepth = roomDepth;
 // リボンのボタンを下にスライド → ふつうのおへや ⇄ おはぎモード（合言葉を入れた端末だけ）
 let ribbonSwipe = null, ignoreRibbonClickUntil = 0;
 document.addEventListener("pointerdown", event => {
@@ -992,8 +1008,8 @@ document.addEventListener("pointerdown", event => {
   const mascot = event.target.closest?.("#room .mascot");
   if (!mascotDrag) {
     if (!mascot || decorating || mascot.classList.contains("is-seated") || document.querySelector(".k-member.is-dragging")) return;
-    const place = state.settings.mascotPlace || mikkePosition;
-    mascotDrag = { el: mascot, pts: new Map(), moved: false, rect: mascot.parentElement.getBoundingClientRect(), x: place.x, y: place.y, s: state.settings.mascotPlace?.s || 1 };
+    const place = mascotPlace() || mikkePosition;
+    mascotDrag = { el: mascot, pts: new Map(), moved: false, rect: mascot.parentElement.getBoundingClientRect(), x: place.x, y: place.y, s: place.s || 1 };
   } else if (mascotDrag.pts.size >= 2) return;
   mascotDrag.pts.set(event.pointerId, { x: event.clientX, y: event.clientY });
   if (mascotDrag.pts.size === 1) mascotDrag.p0 = { x: event.clientX, y: event.clientY };
@@ -1012,6 +1028,7 @@ document.addEventListener("pointermove", event => {
   if (drag.pts.size >= 2) {
     drag.s = limit(drag.s0 * pointerSpread() / drag.d0, .4, 2.5);
     drag.el.style.width = `${31 * drag.s}%`;
+    roomDepth();
     return;
   }
   const dx = event.clientX - drag.p0.x, dy = event.clientY - drag.p0.y;
@@ -1020,6 +1037,7 @@ document.addEventListener("pointermove", event => {
   drag.nx = limit(drag.x + dx / drag.rect.width * 100, 5, 95);
   drag.ny = limit(drag.y + dy / drag.rect.height * 100, 25, 100);
   setLayerPosition(drag.el, { x: drag.nx, y: drag.ny });
+  roomDepth();
 }, true);
 function endMascotPointer(event) {
   const drag = mascotDrag;
@@ -1086,6 +1104,7 @@ function render() {
   applyRoomView();
   positionGuide();
   globalThis.kinakoMode?.afterRender(page);
+  roomDepth();
 }
 function renderHome() {
   const active = state.presetRun || state.stopwatch;

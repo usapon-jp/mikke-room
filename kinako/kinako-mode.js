@@ -22,7 +22,10 @@
     ["reindeer", "トナカイ"], ["strawberry", "いちご"], ["crown", "おうかん"], ["beret", "ベレーとマフラー"], ["tophat", "シルクハットとマフラー"]];
   const SHAPES = [["mochi", "おもち"], ["kinako", "きなこ"], ["daikon", "だいこん"], ["bunny", "うさぎ"], ["girl", "女の子"]];
   const LOOKS_KEY = "kinako.room.looks";
-  const PLACE_KEY = "kinako.room.place";   // 指で動かした場所と大きさ { id: { x, y, s } }（%と倍率）
+  const PLACE_KEY = "kinako.room.place2";   // 指で動かした場所と大きさ { id: { x, y, h } }（%）
+  // 最初の場所。おはぎ以外はみんな同じ大きさ（HELPER_H × 姿ごとの倍率）
+  const HELPER_H = 6.6;
+  const DEFAULT_PLACE = { codex: { x: 21.8, y: 59.6 }, gemini: { x: 52.7, y: 56.6 }, luna: { x: 83.1, y: 57.7 }, claude: { x: 24.7, y: 90.8 }, kinako: { x: 80.5, y: 90.8 } };
   // 番頭はいつもの部屋のキャラ（着せ替えもそのまま）。ほかの子はまわりに座り、話す子は前に出てくる
   const FRONT = { x: 76, y: 96, h: 21 };
   const SIDE = [{ x: 13, y: 63, h: 11 }, { x: 87, y: 63, h: 11 }, { x: 16, y: 96, h: 14 }, { x: 84, y: 96, h: 14 }, { x: 37, y: 60, h: 9 }];
@@ -153,6 +156,7 @@
       e.stopPropagation();
       if (drag.pts.size >= 2) {
         drag.el.style.height = `${Math.max(4, Math.min(60, drag.h0 * dist() / drag.d0))}%`;
+        globalThis.roomDepth?.();
         return;
       }
       const dx = e.clientX - drag.p0.x, dy = e.clientY - drag.p0.y;
@@ -160,7 +164,7 @@
       drag.moved = true;
       drag.el.style.left = `${Math.max(3, Math.min(97, drag.x + dx / drag.rect.width * 100))}%`;
       drag.el.style.top = `${Math.max(20, Math.min(100, drag.y + dy / drag.rect.height * 100))}%`;
-      drag.el.style.zIndex = parseFloat(drag.el.style.top) > 90 ? 2 : 0;
+      globalThis.roomDepth?.();
     }, true);
     const up = e => {
       if (!drag?.pts.has(e.pointerId)) return;
@@ -174,7 +178,7 @@
       el.classList.remove("is-dragging");
       if (!moved) return;
       el.dataset.dragEnd = Date.now();
-      savePlace(id, { x: parseFloat(el.style.left), y: parseFloat(el.style.top), s: parseFloat(el.style.height) / (+el.dataset.baseH || parseFloat(el.style.height)) });
+      savePlace(id, { x: parseFloat(el.style.left), y: parseFloat(el.style.top), h: parseFloat(el.style.height) });
     };
     document.addEventListener("pointerup", up, true);
     document.addEventListener("pointercancel", up, true);
@@ -209,25 +213,24 @@
       }
       const s = states[m.id];
       const front = talk.focus === m.id;
-      const base = front ? FRONT : SIDE[side++] || SIDE[0];
+      const def = DEFAULT_PLACE[m.id];
+      const base = front ? FRONT : def ? { ...def, h: HELPER_H } : SIDE[side++] || SIDE[0];
       // 指で動かした子は、その場所と大きさで（前に出てきて話す間だけは前へ）
       const place = !front && places()[m.id];
-      const slot = place ? { x: place.x, y: place.y, h: base.h * (place.s || 1) } : base;
-      el.dataset.baseH = base.h * (SCALE[lookOf(m)] || 1);
+      const slot = place ? { x: place.x, y: place.y, h: place.h / (SCALE[lookOf(m)] || 1) } : base;
       if (drag?.el === el) continue;
       const moved = el.style.left && el.style.left !== `${slot.x}%`;
       // 前に出てきた子と重なる場所（右下）の子は、名札を隠して後ろに下がる
-      el.toggleAttribute("data-behind", Boolean(talk.focus && shown().has(talk.focus)) && !place && slot === SIDE[3]);
+      el.toggleAttribute("data-behind", false);
       el.style.left = `${slot.x}%`; el.style.top = `${slot.y}%`; el.style.height = `${slot.h * (SCALE[lookOf(m)] || 1)}%`;
       el.className = `k-member k-${lookOf(m)}${el.classList.contains("is-walking") ? " is-walking" : ""}`;
-      el.style.zIndex = front ? 3 : slot.y > 90 ? 2 : 0;
       el.toggleAttribute("data-center", front);
       el.toggleAttribute("data-stale", s.stale);
       el.dataset.state = s.state;
       el.setAttribute("aria-label", `${m.name}（${m.role}）: ${s.tag}`);
       const html = `<span class="k-sprite">${sprite(m, s.state === "idle")}</span>${s.state === "idle" ? '<span class="k-zzz">z</span>' : ""}<span class="k-tag">${esc(m.name)}・${esc(s.tag)}</span>`;
       if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
-      if (moved) { el.classList.add("is-walking"); setTimeout(() => el.classList.remove("is-walking"), 1600); }
+      if (moved) { el.classList.add("is-walking"); setTimeout(() => { el.classList.remove("is-walking"); globalThis.roomDepth?.(); }, 1600); }
     }
     // 番頭（いつものキャラ）の名札
     const mascot = document.querySelector("#room .mascot");
@@ -235,6 +238,7 @@
     const mBody = mascot?.querySelector('img.mikke-body[src*="mikke-body"], img.mikke-body[data-k-body]');
     if (mBody) { mBody.dataset.kBody = "1"; const want = `${A}${bodyOf(MEMBERS[0])}-body.png`; if (!mBody.getAttribute("src").endsWith(want)) mBody.setAttribute("src", want); }
     if (mascot && mBody && !mascot.querySelector(".k-badge")) mBody.parentElement.insertAdjacentHTML("beforeend", badgeSvg(mochiOf(MEMBERS[0]).badge));
+    globalThis.roomDepth?.();
     if (mascot && !mascot.querySelector(".k-tag")) mascot.insertAdjacentHTML("beforeend", `<span class="k-tag k-banto-tag"></span>`);
     const bantoTag = mascot?.querySelector(".k-tag");
     if (bantoTag) bantoTag.textContent = "おはぎ・報告中";
