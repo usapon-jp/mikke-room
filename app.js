@@ -339,6 +339,7 @@ const stepKinds = {
   todo: { stamp: "✅", label: "ToDo" },
   wish: { stamp: "❤️", label: "やりたいこと" },
 };
+const kindStampImage = kind => `<img class="kind-stamp-img" src="assets/stamp-${kind}.png" alt="" width="72" height="72" draggable="false">`;
 const nextStepKind = { habit: "todo", todo: "wish", wish: "habit" };
 const stepKindOf = step => Object.hasOwn(stepKinds, step?.kind) && step.kind !== "habit" ? step.kind : "habit";
 // 名前の頭に 😊 ✅ ❤️ を書いたら、それを仕分けのスタンプとして使う
@@ -366,7 +367,7 @@ function kindStampButton(name, kind = kindOfName(name)) {
   const info = stepKinds[kind];
   const next = stepKinds[nextStepKind[kind]];
   return `<button type="button" class="kind-stamp kind-${kind}" data-action="cycle-step-kind" data-id="${escape(name)}"
-    aria-label="${escape(name)}は${info.label}。押すと${next.label}にします" title="${info.label}（押すと${next.label}）"><span aria-hidden="true">${info.stamp}</span></button>`;
+    aria-label="${escape(name)}は${info.label}。押すと${next.label}にします" title="${info.label}（押すと${next.label}）">${kindStampImage(kind)}</button>`;
 }
 // 「このルーティンができた」を手で付ける／外す（実行しなくても記録できる）
 function toggleRoutineDone(routine, dayDate) {
@@ -1666,7 +1667,7 @@ function renderStamps() {
   };
   return `<section class="card stamp-card" aria-labelledby="stamp-title">
     <div class="section-head"><h2 id="stamp-title">${icon("star")} できたスタンプ</h2><small>この1週間</small></div>
-    <p class="hint">😊の習慣は、できた日にスタンプがたまります。マスを押すと付けたり外したりできます。見出しの😊✅❤️を押すと仕分けを変えられます。</p>
+    <p class="hint">習慣は、できた日にスタンプがたまります。マスを押すと付けたり外したりできます。見出しのスタンプを押すと仕分けを変えられます。</p>
     ${state.routines.map(routine => {
       const routineKey = routineStampKey(routine.id);
       const doneToday = hasStamp(today, routineKey);
@@ -1694,7 +1695,7 @@ function renderOnceTasks(days) {
   if (!groups.length) return "";
   return `<section class="card stamp-card" aria-labelledby="once-title">
     <div class="section-head"><h2 id="once-title">${icon("check")} きょうの記録</h2><small>一回できたらおしまい</small></div>
-    ${groups.map(([kind, names]) => `<h3 class="once-heading">${stepKinds[kind].stamp} ${stepKinds[kind].label}</h3>
+    ${groups.map(([kind, names]) => `<h3 class="once-heading">${kindStampImage(kind)} ${stepKinds[kind].label}</h3>
     <div class="list">${names.map(name => {
       const stepKey = stepStampKey(name);
       const done = hasStamp(today, stepKey);
@@ -1921,7 +1922,7 @@ function routineEditor(routine, focusIndex) {
       <label>進め方<select name="step-mode"><option value="manual" ${step.auto ? "" : "selected"}>手動完了</option>
       <option value="auto" ${step.auto ? "selected" : ""}>自動進行</option></select></label></div>
       <fieldset class="kind-pick"><legend>スタンプで仕分け</legend><div>${Object.entries(stepKinds).map(([kind, info]) =>
-        `<label><input type="radio" name="step-kind-${index}" value="${kind}" ${stepKindOf(step) === kind ? "checked" : ""}><span aria-hidden="true">${info.stamp}</span>${info.label}</label>`).join("")}</div></fieldset>
+        `<label><input type="radio" name="step-kind-${index}" value="${kind}" ${stepKindOf(step) === kind ? "checked" : ""}>${kindStampImage(kind)}${info.label}</label>`).join("")}</div></fieldset>
       <small class="step-time-preview"></small>
       ${stepVideoFields(step)}
       ${button("remove-step", "この行動を消す", "plain danger step-remove", "minus", `data-index="${index}" aria-label="ステップ ${index + 1}（${escape(step.name || "名前なし")}）を消す" ${existing && routine.steps.length === 1 ? 'disabled title="最後の1つは消せません。ルーティンごと消すときは下の「このルーティンを消す」へ"' : ""}`)}

@@ -903,3 +903,8 @@ legend { font-size: 12px; font-weight: 500; }
   #routine-player .hint { margin: 0; }
 }
 #routine-player-fullscreen { flex: none; width: auto; }
+.kind-stamp { background: transparent; border: 0; }
+.kind-stamp-img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.kind-pick label .kind-stamp-img { width: 30px; height: 30px; }
+.once-heading { display: flex; align-items: center; gap: 4px; }
+.once-heading .kind-stamp-img { width: 18px; height: 18px; }
