@@ -894,3 +894,12 @@ legend { font-size: 12px; font-weight: 500; }
 .kind-pick input { position: absolute; opacity: 0; pointer-events: none; }
 .kind-pick label:has(input:checked) { background: var(--selected); border-color: var(--edge, var(--line)); }
 .kind-pick label:has(input:focus-visible) { outline: 3px solid var(--mark); outline-offset: 2px; }
+#routine-player .actions { gap: 8px; }
+/* スマホを横にしたときは、動画を画面いっぱいに近い大きさで見せる */
+@media (orientation: landscape) and (max-height: 540px) {
+  #routine-player[open] { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; padding: 6px 12px; border-radius: 0; display: grid; grid-template-rows: auto 1fr auto auto; }
+  #routine-player h2 { font-size: 13px; margin: 0; }
+  #routine-player video { max-height: none; height: 100%; min-height: 0; margin-block: 4px; object-fit: contain; }
+  #routine-player .hint { margin: 0; }
+}
+#routine-player-fullscreen { flex: none; width: auto; }

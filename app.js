@@ -535,6 +535,22 @@ function renderRoutineReminder(now) {
   </section>`;
 }
 
+// 動画を横向きの全画面で見る。Androidは横向きに固定、iPhoneは本体の全画面プレーヤー（端末を横にすると横向き）
+async function routineVideoFullscreen(video) {
+  try {
+    if (video.requestFullscreen) await video.requestFullscreen({ navigationUI: "hide" });
+    else if (video.webkitEnterFullscreen) {
+      video.webkitEnterFullscreen();
+      return;
+    } else return;
+    await screen.orientation?.lock?.("landscape");
+  } catch {}
+}
+document.addEventListener("fullscreenchange", () => {
+  if (!document.fullscreenElement) {
+    try { screen.orientation?.unlock?.(); } catch {}
+  }
+});
 async function playRoutineVideo(step, onPlaying) {
   const dialog = byId("routine-player");
   if (dialog.open) return;
@@ -552,6 +568,8 @@ async function playRoutineVideo(step, onPlaying) {
     video.removeAttribute("src");
     video.load();
     video.hidden = true;
+    byId("routine-player-fullscreen").hidden = true;
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     if (videoURL) URL.revokeObjectURL(videoURL);
     syncSessionBgm();
     render();
@@ -565,6 +583,9 @@ async function playRoutineVideo(step, onPlaying) {
     videoURL = URL.createObjectURL(file);
     video.hidden = false;
     video.src = videoURL;
+    const fullscreen = byId("routine-player-fullscreen");
+    fullscreen.hidden = !(video.requestFullscreen || video.webkitEnterFullscreen);
+    fullscreen.addEventListener("click", () => routineVideoFullscreen(video), { signal: attempt.signal });
     video.addEventListener("error", () => {
       status.textContent = "この動画を再生できません。編集画面から別の動画に入れ替えてください。";
     }, { signal: attempt.signal });
