@@ -376,7 +376,13 @@ function toggleRoutineDone(routine, dayDate) {
     removeStamp(day, stampKey);
     const manual = state.records.find(entry => entry.manual && entry.routineId === routine.id && dateKey(entry.at) === day);
     if (manual) {
-      for (const name of manual.stamped ?? []) removeStamp(day, stepStampKey(name));
+      // ほかの「できた」ルーティンにも同じ行動があれば、そのスタンプは残す
+      const stillDone = new Set(state.routines.filter(item => item.id !== routine.id && hasStamp(day, routineStampKey(item.id)))
+        .flatMap(item => uniqueStepNames(item)));
+      for (const entry of state.records) {
+        if (entry.type === "routine" && !entry.manual && dateKey(entry.at) === day) entry.completedSteps?.forEach(step => stillDone.add(step.name.trim()));
+      }
+      for (const name of manual.stamped ?? []) if (!stillDone.has(name)) removeStamp(day, stepStampKey(name));
       state.records = state.records.filter(entry => entry !== manual);
     }
     return false;
