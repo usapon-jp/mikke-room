@@ -1,6 +1,6 @@
 /* きなこモード：いつものおへやに重ねる部分だけ */
 :root { --k-ink: #5b4636; --k-card: #fffaf4; --k-line: #ead8c6; --k-accent: #e48a5c; --k-help: #e25b5b; }
-.k-layer { position: absolute; inset: 0; pointer-events: none; z-index: 3; }  /* 机やランプより手前（顔が家具に隠れないように） */
+.k-layer { position: absolute; inset: 0; pointer-events: none; }  /* 重なり順は足元の高さで（roomDepth） */  /* 机やランプより手前（顔が家具に隠れないように） */
 .k-member { position: absolute; transform: translate(-50%, -100%); border: 0; padding: 0; background: none; cursor: pointer; pointer-events: auto;
   transition: left 1.6s ease-in-out, top 1.6s ease-in-out, height 1.6s ease-in-out; display: flex; flex-direction: column; align-items: center; }
 .k-sprite { position: relative; height: 100%; display: block; transform-origin: 50% 100%; }
