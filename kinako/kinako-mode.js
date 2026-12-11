@@ -331,6 +331,44 @@
     const urls = new Map(); // path → { url, until }
     const BTN = { ok_button: "ok", go_button: "go", done_button: "done" };
     const uid = () => (crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`).replace(/[^A-Za-z0-9-]/g, "");
+    // リアクション：自分の分は送るまで端末に覚えておく（Macから戻ってきたら消す）
+    const REACT_KEY = "kinako.chat.react", EMOJIS = ["👍", "❤️", "😂", "😮", "🙏", "🎉"];
+    const myReacts = () => { try { return JSON.parse(localStorage.getItem(REACT_KEY)) || {}; } catch { return {}; } };
+    const reactsOf = m => {
+      const got = m.reactions || {}, mine = myReacts();
+      return { fumio: m.id in mine ? mine[m.id] : got.fumio || "", ohagi: got.ohagi || "" };
+    };
+    function settleReacts() {
+      const mine = myReacts(), byId = new Map((board.chat || []).map(m => [m.id, m]));
+      let changed = false;
+      for (const [id, e] of Object.entries(mine)) if ((byId.get(id)?.reactions?.fumio || "") === e) { delete mine[id]; changed = true; }
+      if (changed) localStorage.setItem(REACT_KEY, JSON.stringify(mine));
+    }
+    async function react(id, emoji) {
+      const mine = myReacts(), had = id in mine, before = mine[id];
+      mine[id] = emoji; localStorage.setItem(REACT_KEY, JSON.stringify(mine));
+      hidePicker(); draw(false);
+      const { error } = live ? await supa.rpc("kinako_react", { p_message_id: id, p_emoji: emoji }) : { error: true };
+      if (!error) return;
+      // 届かなかったら元に戻して知らせる（届いていないリアクションを出しっぱなしにしない）
+      const now = myReacts();
+      if (had) now[id] = before; else delete now[id];
+      localStorage.setItem(REACT_KEY, JSON.stringify(now));
+      $("k-chat-sub").textContent = live ? "リアクションを送れませんでした。もう一度試してね" : "ログインするとリアクションできます";
+      draw(false);
+    }
+    function showPicker(msg) {
+      const pick = $("k-react-pick"), id = msg.dataset.mid, now = reactsOf({ id, reactions: {} , ...all().find(m => m.id === id) }).fumio;
+      pick.innerHTML = EMOJIS.map(e => `<button type="button" data-react="${e}" class="${e === now ? "is-on" : ""}">${e}</button>`).join("");
+      pick.dataset.mid = id;
+      const r = msg.getBoundingClientRect(), box = $("k-chat").getBoundingClientRect();
+      pick.hidden = false;
+      pick.style.top = `${Math.max(56, r.top - box.top - pick.offsetHeight - 6)}px`;
+      pick.style.left = msg.classList.contains("is-me") ? "auto" : "48px";
+      pick.style.right = msg.classList.contains("is-me") ? "14px" : "auto";
+      navigator.vibrate?.(10);
+    }
+    function hidePicker() { const p = $("k-react-pick"); if (p) p.hidden = true; }
     const pending = () => { try { return JSON.parse(localStorage.getItem(PENDING_KEY)) || []; } catch { return []; } };
     const setPending = list => localStorage.setItem(PENDING_KEY, JSON.stringify(list.slice(-30)));
     const norm = m => ({ ...m, from: m.from === "ohagi" ? "ohagi" : "user", text: m.text ?? m.body ?? "", buttons: m.buttons || m.actions || [] });
@@ -370,14 +408,19 @@
       return `<a class="k-file" data-path="${esc(f.path)}" target="_blank" rel="noopener">${video ? `<video data-path="${esc(f.path)}" muted playsinline preload="metadata"></video><span class="k-play">▶</span>` : `<img data-path="${esc(f.path)}" alt="${esc(f.name || "画像")}">`}</a>`;
     };
     function bubble(m) {
+      const r = m.id && !m.pending ? reactsOf(m) : { fumio: "", ohagi: "" };
+      const chips = [r.fumio && `<button type="button" class="k-react is-mine" data-react-off="${esc(m.id)}" aria-label="リアクションを外す">${esc(r.fumio)}</button>`,
+        r.ohagi && `<span class="k-react" title="おはぎ">${esc(r.ohagi)}</span>`].filter(Boolean).join("");
+      const reacts = chips ? `<div class="k-reacts">${chips}</div>` : "";
+      const mid = m.id && !m.pending ? ` data-mid="${esc(m.id)}"` : "";
       const fileHtml = (m.files || []).map(f => f.local_url ? (String(f.type).startsWith("image") ? `<span class="k-file"><img src="${f.local_url}" alt=""></span>` : `<span class="k-file k-audio">${String(f.type).startsWith("audio") ? "🎵" : "🎬"} ${esc(f.name)}</span>`) : media(f)).join("");
       const btns = m.buttons.map(b => {
         const act = BTN[b.type] || "ok", t = taskOf(b.task_id);
         const done = sentOk.has(b.task_id) || (t && !ASK[t.status]);
         return `<button type="button" class="k-ok" data-ok="${esc(b.task_id)}" data-act="${act}" ${done ? "disabled" : ""}>${done ? "伝えたよ" : esc(b.label || ASK[t?.status]?.label || "OK")}</button>`;
       }).join("");
-      if (m.from === "ohagi") return `<div class="k-msg is-ohagi"><span class="k-face k-mochi"><span class="k-sprite">${sprite(MEMBERS[0], false)}</span></span><div><div class="k-text">${fmt(m.text)}</div>${fileHtml ? `<div>${fileHtml}</div>` : ""}${btns ? `<div>${btns}</div>` : ""}</div></div>`;
-      return `<div class="k-msg is-me${m.pending ? " is-pending" : ""}">${fileHtml}${m.text ? `<div class="k-text">${fmt(m.text)}</div>` : ""}${m.pending ? `<small>${m.failed ? "送れなかった…もう一度送ってね" : "Macに届くのを待っています"}</small>` : ""}</div>`;
+      if (m.from === "ohagi") return `<div class="k-msg is-ohagi"${mid}><span class="k-face k-mochi"><span class="k-sprite">${sprite(MEMBERS[0], false)}</span></span><div><div class="k-text">${fmt(m.text)}</div>${fileHtml ? `<div>${fileHtml}</div>` : ""}${btns ? `<div>${btns}</div>` : ""}${reacts}</div></div>`;
+      return `<div class="k-msg is-me${m.pending ? " is-pending" : ""}"${mid}>${fileHtml}${m.text ? `<div class="k-text">${fmt(m.text)}</div>` : ""}${m.pending ? `<small>${m.failed ? "送れなかった…もう一度送ってね" : "Macに届くのを待っています"}</small>` : ""}${reacts}</div>`;
     }
     // メインでは、仕事の話は1行のカードにまとめる（押すとサブチャット）
     function threadCard(id, msgs) {
@@ -436,8 +479,8 @@
       if (!task) setTimeout(() => $("k-chat-text").focus({ preventScroll: true }), 250);
       load();
     }
-    function close() { isOpen = false; $("k-chat").classList.remove("is-open"); $("k-chat").setAttribute("aria-hidden", "true"); document.body.classList.remove("k-chat-open"); }
-    function refresh() { draw(false); if ($("k-drawer")?.classList.contains("is-open")) drawDrawer(); }
+    function close() { hidePicker(); isOpen = false; $("k-chat").classList.remove("is-open"); $("k-chat").setAttribute("aria-hidden", "true"); document.body.classList.remove("k-chat-open"); }
+    function refresh() { settleReacts(); draw(false); if ($("k-drawer")?.classList.contains("is-open")) drawDrawer(); }
 
     // 画像は小さくしてから送る（無料枠を守る）。動画・音楽はそのまま（Macで見られる20MBまで）
     const guessType = name => ({ mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", wav: "audio/wav", ogg: "audio/ogg", flac: "audio/flac", mov: "video/quicktime", mp4: "video/mp4", heic: "image/heic" })[String(name).split(".").pop().toLowerCase()] || "";
@@ -493,6 +536,30 @@
     }
 
     function bind() {
+      // メッセージを長押し → リアクションを選ぶ
+      let press = null, pressed = false;
+      const log = $("k-chat-log");
+      log.addEventListener("pointerdown", e => {
+        const msg = e.target.closest(".k-msg[data-mid]");
+        if (!msg || e.target.closest("button, a, audio, video")) return;
+        press = { x: e.clientX, y: e.clientY, t: setTimeout(() => { press = null; pressed = true; showPicker(msg); }, 450) };
+      });
+      const cancel = () => { if (press) { clearTimeout(press.t); press = null; } };
+      log.addEventListener("pointerup", cancel);
+      log.addEventListener("pointercancel", cancel);
+      log.addEventListener("pointermove", e => { if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) cancel(); });
+      log.addEventListener("scroll", () => { cancel(); hidePicker(); }, { passive: true });
+      log.addEventListener("contextmenu", e => { if (e.target.closest(".k-msg[data-mid]")) e.preventDefault(); });
+      $("k-react-pick").addEventListener("click", e => {
+        const b = e.target.closest("[data-react]"), id = $("k-react-pick").dataset.mid;
+        if (b) react(id, b.classList.contains("is-on") ? "" : b.dataset.react);
+      });
+      log.addEventListener("click", e => {
+        const off = e.target.closest("[data-react-off]");
+        if (off) { react(off.dataset.reactOff, ""); return; }
+        if (pressed) { pressed = false; return; }   // 長押しの直後の「クリック」では閉じない
+        if (!e.target.closest("#k-react-pick")) hidePicker();
+      });
       $("k-chat-form").addEventListener("submit", e => { e.preventDefault(); send(); });
       $("k-chat-text").addEventListener("input", e => { const t = e.currentTarget; t.style.height = ""; t.style.height = `${Math.min(t.scrollHeight, 140)}px`; });
       $("k-chat-text").addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } });
@@ -589,6 +656,7 @@
           <span class="k-chat-head"><strong id="k-chat-title">おはぎ</strong><small id="k-chat-sub"></small></span>
           <button id="k-chat-close" type="button" class="k-icon" aria-label="閉じる">×</button></header>
         <div id="k-chat-log" class="k-chat-log" aria-live="polite"></div>
+        <div id="k-react-pick" class="k-react-pick" role="menu" aria-label="リアクション" hidden></div>
         <form id="k-chat-form" class="k-chat-form">
           <div id="k-chat-picked" class="k-chat-picked" hidden></div>
           <div class="k-chat-row"><label class="k-icon k-attach" aria-label="画像・動画・音楽をつける">＋<input id="k-chat-file" type="file" accept="image/*,video/*,audio/*,.mp3,.m4a,.wav,.aac" multiple hidden></label>
