@@ -1735,12 +1735,13 @@ function renderStamps() {
   return `<section class="card stamp-card" aria-labelledby="stamp-title">
     <div class="section-head"><h2 id="stamp-title">${icon("star")} できたスタンプ</h2><div class="section-head-buttons"><small>この1週間</small>${button("icon-help", "?", "icon-button help-button", "", 'aria-label="印の意味" title="印の意味"')}</div></div>
     <p class="hint">「習慣」にした行動だけ、ここでスタンプがたまります。ルーティンを消しても、スタンプは残ります。</p>
-    ${state.routines.map(routine => {
+    ${state.routines.filter(routine => !state.settings.hiddenRoutineStamps?.includes(routine.id)).map(routine => {
       const routineKey = routineStampKey(routine.id);
       const doneToday = hasStamp(today, routineKey);
       return `<div class="stamp-group">
         <div class="stamp-row stamp-routine">
-          <div class="stamp-name"><strong>${escape(routine.name)}</strong><small>${countOf(routineKey)}回 / 7日 ${streakLabel(routineKey)}</small></div>
+          <div class="stamp-name"><strong>${escape(routine.name)}</strong><small>${countOf(routineKey)}回 / 7日 ${streakLabel(routineKey)}</small>
+            ${button("hide-routine-stamps", "ここから外す", "plain stamp-kind-button", "", `data-id="${escape(routine.id)}" aria-label="${escape(routine.name)}をできたスタンプから外す"`)}</div>
           ${button("routine-done-today", doneToday ? "きょうできた！" : "きょうできた", doneToday ? "primary stamp-done-button" : "secondary stamp-done-button", doneToday ? "check" : "",
             `data-id="${escape(routine.id)}" aria-pressed="${doneToday}" aria-label="${escape(routine.name)}がきょうできた"`)}
         </div>
@@ -2042,6 +2043,7 @@ function routineEditor(routine, focusIndex) {
       ${button("routine-use-now", "現在時刻", "plain")}
     </div>
     <label class="inline-check"><input type="checkbox" name="scheduled" ${routine.scheduled ? "checked" : ""}>画面を開いているとき、設定時刻にお知らせ・開始</label>
+    <label class="inline-check"><input type="checkbox" name="show-stamps" ${state.settings.hiddenRoutineStamps?.includes(routine.id) ? "" : "checked"}>記録の「できたスタンプ」に出す</label>
     <details class="routine-option routine-notification-options">
       <summary>スマホ・腕時計の通知</summary>
       <p class="hint">アプリを表示中に開始時刻を迎えると、スマホに通知します。Garminへの転送はGarmin Connectで設定します。</p>
@@ -2393,10 +2395,17 @@ document.addEventListener("click", event => {
     if (!routine) return;
     state.routines = state.routines.filter(item => item !== routine);
     delete state.routineReminders?.[id];
+    state.settings.hiddenRoutineStamps = state.settings.hiddenRoutineStamps?.filter(item => item !== id);
     if (routineChoice === id) routineChoice = state.routines[0]?.id;
     removeUnusedRoutineVideos(routine);
     byId("editor").close();
     byId("announcer").textContent = `${routine.name}を消しました。`;
+    commitAndRender();
+    return;
+  }
+  if (action === "hide-routine-stamps") {
+    state.settings.hiddenRoutineStamps = [...new Set([...(state.settings.hiddenRoutineStamps ?? []), id])];
+    byId("announcer").textContent = "できたスタンプから外しました。ルーティンの編集画面で戻せます。";
     commitAndRender();
     return;
   }
@@ -2769,6 +2778,10 @@ document.addEventListener("submit", async event => {
       return { ...step, name: parsed.name || step.name.trim(), minutes: Number(step.minutes), kind: kind === "none" ? undefined : kind };
     });
     for (const step of draft.steps) rememberKind(step.name, step.kind ?? "none");
+    const hidden = new Set(state.settings.hiddenRoutineStamps ?? []);
+    if (form.querySelector('[name="show-stamps"]')?.checked) hidden.delete(draft.id);
+    else hidden.add(draft.id);
+    state.settings.hiddenRoutineStamps = [...hidden];
     if (!draft.steps.length) draft.steps.push({ id: uid(), name: draft.name, minutes: 1, auto: false });
     const editor = byId("editor");
     if (editor.dataset.routineBusy) return;
