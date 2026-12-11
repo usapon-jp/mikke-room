@@ -211,3 +211,6 @@ body.k-chat-open::after { content: ""; position: fixed; inset: 0; background: #3
 .k-member.is-dragging { transition: none; }
 .k-member.is-dragging .k-sprite { animation: none; filter: drop-shadow(0 6px 6px #0003); }
 .k-reset { font: inherit; font-size: 12px; padding: 3px 8px; border: 1px solid var(--k-line, #ead8c6); border-radius: 8px; background: white; color: inherit; }
+.k-relogin { align-self: center; text-align: center; background: white; border: 1px solid var(--k-line); border-radius: 14px; padding: 12px 14px; font-size: 13px; }
+.k-relogin p { margin: 0 0 8px; }
+.k-relogin .k-login { font: inherit; font-weight: bold; background: white; border: 1px solid var(--k-accent); color: var(--k-accent); border-radius: 999px; padding: 7px 16px; }
