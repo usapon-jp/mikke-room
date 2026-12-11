@@ -691,7 +691,20 @@
         $("k-members-sheet").showModal();
       }
       else if (k === "login") supa?.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } });
-      else if (k === "logout") { b.closest("dialog")?.close(); await supa?.auth.signOut({ scope: "local" }); live = false; load(); }   // この端末のミッケのおへやだけログアウト（ほかのアプリは巻き込まない）
+      else if (k === "logout") {
+        // うっかり防止：1回目は「ログアウトする？」に変わり、5秒以内にもう一度押した時だけログアウト
+        if (!b.dataset.sure) {
+          b.dataset.sure = "1"; b.dataset.label = b.textContent;
+          b.textContent = "ログアウトする？（もう一度押すとログアウト）"; b.classList.add("k-sure");
+          clearTimeout(b._sureTimer);
+          b._sureTimer = setTimeout(() => { delete b.dataset.sure; b.textContent = b.dataset.label; b.classList.remove("k-sure"); }, 5000);
+          return;
+        }
+        clearTimeout(b._sureTimer);
+        b.closest("dialog")?.close();
+        await supa?.auth.signOut({ scope: "local" });   // この端末のミッケのおへやだけログアウト（ほかのアプリは巻き込まない）
+        live = false; load();
+      }
     });
     $("k-shade").addEventListener("click", () => setDrawer(false));
     bindPlaceGestures();
