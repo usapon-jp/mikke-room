@@ -224,3 +224,4 @@ body.k-chat-open::after { content: ""; position: fixed; inset: 0; background: #3
 .k-react-pick[hidden] { display: none; }
 .k-react-pick button { min-height: 0; min-width: 0; box-shadow: none; font-size: 22px; line-height: 1; border: 0; background: none; padding: 5px; border-radius: 50%; cursor: pointer; }
 .k-react-pick button.is-on { background: #fde3d3; }
+.k-sure { color: var(--k-help, #e25b5b) !important; font-weight: bold; }
