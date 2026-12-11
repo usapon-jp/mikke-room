@@ -1619,7 +1619,7 @@ function renderRoutine() {
       ${iconButton("add-routine", "ルーティンを追加", "plus", 'title="ルーティンを追加"')}
     </div>
     <section class="card"><div class="section-head"><h2>${escape(routine.name)}</h2>
-    ${iconButton("edit-routine", "ルーティンを編集", "pencil", `data-id="${escape(routine.id)}"`)}</div>
+    <div class="section-head-buttons">${button("icon-help", "?", "icon-button help-button", "", 'aria-label="印の意味" title="印の意味"')}${iconButton("edit-routine", "ルーティンを編集", "pencil", `data-id="${escape(routine.id)}"`)}</div></div>
     <div class="tags"><span class="tag">${days}</span><span class="tag">${escape(routine.time)}</span><span class="tag">${routine.scheduled ? (firstVideo ? "時刻にお知らせ" : "時刻に自動開始") : "手動で開始"}</span>${schedule.length ? `<span class="tag">終了予定 ${schedule.at(-1).to}</span>` : ""}<span class="tag">${icon("star")} この1週間 ${weekCount}回</span></div>
     <div class="list">${routine.steps.map((step, index) =>
       `<div class="row"><div class="item-main">${kindStampButton(step.name.trim(), stepKindOf(step))}
@@ -1688,7 +1688,7 @@ function renderStamps() {
     return streak >= 2 ? `<span class="stamp-streak">${streak}日つづいてる</span>` : "";
   };
   return `<section class="card stamp-card" aria-labelledby="stamp-title">
-    <div class="section-head"><h2 id="stamp-title">${icon("star")} できたスタンプ</h2><small>この1週間</small></div>
+    <div class="section-head"><h2 id="stamp-title">${icon("star")} できたスタンプ</h2><div class="section-head-buttons"><small>この1週間</small>${button("icon-help", "?", "icon-button help-button", "", 'aria-label="印の意味" title="印の意味"')}</div></div>
     <p class="hint">ルーティンの行動の◯を押して「習慣」にしたものだけ、ここでスタンプがたまります。マスを押すと付けたり外したりできます。</p>
     ${state.routines.map(routine => {
       const routineKey = routineStampKey(routine.id);
@@ -1965,6 +1965,25 @@ function routineEditor(routine, focusIndex) {
   updateRoutineSchedulePreview();
   if (!editor.open) editor.showModal();
   if (focusIndex != null) editor.querySelectorAll('input[name="step-name"]')[focusIndex]?.focus();
+}
+// ルーティンと記録で使う印の意味（？から開く）
+function iconHelp() {
+  const editor = byId("editor");
+  const row = (mark, title, text) => `<div class="icon-help-row"><span class="icon-help-mark">${mark}</span><div><strong>${title}</strong><small>${text}</small></div></div>`;
+  editor.innerHTML = `<h2 id="editor-title">印の意味</h2>
+    <h3 class="icon-help-heading">行動の見出し（押すたびに切り替わります）</h3>
+    ${row(kindStampImage("none"), "なし", "仕分けなし。はじめはこれです。")}
+    ${row(kindStampImage("habit"), "習慣", "毎日続けたいこと。記録の「できたスタンプ」で1週間の回数と、続いている日数が見られます。")}
+    ${row(kindStampImage("todo"), "ToDo", "きょうやること。一回できたらおしまい。記録の「きょうの記録」に並びます。")}
+    ${row(kindStampImage("wish"), "やりたいこと", "できたらうれしいこと。記録の「きょうの記録」に並びます。")}
+    <p class="hint">行動の名前の頭に 😊 ✅ ❤️ を書いて保存しても仕分けられます。</p>
+    <h3 class="icon-help-heading">そのほか</h3>
+    ${row(`<span class="stamp-cell done icon-help-stamp"><span>${icon("star")}</span></span>`, "スタンプ", "できた日の印。マスを押すと付けたり外したりできます。")}
+    ${row(icon("music"), "BGM", "ルーティンや行動ごとに流す音楽を選べます。")}
+    ${row(icon("pencil"), "編集", "名前・曜日・時刻・行動・動画を変えたり、ルーティンを消したりできます。")}
+    ${row(icon("play"), "動画ライブラリ", "一度追加した動画の一覧。名前を直したり消したりできます。")}
+    <div class="actions">${button("close-editor", "閉じる", "primary")}</div>`;
+  if (!editor.open) editor.showModal();
 }
 function videoLibraryEditor() {
   const editor = byId("editor");
@@ -2263,6 +2282,10 @@ document.addEventListener("click", event => {
     byId("editor").close();
     byId("announcer").textContent = `${routine.name}を消しました。`;
     commitAndRender();
+    return;
+  }
+  if (action === "icon-help") {
+    iconHelp();
     return;
   }
   if (action === "open-video-library") {

@@ -912,3 +912,14 @@ legend { font-size: 12px; font-weight: 500; }
 .kind-stamp.kind-none { background: var(--paper); border: 1px dashed var(--line); }
 .kind-pick label .kind-stamp-none { width: 26px; height: 26px; margin: 2px; }
 .kind-pick > div { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.section-head-buttons { display: flex; align-items: center; gap: 6px; }
+.help-button { font-weight: 700; font-size: 16px; }
+.stamp-card .help-button { width: 34px; min-height: 34px; height: 34px; border-radius: 12px; }
+.icon-help-heading { font-size: 12px; color: var(--sub); margin: 12px 0 4px; }
+.icon-help-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.icon-help-row strong { display: block; font-size: 13px; }
+.icon-help-mark { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 12px; background: var(--wash); color: var(--accent); }
+.icon-help-mark > svg { width: 22px; height: 22px; }
+.icon-help-mark .kind-stamp-img { width: 36px; height: 36px; }
+.icon-help-mark .kind-stamp-none { width: 24px; height: 24px; }
+.icon-help-stamp { width: 36px; min-height: 36px; padding: 0; place-items: center; }
