@@ -908,3 +908,7 @@ legend { font-size: 12px; font-weight: 500; }
 .kind-pick label .kind-stamp-img { width: 30px; height: 30px; }
 .once-heading { display: flex; align-items: center; gap: 4px; }
 .once-heading .kind-stamp-img { width: 18px; height: 18px; }
+.kind-stamp-none { display: block; width: 62%; height: 62%; border-radius: 50%; border: 2px solid var(--line); box-sizing: border-box; }
+.kind-stamp.kind-none { background: var(--paper); border: 1px dashed var(--line); }
+.kind-pick label .kind-stamp-none { width: 26px; height: 26px; margin: 2px; }
+.kind-pick > div { grid-template-columns: repeat(4, minmax(0, 1fr)); }

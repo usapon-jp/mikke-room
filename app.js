@@ -335,13 +335,16 @@ function stampStreak(stampKey, now = Date.now()) {
 }
 // 見出しのスタンプで仕分け: 😊習慣（ハビットトラッカーへ）／✅ToDo・❤️やりたいこと（きょうの記録へ）
 const stepKinds = {
+  none: { stamp: "◯", label: "なし" },
   habit: { stamp: "😊", label: "習慣" },
   todo: { stamp: "✅", label: "ToDo" },
   wish: { stamp: "❤️", label: "やりたいこと" },
 };
-const kindStampImage = kind => `<img class="kind-stamp-img" src="assets/stamp-${kind}.png" alt="" width="72" height="72" draggable="false">`;
-const nextStepKind = { habit: "todo", todo: "wish", wish: "habit" };
-const stepKindOf = step => Object.hasOwn(stepKinds, step?.kind) && step.kind !== "habit" ? step.kind : "habit";
+const kindStampImage = kind => kind === "none" ? '<span class="kind-stamp-none" aria-hidden="true"></span>' :
+  `<img class="kind-stamp-img" src="assets/stamp-${kind}.png" alt="" width="72" height="72" draggable="false">`;
+const nextStepKind = { none: "habit", habit: "todo", todo: "wish", wish: "none" };
+// 何も付いていない行動は「なし（◯）」。習慣にしたものだけハビットトラッカーに入る
+const stepKindOf = step => Object.hasOwn(stepKinds, step?.kind) ? step.kind : "none";
 // 名前の頭に 😊 ✅ ❤️ を書いたら、それを仕分けのスタンプとして使う
 function splitKindStamp(name) {
   const match = String(name).match(/^\s*(😊|☺️?|✅|✔️?|❤️?|♥️?|💗|💕)\s*/u);
@@ -358,7 +361,7 @@ function setStepKind(name, kind) {
   for (const routine of routinesWithRun()) {
     for (const step of routine.steps) {
       if (step.name.trim() !== name) continue;
-      if (kind === "habit") delete step.kind;
+      if (kind === "none") delete step.kind;
       else step.kind = kind;
     }
   }
@@ -1686,7 +1689,7 @@ function renderStamps() {
   };
   return `<section class="card stamp-card" aria-labelledby="stamp-title">
     <div class="section-head"><h2 id="stamp-title">${icon("star")} できたスタンプ</h2><small>この1週間</small></div>
-    <p class="hint">習慣は、できた日にスタンプがたまります。マスを押すと付けたり外したりできます。見出しのスタンプを押すと仕分けを変えられます。</p>
+    <p class="hint">ルーティンの行動の◯を押して「習慣」にしたものだけ、ここでスタンプがたまります。マスを押すと付けたり外したりできます。</p>
     ${state.routines.map(routine => {
       const routineKey = routineStampKey(routine.id);
       const doneToday = hasStamp(today, routineKey);
@@ -1904,7 +1907,7 @@ function readDraft() {
       name: data.getAll("step-name")[index],
       minutes: data.getAll("step-minutes")[index],
       auto: data.getAll("step-mode")[index] === "auto",
-      kind: (value => value === "habit" ? undefined : value)(fields.querySelector('input[name^="step-kind"]:checked')?.value),
+      kind: (value => value === "none" ? undefined : value)(fields.querySelector('input[name^="step-kind"]:checked')?.value),
     })),
   };
 }
@@ -2431,7 +2434,7 @@ document.addEventListener("click", event => {
     case "cycle-step-kind": {
       const kind = nextStepKind[kindOfName(id)];
       setStepKind(id, kind);
-      byId("announcer").textContent = `${id}を「${stepKinds[kind].stamp}${stepKinds[kind].label}」にしました。`;
+      byId("announcer").textContent = kind === "none" ? `${id}の仕分けを外しました。` : `${id}を「${stepKinds[kind].label}」にしました。`;
       commitAndRender();
       byId("main").querySelector(`[data-action="cycle-step-kind"][data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
       return;
@@ -2594,7 +2597,7 @@ document.addEventListener("submit", async event => {
     draft.steps = draft.steps.map(step => {
       const parsed = splitKindStamp(step.name);
       const kind = parsed.kind ?? step.kind;
-      return { ...step, name: parsed.name || step.name.trim(), minutes: Number(step.minutes), kind: kind === "habit" ? undefined : kind };
+      return { ...step, name: parsed.name || step.name.trim(), minutes: Number(step.minutes), kind: kind === "none" ? undefined : kind };
     });
     if (!draft.steps.length) draft.steps.push({ id: uid(), name: draft.name, minutes: 1, auto: false });
     const editor = byId("editor");
