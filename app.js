@@ -333,18 +333,40 @@ function stampStreak(stampKey, now = Date.now()) {
   }
   return streak;
 }
+// 見出しのスタンプで仕分け: 😊習慣（ハビットトラッカーへ）／✅ToDo・❤️やりたいこと（きょうの記録へ）
+const stepKinds = {
+  habit: { stamp: "😊", label: "習慣" },
+  todo: { stamp: "✅", label: "ToDo" },
+  wish: { stamp: "❤️", label: "やりたいこと" },
+};
+const nextStepKind = { habit: "todo", todo: "wish", wish: "habit" };
+const stepKindOf = step => Object.hasOwn(stepKinds, step?.kind) && step.kind !== "habit" ? step.kind : "habit";
+// 名前の頭に 😊 ✅ ❤️ を書いたら、それを仕分けのスタンプとして使う
+function splitKindStamp(name) {
+  const match = String(name).match(/^\s*(😊|☺️?|✅|✔️?|❤️?|♥️?|💗|💕)\s*/u);
+  if (!match) return { name: String(name).trim() };
+  const stamp = match[1];
+  const kind = /✅|✔/u.test(stamp) ? "todo" : /😊|☺/u.test(stamp) ? "habit" : "wish";
+  return { name: String(name).slice(match[0].length).trim(), kind };
+}
 const uniqueStepNames = (routine, kind) => [...new Set(routine.steps
-  .filter(step => !kind || (kind === "once") === (step.kind === "once"))
+  .filter(step => !kind || stepKindOf(step) === kind)
   .map(step => step.name.trim()).filter(Boolean))];
-// 行動の種類: 毎日の習慣（スタンプで回数を数える）か、きょうだけの用事（一回できたらおしまい）
+const kindOfName = name => stepKindOf(routinesWithRun().flatMap(routine => routine.steps).find(step => step.name.trim() === name));
 function setStepKind(name, kind) {
   for (const routine of routinesWithRun()) {
     for (const step of routine.steps) {
       if (step.name.trim() !== name) continue;
-      if (kind === "once") step.kind = "once";
-      else delete step.kind;
+      if (kind === "habit") delete step.kind;
+      else step.kind = kind;
     }
   }
+}
+function kindStampButton(name, kind = kindOfName(name)) {
+  const info = stepKinds[kind];
+  const next = stepKinds[nextStepKind[kind]];
+  return `<button type="button" class="kind-stamp kind-${kind}" data-action="cycle-step-kind" data-id="${escape(name)}"
+    aria-label="${escape(name)}は${info.label}。押すと${next.label}にします" title="${info.label}（押すと${next.label}）"><span aria-hidden="true">${info.stamp}</span></button>`;
 }
 // 「このルーティンができた」を手で付ける／外す（実行しなくても記録できる）
 function toggleRoutineDone(routine, dayDate) {
@@ -1550,8 +1572,8 @@ function renderRoutine() {
     ${iconButton("edit-routine", "ルーティンを編集", "pencil", `data-id="${escape(routine.id)}"`)}</div>
     <div class="tags"><span class="tag">${days}</span><span class="tag">${escape(routine.time)}</span><span class="tag">${routine.scheduled ? (firstVideo ? "時刻にお知らせ" : "時刻に自動開始") : "手動で開始"}</span>${schedule.length ? `<span class="tag">終了予定 ${schedule.at(-1).to}</span>` : ""}<span class="tag">${icon("star")} この1週間 ${weekCount}回</span></div>
     <div class="list">${routine.steps.map((step, index) =>
-      `<div class="row"><div class="item-main">${tile("routine")}
-        <div><strong>${index + 1}. ${escape(step.name)}</strong><small>${schedule[index] ? `${schedule[index].from} → ${schedule[index].to} · ` : ""}${step.minutes}分${step.kind === "once" ? " · きょうだけ" : ""}${step.video ? ` · 動画「${escape(step.video.name)}」` : ""}</small></div></div>${routineMusicButton(routine, step, index)}</div>`
+      `<div class="row"><div class="item-main">${kindStampButton(step.name.trim(), stepKindOf(step))}
+        <div><strong>${index + 1}. ${escape(step.name)}</strong><small>${schedule[index] ? `${schedule[index].from} → ${schedule[index].to} · ` : ""}${step.minutes}分${step.video ? ` · 動画「${escape(step.video.name)}」` : ""}</small></div></div>${routineMusicButton(routine, step, index)}</div>`
     ).join("")}</div>
     ${state.videos?.length ? `<div class="actions">${button("open-video-library", "動画ライブラリ", "plain", "play")}</div>` : ""}
     <div class="actions routine-actions routine-start-row">${button("start-routine", firstVideo?.url ? "動画を開いて始める" : firstVideo ? "動画を見て始める" : "今すぐ始める", "primary", "play", `data-id="${escape(routine.id)}"`)}${routineMusicButton(routine)}</div></section>
@@ -1617,7 +1639,7 @@ function renderStamps() {
   };
   return `<section class="card stamp-card" aria-labelledby="stamp-title">
     <div class="section-head"><h2 id="stamp-title">${icon("star")} できたスタンプ</h2><small>この1週間</small></div>
-    <p class="hint">できた日にスタンプがたまります。マスを押すと付けたり外したりできます。</p>
+    <p class="hint">😊の習慣は、できた日にスタンプがたまります。マスを押すと付けたり外したりできます。見出しの😊✅❤️を押すと仕分けを変えられます。</p>
     ${state.routines.map(routine => {
       const routineKey = routineStampKey(routine.id);
       const doneToday = hasStamp(today, routineKey);
@@ -1630,8 +1652,7 @@ function renderStamps() {
         ${stampCells(routineKey, days, routine.name, routine.id)}
         <div class="stamp-steps">${uniqueStepNames(routine, "habit").map(name => {
           const stepKey = stepStampKey(name);
-          return `<div class="stamp-row"><div class="stamp-name"><span>${escape(name)}</span><small>${countOf(stepKey)}回 ${streakLabel(stepKey)}</small>
-            ${button("set-step-kind", "用事に分ける", "plain stamp-kind-button", "", `data-id="${escape(name)}" data-kind="once" aria-label="${escape(name)}をきょうだけの用事に分ける"`)}</div>
+          return `<div class="stamp-row"><div class="stamp-name">${kindStampButton(name, "habit")}<span>${escape(name)}</span><small>${countOf(stepKey)}回 ${streakLabel(stepKey)}</small></div>
             ${stampCells(stepKey, days, name)}</div>`;
         }).join("")}</div>
       </div>`;
@@ -1640,21 +1661,22 @@ function renderStamps() {
   ${renderOnceTasks(days)}`;
 }
 function renderOnceTasks(days) {
-  const names = [...new Set(state.routines.flatMap(routine => uniqueStepNames(routine, "once")))];
-  if (!names.length) return "";
   const today = days.at(-1).key;
+  const groups = ["todo", "wish"].map(kind => [kind, [...new Set(state.routines.flatMap(routine => uniqueStepNames(routine, kind)))]])
+    .filter(([, names]) => names.length);
+  if (!groups.length) return "";
   return `<section class="card stamp-card" aria-labelledby="once-title">
-    <div class="section-head"><h2 id="once-title">${icon("check")} きょうの用事</h2><small>一回できたらおしまい</small></div>
+    <div class="section-head"><h2 id="once-title">${icon("check")} きょうの記録</h2><small>一回できたらおしまい</small></div>
+    ${groups.map(([kind, names]) => `<h3 class="once-heading">${stepKinds[kind].stamp} ${stepKinds[kind].label}</h3>
     <div class="list">${names.map(name => {
       const stepKey = stepStampKey(name);
       const done = hasStamp(today, stepKey);
       const before = days.slice(0, -1).filter(({ key: day }) => hasStamp(day, stepKey)).at(-1);
-      return `<div class="row once-row"><div class="stamp-name"><span>${escape(name)}</span>
-        <small>${done ? "きょうできた！" : before ? `${before.date.getMonth() + 1}/${before.date.getDate()}にできた` : "まだ"}</small>
-        ${button("set-step-kind", "習慣にする", "plain stamp-kind-button", "", `data-id="${escape(name)}" data-kind="habit" aria-label="${escape(name)}を毎日の習慣にする"`)}</div>
+      return `<div class="row once-row"><div class="stamp-name">${kindStampButton(name, kind)}<span>${escape(name)}</span>
+        <small>${done ? "きょうできた！" : before ? `${before.date.getMonth() + 1}/${before.date.getDate()}にできた` : ""}</small></div>
         ${button("toggle-stamp", done ? "できた" : "できた？", done ? "primary stamp-done-button" : "secondary stamp-done-button", done ? "check" : "",
           `data-id="${escape(stepKey)}" data-index="0" data-kind="step" aria-pressed="${done}" aria-label="${escape(name)}がきょうできた"`)}</div>`;
-    }).join("")}</div>
+    }).join("")}</div>`).join("")}
   </section>`;
 }
 function renderRecords() {
@@ -1835,7 +1857,7 @@ function readDraft() {
       name: data.getAll("step-name")[index],
       minutes: data.getAll("step-minutes")[index],
       auto: data.getAll("step-mode")[index] === "auto",
-      kind: data.getAll("step-kind")[index] === "once" ? "once" : undefined,
+      kind: (value => value === "habit" ? undefined : value)(fields.querySelector('input[name^="step-kind"]:checked')?.value),
     })),
   };
 }
@@ -1871,8 +1893,8 @@ function routineEditor(routine, focusIndex) {
       <div class="field-pair"><label>分数<input name="step-minutes" type="number" min="1" max="180" required value="${escape(step.minutes)}"></label>
       <label>進め方<select name="step-mode"><option value="manual" ${step.auto ? "" : "selected"}>手動完了</option>
       <option value="auto" ${step.auto ? "selected" : ""}>自動進行</option></select></label></div>
-      <label>種類<select name="step-kind"><option value="habit">毎日の習慣（スタンプをためる）</option>
-      <option value="once" ${step.kind === "once" ? "selected" : ""}>きょうだけの用事</option></select></label>
+      <fieldset class="kind-pick"><legend>スタンプで仕分け</legend><div>${Object.entries(stepKinds).map(([kind, info]) =>
+        `<label><input type="radio" name="step-kind-${index}" value="${kind}" ${stepKindOf(step) === kind ? "checked" : ""}><span aria-hidden="true">${info.stamp}</span>${info.label}</label>`).join("")}</div></fieldset>
       <small class="step-time-preview"></small>
       ${stepVideoFields(step)}
       ${button("remove-step", "この行動を消す", "plain danger step-remove", "minus", `data-index="${index}" aria-label="ステップ ${index + 1}（${escape(step.name || "名前なし")}）を消す" ${existing && routine.steps.length === 1 ? 'disabled title="最後の1つは消せません。ルーティンごと消すときは下の「このルーティンを消す」へ"' : ""}`)}
@@ -2359,10 +2381,14 @@ document.addEventListener("click", event => {
     case "cancel-routine":
       if (state.routineRun?.id === id) confirmRoutineCancel(state.routineRun);
       return;
-    case "set-step-kind":
-      setStepKind(id, target.dataset.kind);
-      byId("announcer").textContent = target.dataset.kind === "once" ? `${id}を、きょうだけの用事に分けました。` : `${id}を、毎日の習慣にしました。`;
-      break;
+    case "cycle-step-kind": {
+      const kind = nextStepKind[kindOfName(id)];
+      setStepKind(id, kind);
+      byId("announcer").textContent = `${id}を「${stepKinds[kind].stamp}${stepKinds[kind].label}」にしました。`;
+      commitAndRender();
+      byId("main").querySelector(`[data-action="cycle-step-kind"][data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+      return;
+    }
     case "routine-done-today":
     case "toggle-stamp": {
       const offset = action === "toggle-stamp" ? Number(index) : 0;
@@ -2518,7 +2544,11 @@ document.addEventListener("submit", async event => {
       return;
     }
     draft.name = draft.name.trim();
-    draft.steps = draft.steps.map(step => ({ ...step, name: step.name.trim(), minutes: Number(step.minutes) }));
+    draft.steps = draft.steps.map(step => {
+      const parsed = splitKindStamp(step.name);
+      const kind = parsed.kind ?? step.kind;
+      return { ...step, name: parsed.name || step.name.trim(), minutes: Number(step.minutes), kind: kind === "habit" ? undefined : kind };
+    });
     if (!draft.steps.length) draft.steps.push({ id: uid(), name: draft.name, minutes: 1, auto: false });
     const editor = byId("editor");
     if (editor.dataset.routineBusy) return;
