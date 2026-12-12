@@ -106,3 +106,12 @@ img{display:block;max-width:100%}
 
 :root{color-scheme:light}
 @media (prefers-reduced-motion:reduce){.big,.track i{transition:none}}
+
+/* ゆびでメモ */
+.memo[hidden]{display:none}
+.memo{max-width:480px;margin:-14px auto 0;padding:0 16px max(20px,env(safe-area-inset-bottom));display:grid;gap:8px}
+.memo-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.memo-title{margin:0;font-weight:900;color:var(--ink2);font-size:15px}
+.memo-tools{display:flex;gap:8px}
+.memo-pad{display:block;width:100%;height:280px;background:#fff;border:2.5px dashed var(--line);border-radius:var(--r);touch-action:none;cursor:crosshair;
+  background-image:linear-gradient(#f1e6d4 1px,transparent 1px),linear-gradient(90deg,#f1e6d4 1px,transparent 1px);background-size:40px 40px}

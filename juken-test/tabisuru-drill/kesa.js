@@ -293,6 +293,9 @@
     root.innerHTML = phase === 'run' ? viewRun() : phase === 'gap' ? viewGap() : phase === 'done' ? viewDone()
       : phase === 'work' ? viewWork() : phase === 'finished' ? viewFinished() : viewReady();
     root.querySelector('#typed')?.focus({ preventScroll: true });
+    // 問題を出しているあいだだけ、下に指でメモ。問題が変わったら白紙に戻る。
+    if (phase === 'run' && !run.paused && current()) window.KesaMemo?.show(`${run.date}:${run.sec}:${run.pos[sec().k]}:${run.lap ?? ''}`);
+    else window.KesaMemo?.hide();
   }
 
   function tick() {
