@@ -13,6 +13,8 @@
     { k: 'shakai', name: '社会', subj: 'soc', cls: 'c-shakai' },
     { k: 'rika', name: '理科', subj: 'sci', cls: 'c-rika' }
   ];
+  // 1問のめやす（秒）。kesa-plan.json の日ごとの target や、問題ごとの t で変えられる。
+  const TARGET = { kanji: 30, keisan: 60, shakai: 30, rika: 30 };
   const root = document.getElementById('kesa');
   const testing = location.hash === '#test';
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -55,9 +57,11 @@
   function questionsFor(key, sec) {
     const own = dayPlan(key)?.sets?.[sec.k];
     if (Array.isArray(own) && own.length) return { list: own, own: true };
-    if (sec.k === 'kanji') return { list: shuffle(KANJI), own: false };
-    if (sec.k === 'keisan') return { list: Array.from({ length: 30 }, calc), own: false };
-    return { list: bank(sec.k === 'rika' ? 'sci' : 'soc'), own: false };
+    // 練習問題は、めやすどおりなら10分で終わる数だけ
+    const fit = Math.floor(600 / TARGET[sec.k]);
+    if (sec.k === 'kanji') return { list: shuffle(KANJI).slice(0, fit), own: false };
+    if (sec.k === 'keisan') return { list: Array.from({ length: fit }, calc), own: false };
+    return { list: bank(sec.k === 'rika' ? 'sci' : 'soc').slice(0, fit), own: false };
   }
 
   // ---- プロフィール（たびするドリルの保存場所に、手帳の数だけ書き足す）----
@@ -170,7 +174,7 @@
 
   // ---- 進める ----
   function startSection(i) {
-    run.sec = i; run.phase = 'run'; run.start = now(); run.studyAt = run.start; run.paused = null; run.ans = null; save();
+    run.sec = i; run.phase = 'run'; run.start = now(); run.studyAt = run.start; run.paused = null; run.ans = null; run.qStart = run.start; run.rang = false; save();
     keepAwake(true); render();
   }
   function endSection() {
@@ -188,7 +192,7 @@
     render();
   }
   function pause() {
-    if (run.phase === 'run') { if (run.paused) { run.start += now() - run.paused; run.studyAt = Math.max(run.studyAt, now()); run.paused = null; } else { addStudy(); run.paused = now(); } }
+    if (run.phase === 'run') { if (run.paused) { const d = now() - run.paused; run.start += d; if (run.qStart) run.qStart += d; run.studyAt = Math.max(run.studyAt, now()); run.paused = null; } else { addStudy(); run.paused = now(); } }
     if (run.phase === 'work') { const w = run.work; if (w.paused) { w.start += now() - w.paused; w.paused = null; } else w.paused = now(); }
     save(); keepAwake(!(run.paused || run.work.paused)); render();
   }
@@ -199,7 +203,7 @@
   const norm = (v) => String(v ?? '').normalize('NFKC').replace(/\s+/g, '').replace(/，/g, ',');
   function answer(correct, extra = {}) {
     const k = sec().k, i = run.pos[k] % run.lists[k].length;
-    run.ans = { correct, ...extra };
+    run.ans = { correct, ...extra, took: now() - (run.qStart || now()) };
     run.tally[run.sec].a++; if (correct) run.tally[run.sec].c++;
     if (!correct && !run.wrong[k].includes(i)) run.wrong[k].push(i);
     save();
@@ -209,13 +213,15 @@
   function next() {
     const k = sec().k, list = run.lists[k];
     run.pos[k]++;
-    // ひと回りしたら、まちがえた問題を先にしてもう一回
-    if (run.pos[k] % list.length === 0 && run.wrong[k].length) {
-      const wrong = run.wrong[k].map((i) => list[i]);
-      run.lists[k] = [...wrong, ...list.filter((_, i) => !run.wrong[k].includes(i))];
-      run.wrong[k] = []; run.pos[k] = 0; run.lap = k;
+    run.ans = null; run.qStart = now();
+    if (run.pos[k] >= list.length) {
+      // ひと回りしたら、まちがえた問題だけもう一回。それも終わったら、この教科はおしまい。
+      if (run.lap !== k && run.wrong[k].length) {
+        run.lists[k] = run.wrong[k].map((i) => list[i]);
+        run.wrong[k] = []; run.pos[k] = 0; run.lap = k;
+      } else { save(); return endSection(); }
     }
-    run.ans = null; save(); render();
+    save(); render();
   }
 
   // ---- 画面 ----
@@ -231,10 +237,10 @@
     return `<header class="top">${backLink}<p class="date">${dayLabel(key)}</p></header>
       <section class="hero">
         ${haniwa('h_travel', 'hero-img')}
-        <div><h1>けさの40分</h1><p class="lead">漢字・計算・社会・理科を10分ずつ。おわったら、ワークへ。</p></div>
+        <div><h1>けさの40分</h1><p class="lead">漢字・計算・社会・理科を10分ずつ。時間がすぎても、最後までやってOK。おわったら、ワークへ。</p></div>
       </section>
       <p class="cheer">きょうやるのは、これだけ。まずは漢字の10分から始めよう。</p>
-      <ol class="plan-list">${SECS.map((s) => `<li class="${s.cls}"><strong>${s.name}</strong><span>10分</span><small>${dp?.sets?.[s.k]?.length ? `宿題から${dp.sets[s.k].length}問` : '練習問題'}</small></li>`).join('')}
+      <ol class="plan-list">${SECS.map((s) => `<li class="${s.cls}"><strong>${s.name}</strong><span>10分</span><small>${dp?.sets?.[s.k]?.length ? `宿題から${dp.sets[s.k].length}問` : '練習問題'}・1問${Number(dp?.target?.[s.k]) || TARGET[s.k]}秒</small></li>`).join('')}
         <li class="c-work"><strong>ワーク</strong><span>${work.length ? `${work.reduce((s, w) => s + (w.minutes || 20), 0)}分` : '—'}</span><small>${work.length ? work.map((w) => esc(`${w.subject} ${w.pages}`)).join('・') : 'まだ予定なし'}</small></li></ol>
       ${own ? '' : '<p class="note">📷 きょうの宿題の問題はまだ届いていないよ。練習問題で進めよう。</p>'}
       ${ids.length > 1 ? `<label class="who">きろくする人<select id="who">${ids.map((id) => `<option value="${esc(id)}" ${id === pid ? 'selected' : ''}>${esc(r.profiles[id].name || 'なまえなし')}</option>`).join('')}</select></label>`
@@ -242,6 +248,10 @@
       ${testing ? `<label class="test"><input type="checkbox" id="fast" ${run?.test ? 'checked' : ''}> おためし（1つ1分、ワーク30秒）</label>` : ''}
       <button class="big go" data-go="start" data-pid="${esc(pid || '')}">はじめる</button>`;
   }
+
+  const qTarget = (q) => Number(q?.t) || Number(dayPlan(run.date)?.target?.[sec().k]) || TARGET[sec().k];
+  const qElapsed = () => Math.max(0, (run.paused ?? now()) - (run.qStart || run.start));
+  const remaining = () => { const k = sec().k; return Math.max(0, run.lists[k].length - run.pos[k]) + (run.lap === k ? 0 : run.wrong[k].length); };
 
   function viewQuestion() {
     const s = sec(), q = current(), a = run.ans;
@@ -262,17 +272,19 @@
     }
     const verdict = a ? `<p class="verdict ${a.correct ? 'is-ok' : 'is-ng'}">${a.correct ? '○ せいかい！' : '× おしい！'}</p>${q.e ? `<p class="explain">${esc(q.e)}</p>` : ''}<button class="big go" data-go="next">つぎの問題</button>` : '';
     return `<article class="card q ${s.cls}">
-      <p class="qno">${run.lap === k && n <= (run.lists[k].length) && run.pos[k] < run.lists[k].length ? 'もう一回 ' : ''}${n} / ${run.lists[k].length}${run.own[k] ? '' : '<span class="tag">練習</span>'}</p>
+      <p class="qno">${run.lap === k ? 'もう一回 ' : ''}${n} / ${run.lists[k].length}${run.own[k] ? '' : '<span class="tag">練習</span>'}
+        <span class="qtime ${a && a.took > qTarget(q) * 1000 ? 'over' : ''}">めやす ${qTarget(q)}秒・<b id="qtime">${a ? clock(a.took) : clock(qElapsed())}</b></span></p>
       <h2 class="qtext">${esc(q.q)}</h2>${body}${verdict}</article>`;
   }
 
   function viewRun() {
     const s = sec(), t = run.tally[run.sec];
     return `<header class="bar ${s.cls}">${dots()}
-      <div class="timer-row"><div><p class="now-name">${s.name}</p><p class="score">${t.c}問せいかい</p></div>
-      <p class="time" id="time" role="timer">${clock(left())}</p></div>
+      <div class="timer-row"><div><p class="now-name">${s.name}</p><p class="score">${t.c}問せいかい・のこり${remaining()}問</p></div>
+      <p class="time ${left() < 0 ? 'over' : ''}" id="time" role="timer">${left() < 0 ? '+' + clock(-left()) : clock(left())}</p></div>
       <div class="track"><i id="fill" style="width:${Math.min(100, 100 * (1 - left() / run.len))}%"></i></div>
       <div class="tools"><button class="tool" data-go="pause">${run.paused ? '▶ つづける' : 'Ⅱ 一時停止'}</button><button class="tool" data-go="skip">つぎの教科へ ›</button></div></header>
+      ${left() < 0 && !run.paused ? `<p class="note over-note">${run.test ? '1' : '10'}分たったよ。このまま最後までやってもいいし、「つぎの教科へ」で進んでもいいよ。</p>` : ''}
       ${run.paused ? '<p class="note center">一時停止中</p>' : viewQuestion()}`;
   }
 
@@ -340,9 +352,11 @@
     if (!run) return;
     if (run.phase === 'run' && !run.paused) {
       const l = left();
-      if (l <= 0) return endSection();
-      const el = document.getElementById('time'); if (el) el.textContent = clock(l);
-      const f = document.getElementById('fill'); if (f) f.style.width = `${100 * (1 - l / run.len)}%`;
+      if (l <= 0 && !run.rang) { run.rang = true; save(); chime(1); render(); }
+      const el = document.getElementById('time'); if (el) { el.textContent = l < 0 ? '+' + clock(-l) : clock(l); el.classList.toggle('over', l < 0); }
+      const f = document.getElementById('fill'); if (f) f.style.width = `${Math.min(100, 100 * (1 - l / run.len))}%`;
+      const qt = document.getElementById('qtime');
+      if (qt && !run.ans) { const e = qElapsed(), q = current(); qt.textContent = clock(e); qt.parentElement.classList.toggle('over', q && e > qTarget(q) * 1000); }
       addStudy();
     } else if (run.phase === 'gap') {
       const s = 5 - Math.floor((now() - run.gapAt) / 1000);
