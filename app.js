@@ -17,6 +17,7 @@ const paths = {
   pause: '<path d="M9 5v14m6-14v14"/>',
   pencil: '<path d="m5 16-1 4 4-1L20 7l-3-3zM14.5 6.5l3 3"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
+  book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5M9 8h7m-7 4h5"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   up: '<path d="m6 14 6-6 6 6"/>',
@@ -223,6 +224,9 @@ function save() {
 const kinakoCodeHash = "4bda2af9";
 const codeHash = text => { let h = 0x811c9dc5; for (const c of text) { h ^= c.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16); };
 const isKinakoCode = code => Boolean(code) && codeHash(code) === kinakoCodeHash;
+const isJukenCode = code => code === "じゅけん" || code === "ジュケン" || code === "受験";
+// 受験生モードは合言葉「じゅけん」を入れた端末だけ選べる（前にオンにしていた端末はそのまま）
+const jukenUnlocked = () => Boolean(state.settings.jukenUnlocked || state.settings.jukenMode);
 const uid = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const escape = value => String(value).replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
 const mascotName = () => state.settings.mascot || "ミッケ";
@@ -1183,13 +1187,17 @@ function render() {
     ${button("navigate", `<strong id="total">${pointBalance()}</strong> pt`, "points", "star", 'data-page="shop" aria-label="ポイント交換所を開く"')}`;
   const nav = byId("nav");
   document.documentElement.dataset.theme = roomTheme();
-  nav.innerHTML = menus.map(([id, label, symbol]) => {
+  // 受験生モードの間は、下のメニューの「おやすみ」を「受験」に入れ替える（ねる・起きる時間は受験のページに入る）
+  const juken = Boolean(state.settings.jukenMode && globalThis.jukenMode);
+  if (juken && page === "sleep") page = "juken";
+  if (!juken && page === "juken") page = "sleep";
+  nav.innerHTML = menus.map(item => juken && item[0] === "sleep" ? ["juken", "受験", "book"] : item).map(([id, label, symbol]) => {
     const current = id === page ? ' aria-current="page"' : "";
     const active = sessionActive(id) ? ' data-in-progress aria-description="実行中"' : "";
     return button("navigate", `<span>${label}</span>`, "", symbol, `data-page="${id}"${current}${active}`);
   }).join("");
   byId("main").innerHTML = `<p id="storage-warning" role="status" class="hint" ${storageAvailable ? "hidden" : ""}>端末に保存できません。この画面を閉じると記録が消えます。</p>` +
-    renderRoutineReminder(Date.now()) + ({ home: renderHome, timer: renderTimer, routine: renderRoutine, sleep: renderSleep, records: renderRecords, shop: renderShop })[page]();
+    renderRoutineReminder(Date.now()) + ({ home: renderHome, timer: renderTimer, routine: renderRoutine, sleep: renderSleep, juken: () => globalThis.jukenMode.render(), records: renderRecords, shop: renderShop })[page]();
   if (page === "home" || page === "shop") shopColors.apply(byId("main"), roomAccent());
   updateClocks(Date.now());
   updateRoom(Date.now());
@@ -1722,7 +1730,12 @@ function renderRoutine() {
 function renderSleep() {
   const bed = state.records.filter(entry => entry.type === "bed").at(-1);
   const wake = state.records.filter(entry => entry.type === "wake").at(-1);
-  return banner("おやすみ", "ねる時間と起きる時間", "sleepy") + `<div class="stack">
+  return banner("おやすみ", "ねる時間と起きる時間", "sleepy") + `<div class="stack">${sleepCards()}</div>`;
+}
+function sleepCards() {
+  const bed = state.records.filter(entry => entry.type === "bed").at(-1);
+  const wake = state.records.filter(entry => entry.type === "wake").at(-1);
+  return `
     <section class="card"><h2>目標時刻</h2><form class="goal-form" data-form="sleep">
     <div class="numbers"><label>ねる時間<input type="time" name="bed" value="${escape(state.sleep.bed)}" required></label>
     <label>起きる時間<input type="time" name="wake" value="${escape(state.sleep.wake)}" required></label></div>
@@ -1730,8 +1743,7 @@ function renderSleep() {
     <section class="card"><h2>手動で記録</h2><div class="numbers sleep-numbers">
     <div><small>最後のおやすみ</small><strong>${timeLabel(bed?.at)}</strong>${bed ? `<small>${dateLabel(bed.at).split(" ")[0]}</small>` : ""}</div>
     <div><small>最後のおはよう</small><strong>${timeLabel(wake?.at)}</strong>${wake ? `<small>${dateLabel(wake.at).split(" ")[0]}</small>` : ""}</div></div>
-    <div class="actions">${button("sleep-log", "おやすみ", "primary", "moon", 'data-id="bed"')}${button("sleep-log", "おはよう", "secondary", "sun", 'data-id="wake"')}</div></section>
-  </div>`;
+    <div class="actions">${button("sleep-log", "おやすみ", "primary", "moon", 'data-id="bed"')}${button("sleep-log", "おはよう", "secondary", "sun", 'data-id="wake"')}</div></section>`;
 }
 const types = {
   focus: { icon: "timer", style: "gold", label: "集中" },
@@ -1859,11 +1871,12 @@ function renderCalendar() {
     const items = dayItems(day);
     const marks = ["habit", "todo", "wish"].flatMap(kind => items[kind].map(() => kind));
     const shown = marks.slice(0, 6);
-    const total = marks.length + items.routine.length;
+    const kesa = globalThis.jukenMode?.dayMark(day) ?? "";
+    const total = marks.length + items.routine.length + (kesa ? 1 : 0);
     cells.push(`<button type="button" class="calendar-cell${day === today ? " today" : ""}${total ? " has-stamps" : ""}" data-action="calendar-day" data-id="${day}"
-      aria-label="${month + 1}月${date}日 ${total ? `できたこと${marks.length}つ` : "記録なし"}">
+      aria-label="${month + 1}月${date}日 ${total ? `できたこと${marks.length}つ${kesa ? "、けさの40分" : ""}` : "記録なし"}">
       <span class="calendar-date">${date}</span>
-      <span class="calendar-stamps" aria-hidden="true">${shown.map(kind => `<img src="assets/stamp-${kind}.png" alt="">`).join("")}${marks.length > shown.length ? `<small>+${marks.length - shown.length}</small>` : ""}</span>
+      <span class="calendar-stamps" aria-hidden="true">${kesa}${shown.map(kind => `<img src="assets/stamp-${kind}.png" alt="">`).join("")}${marks.length > shown.length ? `<small>+${marks.length - shown.length}</small>` : ""}</span>
     </button>`);
   }
   return `<section class="card calendar-card" aria-labelledby="calendar-title">
@@ -1882,11 +1895,12 @@ function calendarDayDetail(day) {
   const editor = byId("editor");
   const groups = [["habit", "習慣"], ["todo", "ToDo"], ["wish", "やりたいこと"]].filter(([kind]) => items[kind].length);
   editor.innerHTML = `<h2 id="editor-title">${month}月${date}日（${weekdays[(new Date(year, month - 1, date).getDay() + 6) % 7]}）にできたこと</h2>
+    ${globalThis.jukenMode?.dayDetail(day) ?? ""}
     ${groups.length || items.routine.length ? `${groups.map(([kind, label]) => `<h3 class="once-heading">${kindStampImage(kind)} ${label}</h3>
       <div class="list">${items[kind].map(name => `<div class="row"><span>${escape(name)}</span>
         ${button("remove-day-stamp", "外す", "plain stamp-kind-button", "", `data-id="${escape(stepStampKey(name))}" data-index="${day}" aria-label="${escape(name)}のスタンプを外す"`)}</div>`).join("")}</div>`).join("")}
       ${items.routine.length ? `<h3 class="once-heading">${icon("routine")} ルーティン</h3><div class="list">${items.routine.map(name => `<div class="row"><span>${escape(name)}</span></div>`).join("")}</div>` : ""}`
-      : '<p class="empty">この日の記録はありません。</p>'}
+      : globalThis.jukenMode?.dayDetail(day) ? "" : '<p class="empty">この日の記録はありません。</p>'}
     <div class="actions">${button("close-editor", "閉じる", "primary")}</div>`;
   if (!editor.open) editor.showModal();
 }
@@ -2291,8 +2305,9 @@ function nameSettings(step = "settings") {
         `<option value="${id}" ${roomAccentChoice() === id ? "selected" : ""}>${label}</option>`).join("")}</select></label>
       <label>キャラクター<select name="character">${availableCharacters().map(id =>
         `<option value="${id}" ${selectedCharacter() === id ? "selected" : ""}>${characterNames[id]}</option>`).join("")}</select></label>
-      ${state.settings.daikonUnlocked && state.settings.kinakoUnlocked ? "" : '<details class="routine-option"><summary>ひみつの合言葉</summary><label>合言葉<input name="character-code" maxlength="24" autocomplete="off" spellcheck="false"></label></details>'}
+      ${state.settings.daikonUnlocked && state.settings.kinakoUnlocked && jukenUnlocked() ? "" : '<details class="routine-option"><summary>ひみつの合言葉</summary><label>合言葉<input name="character-code" maxlength="24" autocomplete="off" spellcheck="false"></label></details>'}
       ${state.settings.kinakoUnlocked ? `<label class="inline-check"><input type="checkbox" name="kinako-mode" ${state.settings.kinakoMode ? "checked" : ""}>おはぎモード（おはぎ達の仕事を見る）</label>${state.settings.kinakoMode ? '<button type="button" class="plain" data-k="logout">おはぎモードのログアウト</button>' : ""}` : ""}
+      ${jukenUnlocked() ? `<label class="inline-check"><input type="checkbox" name="juken-mode" ${state.settings.jukenMode ? "checked" : ""}>受験生モード（朝の40分とワークの予定）</label>` : ""}
       ${state.settings.mascotPlace ? button("reset-mascot-place", `${escape(mascotName())}の場所と大きさをもとに戻す`, "plain") : ""}
       <fieldset><legend>おへやに置くもの</legend>${roomLayers.map(layer =>
         `<label class="inline-check"><input type="checkbox" name="room-layer" value="${layer.id}" ${state.settings.layers.includes(layer.id) ? "checked" : ""}>${layer.title}</label>`).join("")}</fieldset>
@@ -2727,7 +2742,9 @@ document.addEventListener("submit", async event => {
     const step = form.dataset.step;
     const code = data.get("character-code")?.normalize("NFKC").replace(/\s/g, "");
     const kinakoCode = isKinakoCode(code);
-    if (code && !kinakoCode && code !== "ぽりぽり" && code !== "ポリポリ") {
+    // 合言葉「じゅけん」は、受験生モードを選ぶチェックを出すだけ（オンにするかは本人が選ぶ）
+    const jukenNew = step === "settings" && isJukenCode(code) && !jukenUnlocked();
+    if (code && !kinakoCode && !isJukenCode(code) && code !== "ぽりぽり" && code !== "ポリポリ") {
       const field = form.elements["character-code"];
       field.setCustomValidity("合言葉がちがうみたい。");
       field.reportValidity();
@@ -2748,21 +2765,28 @@ document.addEventListener("submit", async event => {
       const accent = data.get("room-accent");
       if (Object.hasOwn(roomAccentChoices, accent)) state.settings.roomAccent = accent;
       if (state.settings.kinakoUnlocked) state.settings.kinakoMode = data.has("kinako-mode");
+      if (jukenUnlocked()) state.settings.jukenMode = data.has("juken-mode");
       if (kinakoCode) {
         state.settings.kinakoUnlocked = true;
         state.settings.kinakoMode = true;
         const character = data.get("character");
         if (availableCharacters().includes(character)) state.settings.character = character;
-      } else if (code) {
+      } else if (code && !isJukenCode(code)) {
         state.settings.daikonUnlocked = true;
         state.settings.character = "daikon";
       } else {
         const character = data.get("character");
         if (availableCharacters().includes(character)) state.settings.character = character;
       }
+      if (jukenNew) state.settings.jukenUnlocked = true;
       revealRoomIntro();
       byId("editor").close();
       commitAndRender();
+      if (jukenNew) {
+        nameSettings("settings");
+        byId("editor").querySelector('[name="juken-mode"]')?.focus();
+        byId("announcer").textContent = "受験生モードを選べるようになりました。";
+      }
     }
     return;
   }
