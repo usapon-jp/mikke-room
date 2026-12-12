@@ -168,6 +168,8 @@ let shopGroup = "room";
 const shopCategories = { room: "small", outfit: "ribbon" };
 let routineChoice = state.routineRun?.routine.id ?? state.routines[0]?.id;
 let cheering = false;
+let deerAwakeUntil = 0, deerAwakeTimeout;
+const deerAwakeMs = 2000;
 let cheerTimeout;
 let greeting = "";
 let storageAvailable = true;
@@ -283,12 +285,20 @@ function mikke(alt, resting = false, seated = false) {
   }
   if (character === "deer") {
     if (resting) return `<span class="mikke-sprite deer-sprite deer-resting"><img class="mikke-body" src="assets/deer-resting.png" alt="${alt}" width="666" height="567"></span>`;
+    // ふだんはゴロゴロ寝そべり。つつくと立ち姿（deer-awake）に2秒だけ切り替わる
     return `<span class="mikke-sprite deer-sprite">
-      <img class="mikke-body" src="assets/deer-body.png" alt="${alt}" width="480" height="692">
-      <img class="deer-hand" src="assets/deer-hand.png" alt="">
-      <img class="mikke-expression mikke-neutral" src="assets/deer-neutral.png" alt="">
-      <img class="mikke-expression mikke-blink" src="assets/deer-blink.png" alt="">
-      <img class="mikke-expression mikke-reaction" src="assets/deer-happy.png" alt="">${outfit}
+      <span class="deer-lying">
+        <img class="mikke-body" src="assets/deer-lying-body.png" alt="${alt}" width="666" height="567">
+        <img class="mikke-expression mikke-neutral" src="assets/deer-lying-neutral.png" alt="">
+        <img class="mikke-expression mikke-blink" src="assets/deer-lying-blink.png" alt="">${outfit}
+      </span>
+      <span class="deer-standing">
+        <img class="deer-standing-body" src="assets/deer-body.png" alt="" width="480" height="692">
+        <img class="deer-hand" src="assets/deer-hand.png" alt="">
+        <img class="mikke-expression mikke-neutral" src="assets/deer-neutral.png" alt="">
+        <img class="mikke-expression mikke-blink" src="assets/deer-blink.png" alt="">
+        <img class="mikke-expression mikke-reaction" src="assets/deer-happy.png" alt="">${outfit}
+      </span>
     </span>`;
   }
   const daikon = character === "daikon";
@@ -773,7 +783,8 @@ function placeBubble() {
   const bubble = byId("greeting"), mascot = document.querySelector("#room .mascot");
   const box = bubble?.offsetParent;
   if (!bubble || !mascot || !box) return;
-  const area = box.getBoundingClientRect(), head = mascot.getBoundingClientRect();
+  const shown = mascot.classList.contains("deer-awake") ? mascot.querySelector(".deer-standing") : null;
+  const area = box.getBoundingClientRect(), head = (shown || mascot).getBoundingClientRect();
   if (!area.height || !head.height) return;
   const half = bubble.offsetWidth / 2, x = head.left + head.width / 2 - area.left;
   bubble.style.left = `${Math.max(half + 6, Math.min(area.width - half - 6, x))}px`;
@@ -1115,7 +1126,20 @@ function endMascotPointer(event) {
 document.addEventListener("pointerup", endMascotPointer, true);
 document.addEventListener("pointercancel", endMascotPointer, true);
 document.addEventListener("pointercancel", endRoomPointer);
+// しかはつつくとシャキッと立ち、2秒でまたゴロッと寝そべる
+function wakeDeer() {
+  if (selectedCharacter() !== "deer") return;
+  deerAwakeUntil = Date.now() + deerAwakeMs;
+  byId("main").querySelector(".mascot")?.classList.add("deer-awake");
+  clearTimeout(deerAwakeTimeout);
+  deerAwakeTimeout = setTimeout(() => {
+    deerAwakeUntil = 0;
+    byId("main").querySelector(".mascot")?.classList.remove("deer-awake");
+    placeBubble();
+  }, deerAwakeMs);
+}
 function cheer() {
+  wakeDeer();
   cheering = true;
   clearTimeout(cheerTimeout);
   cheerTimeout = setTimeout(() => {
@@ -1132,10 +1156,12 @@ function pokeMikke(button) {
     void button.offsetWidth;
   }
   button.classList.add("celebrate");
+  const deer = Boolean(button.querySelector(".deer-standing"));
+  if (deer) button.classList.add("deer-awake");
   pokeTimers.set(button, setTimeout(() => {
-    button.classList.remove("celebrate");
+    button.classList.remove("celebrate", "deer-awake");
     pokeTimers.delete(button);
-  }, 1300));
+  }, deer ? deerAwakeMs : 1300));
 }
 function render() {
   const inSession = sessionActive(page);
@@ -1179,7 +1205,7 @@ function renderHome() {
     <div class="room-art ${decorating ? "is-decorating" : ""}">
       ${roomLayers.filter(layer => state.settings.layers.includes(layer.id)).map(layer =>
         furnitureLayer(layer, `room-layer room-${layer.id}`, layer.id === "table" ? tableAsset : undefined)).join("")}
-      <button type="button" class="mascot${cheering ? " celebrate" : ""}${seated ? " is-seated" : ""}" data-action="greet" aria-label="${escape(mascotName())}に話しかける">${mikke(characterNames[selectedCharacter()], false, seated)}</button>
+      <button type="button" class="mascot${cheering ? " celebrate" : ""}${Date.now() < deerAwakeUntil ? " deer-awake" : ""}${seated ? " is-seated" : ""}" data-action="greet" aria-label="${escape(mascotName())}に話しかける">${mikke(characterNames[selectedCharacter()], false, seated)}</button>
       ${furniture.map(item => furnitureLayer(item, `room-decoration room-good-${item.id}`)).join("")}
     </div>
     ${decorating ? iconButton("flip-furniture", "左右反転", "flip", `id="flip-furniture" title="左右反転"${selectedFurniture ? "" : " hidden"}`) : ""}

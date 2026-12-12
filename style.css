@@ -285,10 +285,22 @@ h1 { font-size: clamp(20px, 5.3vw, 26px); letter-spacing: .10em; }
 .bunny-sprite .mikke-outfit-neck { left: 22%; top: 72%; width: 56%; }
 .bunny-sprite:has(.mikke-outfit-neck) .mikke-outfit-ribbon { left: 69%; top: 18%; }
 .page-banner .mikke-button:has(.bunny-sprite) { width: 76px; }
-.mascot:has(.deer-sprite) { width: 25%; }
-.deer-sprite .mikke-body { display: block; }
+/* しか: ふだんは寝そべり（666 × 567）。つつくと同じ縮尺の立ち姿（480 × 692）が2秒だけ出る */
+.mascot:has(.deer-sprite) { width: 34.7%; }
+.deer-sprite .mikke-body, .deer-sprite .deer-standing-body { display: block; }
+.deer-lying { display: block; position: relative; transform-origin: 50% 96%; }
+.deer-standing { position: absolute; left: 13.96%; bottom: 0; width: 72.07%; opacity: 0; pointer-events: none; }
+.deer-awake .deer-standing { opacity: 1; }
+.deer-awake .deer-lying { opacity: 0; }
+.mascot:not(.deer-awake, .following) .deer-lying,
+.mikke-button[data-mood="ready"]:not(.deer-awake) .deer-lying { animation: deer-roll 8s ease-in-out infinite; }
+@keyframes deer-roll {
+  0%, 100% { transform: none; }
+  30% { transform: rotate(-2.5deg); }
+  65% { transform: rotate(2deg) translateX(1%); }
+}
 /* The right arm is its own layer; it pats the body now and then, pivoting at the shoulder. */
-.deer-sprite .deer-hand {
+.deer-standing .deer-hand {
   position: absolute;
   left: 83.12%;
   top: 53.9%;
@@ -296,16 +308,18 @@ h1 { font-size: clamp(20px, 5.3vw, 26px); letter-spacing: .10em; }
   transform-origin: 44% 10.53%;
   pointer-events: none;
 }
-.mascot:not(.celebrate, .following) .deer-hand { animation: deer-pat 11s ease-in-out infinite; }
+.deer-awake .deer-hand { animation: deer-pat 1.4s ease-in-out infinite; }
 @keyframes deer-pat {
-  0%, 52%, 55.4%, 58.8%, 100% { transform: none; }
-  53.7%, 57.1% { transform: rotate(5deg) scaleX(.86); }
+  0%, 30%, 60%, 100% { transform: none; }
+  15%, 45% { transform: rotate(5deg) scaleX(.86); }
 }
-.deer-sprite .mikke-outfit-ribbon { left: 70%; top: 22%; width: 22%; transform: rotate(15deg); }
-.deer-sprite .mikke-outfit-hat { left: 30%; top: 6%; width: 40%; transform: rotate(8deg); }
-.deer-sprite .mikke-outfit-neck { left: 19%; top: 41%; width: 62%; }
-.page-banner .mikke-button:has(.deer-sprite) { width: 70px; }
-.page-banner .mikke-button:has(.deer-resting) { width: 100px; }
+.deer-standing .mikke-outfit-ribbon { left: 70%; top: 22%; width: 22%; transform: rotate(15deg); }
+.deer-standing .mikke-outfit-hat { left: 30%; top: 6%; width: 40%; transform: rotate(8deg); }
+.deer-standing .mikke-outfit-neck { left: 19%; top: 41%; width: 62%; }
+.deer-lying .mikke-outfit-ribbon { left: 34.8%; top: 14.8%; width: 15.9%; transform: rotate(-5deg); }
+.deer-lying .mikke-outfit-hat { left: 16%; top: 6.5%; width: 28.8%; transform: rotate(-10deg); }
+.deer-lying .mikke-outfit-neck { left: 13%; top: 51%; width: 44.7%; transform: rotate(-14deg); }
+.page-banner .mikke-button:has(.deer-sprite) { width: 100px; }
 .room-decoration { z-index: 1; width: 16%; filter: drop-shadow(0 3px 2px #90636340); }
 .room-layer, .room-decoration {
   position: absolute;
