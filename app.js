@@ -170,6 +170,26 @@ let routineChoice = state.routineRun?.routine.id ?? state.routines[0]?.id;
 let cheering = false;
 let deerAwakeUntil = 0, deerAwakeTimeout;
 const deerAwakeMs = 2000;
+// 寝そべりの鹿は、ふだんじっとしていて、ときどきパチクリ・ポリポリ・足をプラプラする。
+// コマ番号は assets/deer-gif-lying.png（8列×4段）の並び。0 がじっとしているコマ。
+const deerClips = {
+  blink: [30, 31, 31, 30],
+  scratch: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+  legs: [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]
+};
+const deerTimeline = ["blink", "scratch", "blink", "legs", "blink", "blink", "scratch", "legs"].flatMap(name =>
+  [...Array(40 + Math.floor(Math.random() * 50)).fill(0), ...deerClips[name]]);  // 1コマ0.1秒、合間は4〜9秒じっと
+const deerStill = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+const deerLyingFrame = () => deerStill ? 0 : deerTimeline[Math.floor(Date.now() / 100) % deerTimeline.length];
+const deerLyingPos = (frame = deerLyingFrame()) => `${(frame % 8) / 7 * 100}% ${Math.floor(frame / 8) / 3 * 100}%`;
+let deerShownFrame = -1;
+setInterval(() => {
+  const frame = deerLyingFrame();
+  if (frame === deerShownFrame) return;
+  deerShownFrame = frame;
+  const pos = deerLyingPos(frame);
+  document.querySelectorAll(".deer-anim-lying").forEach(el => { el.style.backgroundPosition = pos; });
+}, 100);
 let cheerTimeout;
 let greeting = "";
 let storageAvailable = true;
@@ -284,21 +304,11 @@ function mikke(alt, resting = false, seated = false) {
     </span>`;
   }
   if (character === "deer") {
-    if (resting) return `<span class="mikke-sprite deer-sprite deer-resting"><img class="mikke-body" src="assets/deer-resting.png" alt="${alt}" width="666" height="567"></span>`;
-    // ふだんはゴロゴロ寝そべり。つつくと立ち姿（deer-awake）に2秒だけ切り替わる
+    if (resting) return `<span class="mikke-sprite deer-sprite deer-resting"><img class="mikke-body" src="assets/deer-gif-resting.png" alt="${alt}" width="284" height="240"></span>`;
+    // ふだんは寝そべり（GIFのコマを並べた絵を、ときどきだけ動かす）。つつくと立ち姿（deer-awake）に2秒だけ切り替わる
     return `<span class="mikke-sprite deer-sprite">
-      <span class="deer-lying">
-        <img class="mikke-body" src="assets/deer-lying-body.png" alt="${alt}" width="666" height="567">
-        <img class="mikke-expression mikke-neutral" src="assets/deer-lying-neutral.png" alt="">
-        <img class="mikke-expression mikke-blink" src="assets/deer-lying-blink.png" alt="">${outfit}
-      </span>
-      <span class="deer-standing">
-        <img class="deer-standing-body" src="assets/deer-body.png" alt="" width="480" height="692">
-        <img class="deer-hand" src="assets/deer-hand.png" alt="">
-        <img class="mikke-expression mikke-neutral" src="assets/deer-neutral.png" alt="">
-        <img class="mikke-expression mikke-blink" src="assets/deer-blink.png" alt="">
-        <img class="mikke-expression mikke-reaction" src="assets/deer-happy.png" alt="">${outfit}
-      </span>
+      <span class="deer-lying"><span class="deer-anim deer-anim-lying" role="img" aria-label="${alt}" style="background-position: ${deerLyingPos()}"></span>${outfit}</span>
+      <span class="deer-standing"><span class="deer-anim deer-anim-standing"></span>${outfit}</span>
     </span>`;
   }
   const daikon = character === "daikon";

@@ -74,8 +74,8 @@
     if (look === "bunny") return `<img class="k-base" src="${A}bunny-body.png" alt="">`;
     if (look === "kinako") return `<img class="k-base" src="${A}kinako-body.png" alt=""><img src="${A}kinako-${idle ? "sleepy" : "neutral"}.png" alt="">` +
       (idle ? "" : `<img class="k-blink" src="${A}kinako-blink.png" alt=""><img class="k-mouth" src="${A}kinako-talk.png" alt="">`);
-    if (look === "deer") return `<img class="k-base" src="${A}deer-body.png" alt=""><img class="k-deer-hand" src="${A}deer-hand.png" alt=""><img src="${A}deer-${idle ? "blink" : "neutral"}.png" alt="">` +
-      (idle ? "" : `<img class="k-blink" src="${A}deer-blink.png" alt="">`);
+    if (look === "deer") return `<img class="k-base" src="${A}deer-gif-stand${idle ? "-blink" : ""}.png" alt="">` +
+      (idle ? "" : `<img class="k-blink" src="${A}deer-gif-stand-blink.png" alt="">`);
     if (look === "daikon") return `<img class="k-base" src="${A}daikon-body.png" alt=""><img src="${A}daikon-${idle ? "blink" : "neutral"}.png" alt="">` +
       (idle ? "" : `<img class="k-blink" src="${A}daikon-blink.png" alt="">`);
     // おもち（ミッケと同じ形）：顔はミッケの顔を共用し、体の色・衣装・バッジを担当ごとに替える
