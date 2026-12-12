@@ -1,0 +1,32 @@
+/* 受験生モード */
+.juken h2 { margin: 0; font-family: var(--rounded-font); font-size: 17px; }
+.juken-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 10px; }
+.juken-head span { color: var(--sub); font-size: 13px; }
+.juken-steps { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 7px; }
+.juken-steps li { display: grid; grid-template-columns: 6.4em minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 14px; background: var(--tint); border: 1px solid var(--line); }
+.juken-steps strong { font-family: var(--rounded-font); font-size: 15px; color: var(--accent); }
+.juken-steps span { font-size: 13px; }
+.juken-steps em { font-style: normal; font-size: 12px; font-weight: 700; color: #4f7a48; white-space: nowrap; }
+.juken-steps li.is-done { background: #eaf2e3; border-color: #cfe0c3; }
+.juken-steps li.is-empty span { color: var(--sub); }
+.juken-photo { margin: 0 0 12px; padding: 9px 12px; border-radius: 12px; background: #fff3d9; border: 1px dashed #d9b673; font-size: 13px; }
+.juken-go { width: 100%; min-height: 52px; font-size: 16px; font-weight: 700; text-decoration: none; }
+.juken-week .section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.juken-days { list-style: none; margin: 0 0 8px; padding: 0; display: grid; }
+.juken-days li { display: grid; grid-template-columns: 3.2em minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px 4px; border-bottom: 1px solid var(--line); }
+.juken-days li:last-child { border-bottom: 0; }
+.juken-days li.is-today { background: var(--wash); border-radius: 12px; }
+.juken-days li.is-past { opacity: .62; }
+.juken-date { font-family: var(--rounded-font); font-weight: 700; font-size: 15px; display: grid; line-height: 1.2; text-align: center; }
+.juken-work { font-size: 13px; line-height: 1.45; }
+.juken-work small { margin-left: 5px; }
+.juken-marks { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.juken-mark { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
+.juken-mark.photo { background: #fff3d9; border: 1px dashed #d9b673; font-size: 13px; padding: 0 5px; }
+.juken-mark.kesa { background: #f5dfe7; color: #87445c; }
+.juken-mark.work { background: #e6def2; color: #5b4780; }
+.juken-awake { margin: 8px 0 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.juken-awake strong { font-family: var(--rounded-font); font-size: 24px; color: var(--accent); }
+.juken-url { margin: 8px 0; padding: 8px 10px; border-radius: 10px; background: var(--tint); font-size: 12px; overflow-wrap: anywhere; user-select: all; }
+.juken-sticker { display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: #e98aa8; color: #fff; font-style: normal; font-size: 8px; font-weight: 800; line-height: 1; vertical-align: middle; }
+.once-heading .juken-sticker { width: 20px; height: 20px; font-size: 10px; }
