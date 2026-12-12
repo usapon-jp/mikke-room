@@ -293,11 +293,23 @@
       return mine.map(c => `<a class="k-chat" href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener">${face}<span><strong>${esc(m.name)}・${esc(c.title || "チャット")}</strong><small>${esc(c.app || "")}${c.status ? `・${esc(c.status)}` : ""}</small></span><span class="k-go">↗</span></a>`).join("");
     }).join("");
   }
+  let drawerTrigger;
   function setDrawer(open) {
-    $("k-drawer").classList.toggle("is-open", open);
-    $("k-drawer").setAttribute("aria-hidden", String(!open));
+    const drawer = $("k-drawer");
+    if (open) {
+      drawerTrigger = document.activeElement;
+      $("k-find").value = "";
+      drawChats(); chat.drawDrawer();
+      drawer.scrollTop = 0;
+    }
+    drawer.classList.toggle("is-open", open);
+    drawer.setAttribute("aria-hidden", String(!open));
+    drawer.inert = !open;
     $("k-shade").hidden = !open;
-    if (open) { drawChats(); chat.drawDrawer(); }
+    document.querySelectorAll('[data-k="chats"]').forEach(b => b.setAttribute("aria-expanded", String(open)));
+    for (const pane of [document.querySelector(".app"), $("k-chat"), $("k-sheet")]) if (pane) pane.inert = open;
+    if (open) drawer.querySelector('[data-k="close-chats"]').focus({ preventScroll: true });
+    else if (drawerTrigger?.isConnected && !drawerTrigger.matches("input,textarea")) drawerTrigger.focus({ preventScroll: true });
   }
 
   // ---------- 🔋 残りレート ----------
@@ -377,11 +389,12 @@
     const norm = m => ({ ...m, from: m.from === "ohagi" ? "ohagi" : "user", text: m.text ?? m.body ?? "", buttons: m.buttons || m.actions || [] });
     const taskOf = id => (board.tasks || []).find(t => t.id === id);
     const all = () => {
+      if (!live) return [];
       const got = (board.chat || []).map(norm);
       const ids = new Set(got.map(m => m.id));
       const still = pending().filter(m => !ids.has(m.id));
       if (still.length !== pending().length) setPending(still);
-      return [...got, ...still.map(m => ({ ...norm(m), pending: true }))].sort((p, q) => String(p.at).localeCompare(String(q.at)));
+      return [...got, ...still.map(m => ({ ...norm(m), pending: true }))].sort((p, q) => Date.parse(p.at) - Date.parse(q.at));
     };
     const fmt = t => esc(t).replace(/https:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`).replace(/\n/g, "<br>");
     const day = t => { const d = new Date(t); return isNaN(d) ? "" : d.toLocaleDateString("ja-JP", { month: "numeric", day: "numeric" }); };
@@ -479,11 +492,11 @@
       document.body.classList.add("k-chat-open");
       $("k-chat-log").dataset.html = "";
       draw(true);
-      if (!task) setTimeout(() => $("k-chat-text").focus({ preventScroll: true }), 250);
+      if (!task) setTimeout(() => { if (isOpen && !view && $("k-shade").hidden) $("k-chat-text").focus({ preventScroll: true }); }, 250);
       load();
     }
     function close() { hidePicker(); isOpen = false; $("k-chat").classList.remove("is-open"); $("k-chat").setAttribute("aria-hidden", "true"); document.body.classList.remove("k-chat-open"); }
-    function refresh() { settleReacts(); draw(false); if ($("k-drawer")?.classList.contains("is-open")) drawDrawer(); }
+    function refresh() { settleReacts(); draw(false); if ($("k-drawer")?.classList.contains("is-open")) { drawChats(); drawDrawer(); } }
 
     // 画像は小さくしてから送る（無料枠を守る）。動画・音楽はそのまま（Macで見られる20MBまで）
     const guessType = name => ({ mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", wav: "audio/wav", ogg: "audio/ogg", flac: "audio/flac", mov: "video/quicktime", mp4: "video/mp4", heic: "image/heic" })[String(name).split(".").pop().toLowerCase()] || "";
@@ -532,13 +545,55 @@
       fillMedia($("k-library"));
       const list = all(), seen = new Map();
       for (const m of list) if (m.task_id) seen.set(m.task_id, m);
-      const rows = [...seen].sort((p, q) => String(q[1].at).localeCompare(String(p[1].at))).slice(0, 12);
+      const rows = [...seen].sort((p, q) => Date.parse(q[1].at) - Date.parse(p[1].at));
       const main = list.filter(m => !m.task_id).pop();
       $("k-threads").innerHTML = `<button type="button" class="k-thread" data-open=""><span class="k-face k-mochi"><span class="k-sprite">${sprite(MEMBERS[0], false)}</span></span><span><strong>おはぎ（メイン）</strong><small>${esc(main ? String(main.text).slice(0, 40) : "話しかける")}</small></span><span class="k-go">›</span></button>` +
         rows.map(([id]) => threadCard(id, list.filter(m => m.task_id === id))).join("");
+      $("k-sections").querySelector("[data-open]").classList.toggle("is-current",isOpen && !view);
+      for (const b of $("k-threads").querySelectorAll("[data-open]")) b.classList.toggle("is-current",isOpen && b.dataset.open === (view || ""));
+      searchHistory();
+    }
+    function searchHistory() {
+      const q = $("k-find").value.trim().toLowerCase(), box = $("k-results");
+      box.hidden = !q;
+      $("k-sections").hidden = Boolean(q);
+      box.replaceChildren();
+      if (!q) return;
+      const found = new Set();
+      for (const m of all().reverse()) {
+        const name = taskOf(m.task_id)?.title || (m.task_id ? "お仕事" : "メインチャット");
+        const titleMatch = name.toLowerCase().includes(q) && !found.has(name);
+        if (!titleMatch && !m.text.toLowerCase().includes(q)) continue;
+        found.add(name);
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "k-hit"; b.dataset.open = m.task_id || "";
+        if (m.id && !m.pending) b.dataset.jump = m.id;
+        const title = document.createElement("strong"), preview = document.createElement("small");
+        title.textContent = name;
+        preview.textContent = m.text.slice(Math.max(0,m.text.toLowerCase().indexOf(q)-10));
+        b.append(title, preview); box.append(b);
+      }
+      if (!box.childElementCount) box.textContent = "最近の履歴には見つからなかったよ。";
     }
 
     function bind() {
+      $("k-find").addEventListener("input", searchHistory);
+      document.addEventListener("keydown", e => {
+        if (e.key === "Escape" && $("k-drawer").classList.contains("is-open")) setDrawer(false);
+      });
+      $("k-drawer").addEventListener("click", e => {
+        const ask = e.target.closest("[data-question]");
+        if (!ask) return;
+        const box = $("k-chat-text");
+        if (files.length || box.value.trim()) {
+          alert("書きかけの内容があるよ。先にチャットで確認してね。");
+          return;
+        }
+        setDrawer(false);
+        open(null);
+        box.value = ask.dataset.question;
+        box.dispatchEvent(new Event("input"));
+      });
       // メッセージを長押し → リアクションを選ぶ
       let press = null, pressed = false;
       const log = $("k-chat-log");
@@ -580,7 +635,18 @@
       $("k-chat-close").addEventListener("click", close);
       document.addEventListener("click", e => {
         const o = e.target.closest("[data-open]");
-        if (o) { if (o.closest("#k-drawer")) setDrawer(false); if (isOpen) { view = o.dataset.open || null; $("k-chat-log").dataset.html = ""; draw(true); } else open(o.dataset.open || null); return; }
+        if (o) {
+          if (o.closest("#k-drawer") && (view || "") !== o.dataset.open && ($("k-chat-text").value.trim() || files.length)) {
+            alert("書きかけの内容があります。元のチャットで確認してね。");
+            return;
+          }
+          if (o.closest("#k-drawer")) setDrawer(false);
+          if (isOpen) { view = o.dataset.open || null; $("k-chat-log").dataset.html = ""; draw(true); } else open(o.dataset.open || null);
+          if (o.dataset.jump) {
+            const msg = [...$("k-chat-log").querySelectorAll("[data-mid]")].find(m => m.dataset.mid === o.dataset.jump);
+            if (msg) { msg.scrollIntoView({block:"center"}); msg.classList.add("k-match"); setTimeout(()=>msg.classList.remove("k-match"),2000); }
+          }
+          return; }
         const ok = e.target.closest("#k-chat .k-ok");
         if (ok) sendOk(ok.dataset.ok, ok.dataset.act, ok);
       });
@@ -648,14 +714,32 @@
           <div class="k-foot"><span id="k-source" class="k-source"></span><span id="k-auth" class="k-auth"></span></div></div>
       </section>
       <div id="k-shade" class="k-shade" hidden></div>
-      <aside id="k-drawer" class="k-drawer" aria-label="ライブラリとチャット" aria-hidden="true">
-        <header><h2>ライブラリ</h2><button type="button" data-k="close-chats" aria-label="閉じる">×</button></header>
-        <div id="k-library" class="k-library"></div>
-        <h2 class="k-sub">おはぎとのチャット</h2><div id="k-threads"></div>
-        <h2 class="k-sub">作業中のチャット</h2><div id="k-chats"></div><p class="k-hint">押すと、そのアプリのチャットが開きます。</p>
+      <aside id="k-drawer" class="k-drawer" role="dialog" aria-modal="true" aria-label="おはぎのメニュー" aria-hidden="true" inert>
+        <header><h2>おはぎ</h2><button type="button" data-k="close-chats" aria-label="メニューを閉じる">×</button></header>
+        <label class="k-search"><span aria-hidden="true">⌕</span><input type="search" id="k-find" placeholder="チャット履歴を検索" aria-label="チャット履歴を検索"></label>
+        <div id="k-results" hidden></div>
+        <div id="k-sections">
+          <button class="k-place" data-open=""><span>💬</span>メインチャット</button>
+          <button class="k-place" data-k="room"><span>🏠</span>おはぎのおへや</button>
+          <h2 class="k-sub">スペース</h2>
+          <details><summary class="k-place"><span>🖼️</span>ライブラリ</summary><div id="k-library" class="k-library"></div></details>
+          <details><summary class="k-place"><span>📒</span>メモ帳</summary>
+            <div class="k-asks"><button data-question="買い物メモを見せて">買い物</button><button data-question="後でやることを見せて">後でやる</button><button data-question="アイデアを見せて">アイデア</button></div>
+          </details>
+          <details><summary class="k-place"><span>🗓️</span>予定</summary>
+            <div class="k-asks"><button data-question="今日の予定は？">今日</button><button data-question="明日の予定は？">明日</button><button data-question="今月の予定は？">今月</button></div>
+          </details>
+          <button class="k-place" data-question="今日の仕事"><span>📝</span>今日の仕事<small>聞く</small></button>
+          <button class="k-place" data-k="work"><span>📨</span>動いている仕事</button>
+          <h2 class="k-sub">チャット履歴</h2><div id="k-threads"></div>
+          <details><summary class="k-place"><span>🔗</span>作業中のチャット</summary><div id="k-chats"></div></details>
+          <h2 class="k-sub">おへやの設定</h2>
+          <button class="k-place" data-k="members"><span>👥</span>おへやに出す子</button>
+          <button class="k-place" data-k="battery"><span>🔋</span>みんなの残りレート</button>
+        </div>
       </aside>
       <section id="k-chat" class="k-chat-sheet" aria-hidden="true" aria-labelledby="k-chat-title">
-        <header><button id="k-chat-back" type="button" class="k-icon" aria-label="おはぎのメインチャットへ" hidden>‹</button>
+        <header><button type="button" class="k-icon k-menu" data-k="chats" aria-controls="k-drawer" aria-expanded="false" aria-label="チャット履歴とスペース">☰</button><button id="k-chat-back" type="button" class="k-icon" aria-label="おはぎのメインチャットへ" hidden>‹</button>
           <span class="k-chat-head"><strong id="k-chat-title">おはぎ</strong><small id="k-chat-sub"></small></span>
           <button id="k-chat-close" type="button" class="k-icon" aria-label="閉じる">×</button></header>
         <div id="k-chat-log" class="k-chat-log" aria-live="polite"></div>
@@ -681,7 +765,12 @@
       const b = e.target.closest("[data-k]");
       if (!b) return;
       const k = b.dataset.k;
-      if (k === "talk") chat.open(null);
+      if (b.closest("#k-drawer") && k !== "close-chats") setDrawer(false);
+      if (k === "room" || k === "work") {
+        if (chat.isOpen) chat.close();
+        setSheet(k === "work");
+      }
+      else if (k === "talk") chat.open(null);
       else if (k === "chats") setDrawer(true);
       else if (k === "close-chats") setDrawer(false);
       else if (k === "close-dialog") b.closest("dialog").close();
@@ -767,7 +856,7 @@
       if (sw.sheet && Math.abs(dy) > 40 && Math.abs(dx) < 60) {
         if (dy < 0) setSheet(true);
         else if ($("k-sheet").querySelector(".k-sheet-body").scrollTop <= 0) setSheet(false);
-      } else if (chat.isOpen) { /* チャット中は引き出しを出さない */
+
       } else if (!drawer && sw.edge && dx > 50 && Math.abs(dy) < 60) setDrawer(true);
       else if (drawer && dx < -50 && Math.abs(dy) < 60) setDrawer(false);
       sw = null;
@@ -788,10 +877,11 @@
     if (!on) return;
     build();
     // 下のメニューはいつものまま（さわらない）
-    // 上のボタン：🔋・👥・💬（おへやの画面だけ）
+    // 上のボタン：メニュー・会話（おへやの画面だけ）
     const head = $("header");
     if (page === "home" && head && !head.querySelector(".k-tools")) {
-      head.querySelector(".points")?.insertAdjacentHTML("beforebegin", `<span class="k-tools"><button type="button" data-k="talk" aria-label="おはぎに話しかける">💭</button><button type="button" data-k="battery" aria-label="みんなの残りレート">🔋</button><button type="button" data-k="members" aria-label="おへやに出す子を選ぶ">👥</button><button type="button" data-k="chats" aria-label="作業中のチャット">💬</button></span>`);
+      head.insertAdjacentHTML("afterbegin", '<button class="k-icon k-menu" type="button" data-k="chats" aria-expanded="false" aria-label="チャット履歴とスペース" aria-controls="k-drawer">☰</button>');
+      head.querySelector(".points")?.insertAdjacentHTML("beforebegin", '<span class="k-tools"><button type="button" data-k="talk" aria-label="おはぎに話しかける">💭</button></span>');
     }
     if (page === "home") { const g = $("greeting"); if (g) g.dataset.kinako = ""; drawRoom(); }
   }
