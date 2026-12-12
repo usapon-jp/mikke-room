@@ -13,12 +13,26 @@
     { k: 'shakai', name: '社会', subj: 'soc', cls: 'c-shakai' },
     { k: 'rika', name: '理科', subj: 'sci', cls: 'c-rika' }
   ];
-  // 1問のめやす（秒）。kesa-plan.json の日ごとの target や、問題ごとの t で変えられる。
-  const TARGET = { kanji: 30, keisan: 60, shakai: 30, rika: 30 };
+  // 1問のめやす（秒）は、問題の中身から決める。問題ごとの t や、kesa-plan.json の日ごとの target があればそちらを使う。
+  const FRAC = /\d+\/\d+/;
+  function autoTarget(q, k) {
+    const text = String(q.q || ''), len = text.length;
+    if (k === 'kanji') return /読み/.test(text) ? 20 : 30;              // 読みは20秒、書きは30秒
+    if (k === 'keisan') {
+      if (FRAC.test(text)) return 60;                                    // 分数は通分があるので1分
+      const ops = (text.match(/[＋+−\-×÷]/g) || []).length;
+      const base = ops >= 3 ? 60 : ops === 2 ? 45 : 30;                  // 式が長いほど長め
+      return /\d\.\d/.test(text) ? Math.max(base, 45) : base;             // 小数は筆算があるので45秒から
+    }
+    return len > 50 ? 40 : len > 28 ? 30 : 20;                           // 社会・理科は問題文の長さで
+  }
   const root = document.getElementById('kesa');
   const testing = location.hash === '#test';
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const pad = (n) => String(n).padStart(2, '0');
+  // 分数は縦に（分子・横線・分母）。「1と2/3」は帯分数。
+  const fr = (n, d) => `<span class="frac" role="math" aria-label="${d}分の${n}"><span>${n}</span><span>${d}</span></span>`;
+  const fmt = (s) => esc(s).replace(/(\d+)と(\d+)\/(\d+)/g, (_, w, n, d) => `<span class="mixed">${w}${fr(n, d)}</span>`).replace(/(\d+)\/(\d+)/g, (_, n, d) => fr(n, d));
   const today = () => J.dayKey(new Date());
   const dayLabel = (key) => { const d = J.dateOf(key); return `${d.getMonth() + 1}月${d.getDate()}日（${'日月火水木金土'[d.getDay()]}）`; };
   const clock = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${pad(s % 60)}`; };
@@ -58,10 +72,10 @@
     const own = dayPlan(key)?.sets?.[sec.k];
     if (Array.isArray(own) && own.length) return { list: own, own: true };
     // 練習問題は、めやすどおりなら10分で終わる数だけ
-    const fit = Math.floor(600 / TARGET[sec.k]);
-    if (sec.k === 'kanji') return { list: shuffle(KANJI).slice(0, fit), own: false };
-    if (sec.k === 'keisan') return { list: Array.from({ length: fit }, calc), own: false };
-    return { list: bank(sec.k === 'rika' ? 'sci' : 'soc').slice(0, fit), own: false };
+    const fit = (list) => { let sum = 0; return list.filter((q) => (sum += autoTarget(q, sec.k)) <= 600); };
+    if (sec.k === 'kanji') return { list: fit(shuffle(KANJI)), own: false };
+    if (sec.k === 'keisan') return { list: fit(Array.from({ length: 30 }, calc)), own: false };
+    return { list: fit(bank(sec.k === 'rika' ? 'sci' : 'soc')), own: false };
   }
 
   // ---- プロフィール（たびするドリルの保存場所に、手帳の数だけ書き足す）----
@@ -240,7 +254,7 @@
         <div><h1>けさの40分</h1><p class="lead">漢字・計算・社会・理科を10分ずつ。時間がすぎても、最後までやってOK。おわったら、ワークへ。</p></div>
       </section>
       <p class="cheer">きょうやるのは、これだけ。まずは漢字の10分から始めよう。</p>
-      <ol class="plan-list">${SECS.map((s) => `<li class="${s.cls}"><strong>${s.name}</strong><span>10分</span><small>${dp?.sets?.[s.k]?.length ? `宿題から${dp.sets[s.k].length}問` : '練習問題'}・1問${Number(dp?.target?.[s.k]) || TARGET[s.k]}秒</small></li>`).join('')}
+      <ol class="plan-list">${SECS.map((s) => `<li class="${s.cls}"><strong>${s.name}</strong><span>10分</span><small>${dp?.sets?.[s.k]?.length ? `宿題から${dp.sets[s.k].length}問` : '練習問題'}・1問ずつめやす時間つき</small></li>`).join('')}
         <li class="c-work"><strong>ワーク</strong><span>${work.length ? `${work.reduce((s, w) => s + (w.minutes || 20), 0)}分` : '—'}</span><small>${work.length ? work.map((w) => esc(`${w.subject} ${w.pages}`)).join('・') : 'まだ予定なし'}</small></li></ol>
       ${own ? '' : '<p class="note">📷 きょうの宿題の問題はまだ届いていないよ。練習問題で進めよう。</p>'}
       ${ids.length > 1 ? `<label class="who">きろくする人<select id="who">${ids.map((id) => `<option value="${esc(id)}" ${id === pid ? 'selected' : ''}>${esc(r.profiles[id].name || 'なまえなし')}</option>`).join('')}</select></label>`
@@ -249,7 +263,7 @@
       <button class="big go" data-go="start" data-pid="${esc(pid || '')}">はじめる</button>`;
   }
 
-  const qTarget = (q) => Number(q?.t) || Number(dayPlan(run.date)?.target?.[sec().k]) || TARGET[sec().k];
+  const qTarget = (q) => Number(q?.t) || Number(dayPlan(run.date)?.target?.[sec().k]) || autoTarget(q || {}, sec().k);
   const qElapsed = () => Math.max(0, (run.paused ?? now()) - (run.qStart || run.start));
   const remaining = () => { const k = sec().k; return Math.max(0, run.lists[k].length - run.pos[k]) + (run.lap === k ? 0 : run.wrong[k].length); };
 
@@ -261,20 +275,20 @@
     if (Array.isArray(q.c)) {
       body = `<div class="choices">${q.c.map((c, i) => {
         const mark = a ? (i === q.k ? ' right' : i === a.pick ? ' wrong' : '') : '';
-        return `<button class="choice${mark}" data-pick="${i}" ${a ? 'disabled' : ''}>${esc(c)}</button>`;
+        return `<button class="choice${mark}" data-pick="${i}" ${a ? 'disabled' : ''}>${fmt(c)}</button>`;
       }).join('')}</div>`;
     } else if (q.n != null) {
-      body = a ? `<p class="answer">こたえ <strong>${esc(q.n)}</strong>${a.typed != null ? `<small>（${esc(a.typed)} と書いたよ）</small>` : ''}</p>`
+      body = a ? `<p class="answer">こたえ <strong>${fmt(q.n)}</strong>${a.typed != null ? `<small>（${esc(a.typed)} と書いたよ）</small>` : ''}</p>`
         : `<form class="num" data-form="num"><input id="typed" inputmode="decimal" autocomplete="off" aria-label="こたえ" placeholder="こたえ"><button class="big">こたえあわせ</button></form>`;
     } else {
-      body = a || run.shown ? `<p class="answer">こたえ <strong>${esc(q.a)}</strong></p>${a ? '' : '<div class="self"><button class="big ok" data-self="1">○ できた</button><button class="big ng" data-self="0">× まだ</button></div>'}`
+      body = a || run.shown ? `<p class="answer">こたえ <strong>${fmt(q.a)}</strong></p>${a ? '' : '<div class="self"><button class="big ok" data-self="1">○ できた</button><button class="big ng" data-self="0">× まだ</button></div>'}`
         : '<button class="big" data-go="show">こたえを見る</button>';
     }
-    const verdict = a ? `<p class="verdict ${a.correct ? 'is-ok' : 'is-ng'}">${a.correct ? '○ せいかい！' : '× おしい！'}</p>${q.e ? `<p class="explain">${esc(q.e)}</p>` : ''}<button class="big go" data-go="next">つぎの問題</button>` : '';
+    const verdict = a ? `<p class="verdict ${a.correct ? 'is-ok' : 'is-ng'}">${a.correct ? '○ せいかい！' : '× おしい！'}</p>${q.e ? `<p class="explain">${fmt(q.e)}</p>` : ''}<button class="big go" data-go="next">つぎの問題</button>` : '';
     return `<article class="card q ${s.cls}">
       <p class="qno">${run.lap === k ? 'もう一回 ' : ''}${n} / ${run.lists[k].length}${run.own[k] ? '' : '<span class="tag">練習</span>'}
         <span class="qtime ${a && a.took > qTarget(q) * 1000 ? 'over' : ''}">めやす ${qTarget(q)}秒・<b id="qtime">${a ? clock(a.took) : clock(qElapsed())}</b></span></p>
-      <h2 class="qtext">${esc(q.q)}</h2>${body}${verdict}</article>`;
+      <h2 class="qtext">${fmt(q.q)}</h2>${body}${verdict}</article>`;
   }
 
   function viewRun() {
