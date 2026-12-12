@@ -7,6 +7,7 @@
 .k-sprite img { position: absolute; left: 0; top: 0; height: 100%; width: auto; }
 .k-sprite img.k-base { position: relative; display: block; }
 .k-sprite img.k-hat { height: auto; }
+.k-sprite img.k-deer-hand { left: 83.12%; top: 53.9%; width: 15.62%; height: auto; }
 .k-blink { opacity: 0; animation: k-blink 5.7s step-end infinite; }
 .k-mouth { opacity: 0; }
 .k-member[data-center] .k-mouth { animation: k-mouth .5s step-end infinite; }

@@ -20,7 +20,7 @@
     ["sora", "そら", "mochi-sora"], ["fuji", "ふじ", "mochi-fuji"], ["ohagi", "あんこ", "ohagi"]];
   const COSTUMES = [["", "なし"], ["witch", "まじょ"], ["cat", "ねこずきん"], ["angel", "てんし"], ["bunny", "うさぎずきん"], ["bear", "くまずきん"], ["santa", "サンタ"],
     ["reindeer", "トナカイ"], ["strawberry", "いちご"], ["crown", "おうかん"], ["beret", "ベレーとマフラー"], ["tophat", "シルクハットとマフラー"]];
-  const SHAPES = [["mochi", "おもち"], ["kinako", "きなこ"], ["daikon", "だいこん"], ["bunny", "うさぎ"], ["girl", "女の子"]];
+  const SHAPES = [["mochi", "おもち"], ["kinako", "きなこ"], ["daikon", "だいこん"], ["bunny", "うさぎ"], ["girl", "女の子"], ["deer", "しか"]];
   const LOOKS_KEY = "kinako.room.looks";
   const PLACE_KEY = "kinako.room.place2";   // 指で動かした場所と大きさ { id: { x, y, h } }（%）
   // 最初の場所。おはぎ以外はみんな同じ大きさ（HELPER_H × 姿ごとの倍率）
@@ -29,7 +29,7 @@
   // 番頭はいつもの部屋のキャラ（着せ替えもそのまま）。ほかの子はまわりに座り、話す子は前に出てくる
   const FRONT = { x: 76, y: 96, h: 21 };
   const SIDE = [{ x: 13, y: 63, h: 11 }, { x: 87, y: 63, h: 11 }, { x: 16, y: 96, h: 14 }, { x: 84, y: 96, h: 14 }, { x: 37, y: 60, h: 9 }];
-  const SCALE = { girl: 1.45, bunny: 1.15, kinako: 1.1, mochi: 1.675 };  // おもちは正方形キャンバス（体は下の 418/700）
+  const SCALE = { girl: 1.45, bunny: 1.15, deer: 1.3, kinako: 1.1, mochi: 1.675 };  // おもちは正方形キャンバス（体は下の 418/700）
   const ACTIVE = ["助けて", "返事待ち", "OK待ち", "送信OK待ち", "確認待ち", "実行中", "待ち", "振り分け済み", "作業中", "依頼中"];
   const ASK = { "OK待ち": { action: "ok", label: "OK" }, "送信OK待ち": { action: "go", label: "送ってOK" }, "確認待ち": { action: "done", label: "完了にする" } };
   const SUPA_URL = "https://gfuzmxkhhouhdrpjwajn.supabase.co";
@@ -74,6 +74,8 @@
     if (look === "bunny") return `<img class="k-base" src="${A}bunny-body.png" alt="">`;
     if (look === "kinako") return `<img class="k-base" src="${A}kinako-body.png" alt=""><img src="${A}kinako-${idle ? "sleepy" : "neutral"}.png" alt="">` +
       (idle ? "" : `<img class="k-blink" src="${A}kinako-blink.png" alt=""><img class="k-mouth" src="${A}kinako-talk.png" alt="">`);
+    if (look === "deer") return `<img class="k-base" src="${A}deer-body.png" alt=""><img class="k-deer-hand" src="${A}deer-hand.png" alt=""><img src="${A}deer-${idle ? "blink" : "neutral"}.png" alt="">` +
+      (idle ? "" : `<img class="k-blink" src="${A}deer-blink.png" alt="">`);
     if (look === "daikon") return `<img class="k-base" src="${A}daikon-body.png" alt=""><img src="${A}daikon-${idle ? "blink" : "neutral"}.png" alt="">` +
       (idle ? "" : `<img class="k-blink" src="${A}daikon-blink.png" alt="">`);
     // おもち（ミッケと同じ形）：顔はミッケの顔を共用し、体の色・衣装・バッジを担当ごとに替える

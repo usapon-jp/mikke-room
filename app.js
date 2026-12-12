@@ -31,7 +31,7 @@ const byId = id => document.getElementById(id);
 const key = "mikke.prototype.v1";
 const defaultRoomName = "ミッケのおへや";
 const roomTextDuration = 3000;
-const characterNames = { mikke: "白いミッケ", bunny: "ピンクのうさぎ", daikon: "大根", girl: "リボンの女の子" };
+const characterNames = { mikke: "白いミッケ", bunny: "ピンクのうさぎ", daikon: "大根", girl: "リボンの女の子", deer: "しか" };
 const roomPalettes = { beige: "ベージュ", blue: "ブルー", green: "グリーン" };
 const roomThemes = { ...roomPalettes, lavender: "ラベンダー（元の色）" };
 const roomAccentChoices = { match: "おへやに合わせる", ...roomPalettes, original: "元の色" };
@@ -279,6 +279,16 @@ function mikke(alt, resting = false, seated = false) {
     return `<span class="mikke-sprite bunny-sprite${resting ? " bunny-resting" : ""}">
       <img class="mikke-body" src="assets/bunny-body.png" alt="${alt}" width="442" height="560">
       <span class="bunny-lids" aria-hidden="true"></span>${outfit}
+    </span>`;
+  }
+  if (character === "deer") {
+    if (resting) return `<span class="mikke-sprite deer-sprite deer-resting"><img class="mikke-body" src="assets/deer-resting.png" alt="${alt}" width="666" height="567"></span>`;
+    return `<span class="mikke-sprite deer-sprite">
+      <img class="mikke-body" src="assets/deer-body.png" alt="${alt}" width="480" height="692">
+      <img class="deer-hand" src="assets/deer-hand.png" alt="">
+      <img class="mikke-expression mikke-neutral" src="assets/deer-neutral.png" alt="">
+      <img class="mikke-expression mikke-blink" src="assets/deer-blink.png" alt="">
+      <img class="mikke-expression mikke-reaction" src="assets/deer-happy.png" alt="">${outfit}
     </span>`;
   }
   const daikon = character === "daikon";
