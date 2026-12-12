@@ -5,7 +5,7 @@
 (() => {
   'use strict';
   const J = window.PD_JOURNEY;
-  const KEY2 = 'juken-test.drill-v2', LOCK = KEY2 + ':save', RUN = 'juken-test.kesa-run-v1', LOG = 'juken-test.kesa-log-v1';
+  const KEY2 = 'juken-test.drill-v2', LOCK = KEY2 + ':save', RUN = 'juken-test.kesa-run-v1', LOG = 'juken-test.kesa-log-v1', POOL = 'juken-test.kesa-pool-v1';
   const SEC_MS = 10 * 60000;
   const SECS = [
     { k: 'kanji', name: '漢字', subj: 'lang', cls: 'c-kanji' },
@@ -68,9 +68,27 @@
     return shuffle((window.PD_QUESTIONS || []).filter((q) => q.s === s && q.lv >= 1 && Array.isArray(q.c) && !q.img && !q.svg && typeof q.a === 'number')).slice(0, 30)
       .map((q) => ({ q: q.q, c: q.c, k: q.a, e: q.e }));
   }
+  // 日付のない宿題範囲の問題（pool）。前回の続きから、めやすの合計が10分になるまで出す。同じ日は同じ問題。
+  function fromPool(key, sec) {
+    const pool = plan.pool?.[sec.k];
+    if (!Array.isArray(pool) || !pool.length) return null;
+    const st = read(POOL) || {};
+    let at = st[sec.k] || { at: 0 };
+    if (at.date !== key) at = { at: at.date ? (at.at + (at.n || 0)) % pool.length : 0, date: key, n: 0 };
+    const list = []; let sum = 0;
+    for (let i = 0; i < pool.length; i++) {
+      const q = pool[(at.at + i) % pool.length], t = Number(q.t) || autoTarget(q, sec.k);
+      if (list.length && sum + t > 600) break;
+      list.push(q); sum += t;
+    }
+    at.n = list.length; st[sec.k] = at; write(POOL, st);
+    return list;
+  }
   function questionsFor(key, sec) {
     const own = dayPlan(key)?.sets?.[sec.k];
     if (Array.isArray(own) && own.length) return { list: own, own: true };
+    const pooled = fromPool(key, sec);
+    if (pooled) return { list: pooled, own: true };
     // 練習問題は、めやすどおりなら10分で終わる数だけ
     const fit = (list) => { let sum = 0; return list.filter((q) => (sum += autoTarget(q, sec.k)) <= 600); };
     if (sec.k === 'kanji') return { list: fit(shuffle(KANJI)), own: false };
@@ -246,7 +264,8 @@
   function viewReady() {
     const key = today(), dp = dayPlan(key), r = profiles(), ids = Object.keys(r.profiles);
     const pid = run?.pid && r.profiles[run.pid] ? run.pid : (r.active && r.profiles[r.active] ? r.active : ids[0]);
-    const own = SECS.filter((s) => dp?.sets?.[s.k]?.length).length;
+    const has = (k) => dp?.sets?.[k]?.length || plan.pool?.[k]?.length;
+    const own = SECS.filter((s) => has(s.k)).length;
     const work = dp?.work || [];
     return `<header class="top">${backLink}<p class="date">${dayLabel(key)}</p></header>
       <section class="hero">
@@ -254,7 +273,7 @@
         <div><h1>けさの40分</h1><p class="lead">漢字・計算・社会・理科を10分ずつ。時間がすぎても、最後までやってOK。おわったら、ワークへ。</p></div>
       </section>
       <p class="cheer">きょうやるのは、これだけ。まずは漢字の10分から始めよう。</p>
-      <ol class="plan-list">${SECS.map((s) => `<li class="${s.cls}"><strong>${s.name}</strong><span>10分</span><small>${dp?.sets?.[s.k]?.length ? `宿題から${dp.sets[s.k].length}問` : '練習問題'}・1問ずつめやす時間つき</small></li>`).join('')}
+      <ol class="plan-list">${SECS.map((s) => `<li class="${s.cls}"><strong>${s.name}</strong><span>10分</span><small>${dp?.sets?.[s.k]?.length ? `宿題から${dp.sets[s.k].length}問` : plan.pool?.[s.k]?.length ? `宿題の範囲から（${esc(plan.pool[s.k][0].p || '')}〜${esc(plan.pool[s.k].at(-1).p || '')}）` : '練習問題'}・1問ずつめやす時間つき</small></li>`).join('')}
         <li class="c-work"><strong>ワーク</strong><span>${work.length ? `${work.reduce((s, w) => s + (w.minutes || 20), 0)}分` : '—'}</span><small>${work.length ? work.map((w) => esc(`${w.subject} ${w.pages}`)).join('・') : 'まだ予定なし'}</small></li></ol>
       ${own ? '' : '<p class="note">📷 きょうの宿題の問題はまだ届いていないよ。練習問題で進めよう。</p>'}
       ${ids.length > 1 ? `<label class="who">きろくする人<select id="who">${ids.map((id) => `<option value="${esc(id)}" ${id === pid ? 'selected' : ''}>${esc(r.profiles[id].name || 'なまえなし')}</option>`).join('')}</select></label>`
