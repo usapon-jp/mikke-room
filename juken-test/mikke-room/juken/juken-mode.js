@@ -15,6 +15,8 @@
   const keyOf = day => { const [y, m, d] = String(day).split("-").map(Number); return `${y}-${pad(m)}-${pad(d)}`; };  // 本体の日付キー（ゼロ埋めなし）にも合わせる
   const log = () => { try { return JSON.parse(localStorage.getItem(LOG)) || {}; } catch { return {}; } };
   const kesaUrl = () => new URL(`${DRILL}kesa.html`, location.href).href;
+  // 押したら、とちゅうの画面なしで、すぐ始まるリンク
+  const goUrl = (go, i) => new URL(`${DRILL}kesa.html?go=${go}${i != null ? `&i=${i}` : ""}#test`, location.href).href;
   const minutesOf = time => { const [h, m] = String(time || "").split(":").map(Number); return h * 60 + m; };
 
   function load() {
@@ -34,12 +36,12 @@
     return `<section class="card juken-today">
       <div class="juken-head"><h2>きょうのセット</h2><span>${new Date().getMonth() + 1}月${new Date().getDate()}日（${days[new Date().getDay()]}）</span></div>
       <ol class="juken-steps">
-        <li class="${done.kesa ? "is-done" : ""}"><strong>けさの40分</strong><span>漢字・計算・社会・理科 10分ずつ</span>${done.kesa ? `<em>できた ${done.correct ?? 0}/${done.answered ?? 0}問</em>` : ""}</li>
-        ${work.length ? work.map((w, i) => `<li class="${done.work?.[i] ? "is-done" : ""}"><strong>ワーク</strong><span>${esc(workText(w))}・目標${esc(w.minutes || 20)}分</span>${done.work?.[i] ? "<em>できた</em>" : ""}</li>`).join("")
+        <li class="${done.kesa ? "is-done" : ""}"><a class="juken-step" href="${esc(goUrl("kesa"))}"><strong>けさの40分</strong><span>漢字・計算・社会・理科 10分ずつ</span>${done.kesa ? `<em>できた ${done.correct ?? 0}/${done.answered ?? 0}問</em>` : '<b class="juken-play">はじめる ›</b>'}</a></li>
+        ${work.length ? work.map((w, i) => `<li class="${done.work?.[i] ? "is-done" : ""}"><a class="juken-step" href="${esc(goUrl("work", i))}"><strong>ワーク</strong><span>${esc(workText(w))}・目標${esc(w.minutes || 20)}分</span>${done.work?.[i] ? "<em>できた</em>" : '<b class="juken-play">タイマー ›</b>'}</a></li>`).join("")
           : '<li class="is-empty"><strong>ワーク</strong><span>予定はまだ入っていません</span></li>'}
       </ol>
       ${plan && !photo ? '<p class="juken-photo">📷 宿題範囲の写真がまだの日です。けさの40分は練習問題で進みます。</p>' : ""}
-      <a class="primary juken-go" href="${esc(kesaUrl())}">${icon("play")}けさの40分をはじめる</a>
+      <a class="primary juken-go" href="${esc(goUrl("kesa"))}">${icon("play")}けさの40分をはじめる</a>
     </section>`;
   }
 

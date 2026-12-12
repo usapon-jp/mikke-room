@@ -30,3 +30,8 @@
 .juken-url { margin: 8px 0; padding: 8px 10px; border-radius: 10px; background: var(--tint); font-size: 12px; overflow-wrap: anywhere; user-select: all; }
 .juken-sticker { display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: #e98aa8; color: #fff; font-style: normal; font-size: 8px; font-weight: 800; line-height: 1; vertical-align: middle; }
 .once-heading .juken-sticker { width: 20px; height: 20px; font-size: 10px; }
+/* きょうのセット：押したらすぐ始まる */
+.juken-steps li:has(> .juken-step) { display: block; padding: 0; }
+.juken-step { display: grid; grid-template-columns: 6.4em minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 48px; padding: 10px 12px; border-radius: 14px; color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.juken-step:active { transform: translateY(1px); background: rgba(255, 255, 255, .45); }
+.juken-play { font-weight: 700; font-size: 12px; white-space: nowrap; color: var(--accent); background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; }

@@ -99,6 +99,38 @@
     save();
   }
 
+  const kesaDoneToday = () => Boolean(read(LOG)?.[today()]?.kesa);
+  function defaultPid() {
+    const r = profiles(), ids = Object.keys(r.profiles);
+    return (run?.pid && r.profiles[run.pid] ? run.pid : (r.active && r.profiles[r.active] ? r.active : ids[0])) || null;
+  }
+  // 40分をはじめる。きょう先に終わらせたワークは、そのまま残す。
+  function startKesa(pid, fast) {
+    const keep = run && run.date === today() ? run.work.done : [];
+    fresh(pid); run.work.done = keep;
+    if (fast) { run.test = true; run.len = 60000; }
+    logDay({ started: true });
+    startSection(0);
+  }
+  // ミッケの受験モードから ?go=kesa（けさの40分）や ?go=work&i=0（ワーク）で来たら、すぐ始める
+  function jumpIn() {
+    const q = new URLSearchParams(location.search), go = q.get('go');
+    if (!go) return;
+    history.replaceState(null, '', location.pathname + location.hash);
+    const live = run && run.date === today();
+    if (live && ['run', 'gap'].includes(run.phase)) return; // とちゅうなら続きから
+    if (go === 'kesa') {
+      if (live && kesaDoneToday()) return; // きょうはもう終わっている
+      startKesa(defaultPid(), testing);
+    } else if (go === 'work') {
+      const i = Math.max(0, Number(q.get('i')) || 0);
+      if (!live) { fresh(defaultPid()); if (testing) run.test = true; }
+      if (!workItems()[i] || run.work.done[i]) { if (run.phase === 'ready' || run.phase === 'work') run.phase = 'done'; save(); return; }
+      run.phase = 'work'; run.work = { ...run.work, i, start: now(), paused: null, rang: false }; save();
+      keepAwake(true);
+    }
+  }
+
   // ---- 音・画面ロック ----
   let actx = null, lock = null;
   const unlockAudio = () => { try { actx ||= new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch {} };
@@ -188,7 +220,7 @@
 
   // ---- 画面 ----
   const haniwa = (n, cls = '') => `<img class="haniwa ${cls}" src="img/${n}.png" alt="" decoding="async">`;
-  const dots = () => `<ol class="dots" aria-label="40分の進みぐあい">${SECS.map((s, i) => `<li class="${s.cls}${i < run.sec || run.phase === 'done' || run.phase === 'work' || run.phase === 'finished' ? ' done' : ''}${i === run.sec && ['run', 'gap'].includes(run.phase) ? ' now' : ''}"><span>${s.name}</span></li>`).join('')}<li class="c-work${run.phase === 'work' ? ' now' : ''}${run.phase === 'finished' ? ' done' : ''}"><span>ワーク</span></li></ol>`;
+  const dots = () => `<ol class="dots" aria-label="40分の進みぐあい">${SECS.map((s, i) => `<li class="${s.cls}${i < run.sec && ['run', 'gap'].includes(run.phase) || !['run', 'gap', 'ready'].includes(run.phase) && kesaDoneToday() ? ' done' : ''}${i === run.sec && ['run', 'gap'].includes(run.phase) ? ' now' : ''}"><span>${s.name}</span></li>`).join('')}<li class="c-work${run.phase === 'work' ? ' now' : ''}${run.phase === 'finished' ? ' done' : ''}"><span>ワーク</span></li></ol>`;
   const backLink = '<a class="home-link" href="../mikke-room/index.html">ミッケのおへやへ</a>';
 
   function viewReady() {
@@ -258,6 +290,12 @@
     const seal = day && J.hasSeal(day) && !run.sealBefore;
     const ok = run.tally.reduce((s, t) => s + t.c, 0), all = run.tally.reduce((s, t) => s + t.a, 0);
     const work = workItems();
+    if (!kesaDoneToday()) {
+      return `${dots()}<section class="done">${haniwa('h_happy', 'wide')}<h1>ワークおつかれさま！</h1><p class="sum">けさの40分も、やってみよう。</p>
+        <button class="big go" data-go="start" data-pid="${esc(run.pid || '')}">けさの40分をはじめる</button></section>
+        ${work.length ? `<section class="card work-next"><h2>きょうのワーク</h2>${viewWorkList()}</section>` : ''}
+        <div class="end">${backLink}</div>`;
+    }
     return `${dots()}<section class="done">${haniwa('h_happy', 'wide')}
       <h1>40分やりきったね！</h1>
       <p class="sum">${all}問とけて、${ok}問せいかい</p>
@@ -324,10 +362,7 @@
     const go = b.dataset.go;
     if (go === 'start') {
       const pid = document.getElementById('who')?.value || b.dataset.pid || null;
-      fresh(pid);
-      if (testing && document.getElementById('fast')?.checked) { run.test = true; run.len = 60000; }
-      logDay({ started: true });
-      return startSection(0);
+      return startKesa(pid, testing && (document.getElementById('fast')?.checked ?? run?.test));
     }
     if (go === 'show') { run.shown = true; save(); return render(); }
     if (b.dataset.self != null) { run.shown = false; return answer(b.dataset.self === '1'); }
@@ -343,7 +378,7 @@
     if (go === 'workdone') {
       run.work.done[run.work.i] = true; run.work.i = null; run.phase = 'done';
       logDay({ work: workItems().map((_, i) => !!run.work.done[i]) });
-      if (workItems().every((_, i) => run.work.done[i])) run.phase = 'finished';
+      if (kesaDoneToday() && workItems().every((_, i) => run.work.done[i])) run.phase = 'finished';
       save(); keepAwake(false); return render();
     }
   });
@@ -356,6 +391,7 @@
 
   fetch('kesa-plan.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((p) => {
     if (p?.days) plan = p;
+    jumpIn();
     render();
     setInterval(tick, 250);
   });
