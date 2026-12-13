@@ -981,3 +981,12 @@ legend { font-size: 12px; font-weight: 500; }
 .calendar-stamps small { font-size: 9px; line-height: 13px; }
 .done-add-kind, .kind-pick label { position: relative; overflow: hidden; }
 .done-add-kind input, .kind-pick input { width: 1px; height: 1px; left: 0; top: 0; }
+
+/* Mocchan floats softly. Greeting uses a nod instead of the usual jump. */
+.mascot:has(.mocchan-sprite){width:27%}
+.mocchan-sprite .mikke-body{display:block}
+.mocchan-sprite{transform-origin:50% 58%}
+.page-banner .mikke-button:has(.mocchan-sprite){width:76px}
+.mascot.celebrate .mocchan-sprite,.mikke-button.celebrate .mocchan-sprite,.reward-mascot .mocchan-sprite{animation:mocchan-nod .72s ease-in-out}
+.session-clock .mikke-button.celebrate .mocchan-sprite,.mikke-button[data-mood="sleepy"].celebrate .mocchan-sprite{animation-name:mocchan-nod}
+@keyframes mocchan-nod{0%,100%{transform:translateY(0) rotate(0deg)}30%{transform:translateY(4%) rotate(6deg) scale(1.025,.965)}62%{transform:translateY(-3%) rotate(-3deg)}}

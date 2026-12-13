@@ -32,7 +32,7 @@ const byId = id => document.getElementById(id);
 const key = "mikke.prototype.v1";
 const defaultRoomName = "ミッケのおへや";
 const roomTextDuration = 3000;
-const characterNames = { mikke: "白いミッケ", bunny: "ピンクのうさぎ", daikon: "大根", girl: "リボンの女の子", deer: "しか" };
+const characterNames = { mikke: "白いミッケ", bunny: "ピンクのうさぎ", daikon: "大根", girl: "リボンの女の子", deer: "しか", mocchan: "もっちゃん" };
 const roomPalettes = { beige: "ベージュ", blue: "ブルー", green: "グリーン" };
 const roomThemes = { ...roomPalettes, lavender: "ラベンダー（元の色）" };
 const roomAccentChoices = { match: "おへやに合わせる", ...roomPalettes, original: "元の色" };
@@ -45,7 +45,7 @@ const layerDefaults = {
   table: { x: 26, y: 87 },
   "star-cushion": { x: 76, y: 90.5 },
 };
-const initialSettings = () => ({ mascot: "", name: "", room: "", introduced: false, daikonUnlocked: false, deerUnlocked: false, character: "mikke", roomTheme: "", layers: roomLayers.map(layer => layer.id), positions: {}, flipped: {} });
+const initialSettings = () => ({ mascot: "", name: "", room: "", introduced: false, daikonUnlocked: false, deerUnlocked: false, mocchanUnlocked: false, character: "mikke", roomTheme: "", layers: roomLayers.map(layer => layer.id), positions: {}, flipped: {} });
 const initialShop = () => ({ owned: [], displayed: [] });
 const shopGroups = {
   room: { label: "おへや", categories: [["small", "小物"], ["curtain", "カーテン"], ["furniture", "家具"]] },
@@ -229,9 +229,10 @@ const isJukenCode = code => code === "じゅけん" || code === "ジュケン" |
 const jukenUnlocked = () => Boolean(state.settings.jukenUnlocked || state.settings.jukenMode);
 const uid = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const escape = value => String(value).replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
-const mascotName = () => state.settings.mascot || "ミッケ";
+const mascotName = () => selectedCharacter() === "mocchan" ? "もっちゃん" : state.settings.mascot || "ミッケ";
 const availableCharacters = () => Object.keys(characterNames).filter(id =>
-  (id !== "daikon" || state.settings.daikonUnlocked) && (id !== "deer" || state.settings.deerUnlocked));
+  (id !== "daikon" || state.settings.daikonUnlocked) && (id !== "deer" || state.settings.deerUnlocked) &&
+  (id !== "mocchan" || state.settings.mocchanUnlocked));
 const selectedCharacter = () => availableCharacters().includes(state.settings.character) ? state.settings.character : "mikke";
 const isDaikon = () => selectedCharacter() === "daikon";
 const roomTheme = () => Object.hasOwn(roomThemes, state.settings.roomTheme) ? state.settings.roomTheme : isDaikon() ? "green" : "beige";
@@ -298,6 +299,9 @@ const banner = (title, label, mood) =>
   `<div class="page-banner"><h1>${title}</h1><p>${label}</p>${mood || selectedCharacter() !== "mikke" ? mikkeButton(mood || "ready") : '<img class="banner-art" src="assets/mikke.png" alt="">'}</div>`;
 function mikke(alt, resting = false, seated = false) {
   const character = selectedCharacter();
+  if (character === "mocchan") {
+    return `<span class="mikke-sprite mocchan-sprite"><img class="mikke-body" src="assets/mocchan-room.svg" alt="${alt}" width="160" height="160"></span>`;
+  }
   if (character === "girl") {
     return `<span class="mikke-sprite girl-sprite"><img class="mikke-body" src="assets/girl-${seated ? "seated" : "standing"}.png" alt="${alt}"></span>`;
   }
@@ -2306,7 +2310,7 @@ function nameSettings(step = "settings") {
         `<option value="${id}" ${roomAccentChoice() === id ? "selected" : ""}>${label}</option>`).join("")}</select></label>
       <label>キャラクター<select name="character">${availableCharacters().map(id =>
         `<option value="${id}" ${selectedCharacter() === id ? "selected" : ""}>${characterNames[id]}</option>`).join("")}</select></label>
-      ${state.settings.daikonUnlocked && state.settings.deerUnlocked && state.settings.kinakoUnlocked && jukenUnlocked() ? "" : '<details class="routine-option"><summary>ひみつの合言葉</summary><label>合言葉<input name="character-code" maxlength="24" autocomplete="off" spellcheck="false"></label></details>'}
+      ${state.settings.daikonUnlocked && state.settings.deerUnlocked && state.settings.mocchanUnlocked && state.settings.kinakoUnlocked && jukenUnlocked() ? "" : '<details class="routine-option"><summary>ひみつの合言葉</summary><label>合言葉<input name="character-code" maxlength="24" autocomplete="off" spellcheck="false"></label></details>'}
       ${state.settings.kinakoUnlocked ? `<label class="inline-check"><input type="checkbox" name="kinako-mode" ${state.settings.kinakoMode ? "checked" : ""}>おはぎモード（おはぎ達の仕事を見る）</label>${state.settings.kinakoMode ? '<button type="button" class="plain" data-k="logout">おはぎモードのログアウト</button>' : ""}` : ""}
       ${jukenUnlocked() ? `<label class="inline-check"><input type="checkbox" name="juken-mode" ${state.settings.jukenMode ? "checked" : ""}>受験生モード（朝の40分とワークの予定）</label>` : ""}
       ${state.settings.mascotPlace ? button("reset-mascot-place", `${escape(mascotName())}の場所と大きさをもとに戻す`, "plain") : ""}
@@ -2744,9 +2748,10 @@ document.addEventListener("submit", async event => {
     const code = data.get("character-code")?.normalize("NFKC").replace(/\s/g, "");
     const kinakoCode = isKinakoCode(code);
     const deerCode = code === "しかせんべい" || code === "シカセンベイ";
+    const mocchanCode = code === "もっちゃん";
     // 合言葉「じゅけん」は、受験生モードを選ぶチェックを出すだけ（オンにするかは本人が選ぶ）
     const jukenNew = step === "settings" && isJukenCode(code) && !jukenUnlocked();
-    if (code && !kinakoCode && !deerCode && !isJukenCode(code) && code !== "ぽりぽり" && code !== "ポリポリ") {
+    if (code && !kinakoCode && !deerCode && !mocchanCode && !isJukenCode(code) && code !== "ぽりぽり" && code !== "ポリポリ") {
       const field = form.elements["character-code"];
       field.setCustomValidity("合言葉がちがうみたい。");
       field.reportValidity();
@@ -2776,6 +2781,9 @@ document.addEventListener("submit", async event => {
       } else if (deerCode) {
         state.settings.deerUnlocked = true;
         state.settings.character = "deer";
+      } else if (mocchanCode) {
+        state.settings.mocchanUnlocked = true;
+        state.settings.character = "mocchan";
       } else if (code && !isJukenCode(code)) {
         state.settings.daikonUnlocked = true;
         state.settings.character = "daikon";
@@ -2788,6 +2796,7 @@ document.addEventListener("submit", async event => {
       byId("editor").close();
       commitAndRender();
       if (deerCode) byId("announcer").textContent = "しかが遊びにきました。";
+      if (mocchanCode) byId("announcer").textContent = "もっちゃんが遊びにきました。";
       if (jukenNew) {
         nameSettings("settings");
         byId("editor").querySelector('[name="juken-mode"]')?.focus();
