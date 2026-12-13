@@ -30,7 +30,7 @@
   const workText = w => `${w.subject || ""} ${w.name || ""} ${w.pages || ""}`.replace(/\s+/g, " ").trim();
 
   const workRows = (work, done) => work.map(({ w, i }) =>
-    `<li class="${done.work?.[i] ? "is-done" : ""}"><a class="juken-step" href="${esc(goUrl("work", i))}"><strong>ワーク</strong><span>${esc(workText(w))}・目標${esc(w.minutes || 20)}分</span>${done.work?.[i] ? "<em>できた</em>" : '<b class="juken-play">タイマー ›</b>'}</a></li>`).join("");
+    `<li class="${done.work?.[i] ? "is-done" : ""}"><a class="juken-step" href="${esc(goUrl("work", i))}"><strong>ワーク</strong><span>${esc(workText(w))}・目標${esc(w.minutes || 20)}分</span>${done.work?.[i] ? '<em>できた ✓・見直す ›</em>' : '<b class="juken-play">タイマー ›</b>'}</a></li>`).join("");
 
   function todayCard() {
     const k = key(new Date()), p = dayPlan(k), done = log()[k] || {};
@@ -101,7 +101,10 @@
     }
   });
   // けさの40分から戻ってきたら、できた印を新しくする
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && page === "juken") { plan = null; load(); render(); } });
+  const refreshJuken = () => { if (!document.hidden && page === "juken") { plan = null; load(); render(); } };
+  document.addEventListener("visibilitychange", refreshJuken);
+  window.addEventListener("pageshow", event => { if (event.persisted) refreshJuken(); });
+  window.addEventListener("storage", event => { if (event.key === LOG && page === "juken") render(); });
 
   globalThis.jukenMode = {
     render() {
