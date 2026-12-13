@@ -1,0 +1,29 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>おはぎ｜接続テスト</title><style>
+body{background:#fff7ed;color:#533b32;font:16px system-ui,sans-serif;margin:clamp(18px,7vw,54px) auto;padding:0 20px;max-width:520px}main{background:white;border-radius:20px;padding:20px}h1{font-size:22px}button{font:inherit;background:#cf744a;color:#fff;border:0;border-radius:22px;padding:11px 16px}button:disabled{opacity:.55}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}</style><main><h1>🍡 おはぎの接続テスト</h1><p>本人だけの1回テスト。「絵本風のブラウザゲームの紹介文」という架空の質問だけをGeminiに送ります。</p><button hidden id="login">いつものGoogleアカウントでログイン</button> <button hidden id="try">この1件を試す</button><p id="status" role="status">ログインを確認中…</p><pre id="reply"></pre></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script><script>
+const client = supabase.createClient("https://gfuzmxkhhouhdrpjwajn.supabase.co","sb_publishable_dj19Fkdm5oHjbWaTPW73_A_DDL3blnd");
+const by = id => document.getElementById(id);
+const status = by("status"), run = by("try"), login = by("login"), stamp = "ohagi.one-test.20261213.v1";
+let busy=false;
+async function show() {
+  const {data:{session}}=await client.auth.getSession();
+  const used = localStorage.getItem(stamp);
+  login.hidden = !!session; run.hidden = !session; run.disabled = !!used;
+  status.textContent = used ? "この端末からは送信済みです" : session ? "いつもの会話や写真は送信しません" : "おはぎで使っているアカウントでログインしてね";
+  const result = localStorage.getItem(stamp + ".result"); if(result) by("reply").textContent=result;
+}
+login.onclick=async()=>{login.disabled=true;const {error}=await client.auth.signInWithOAuth({provider:"google",options:{redirectTo:location.origin+location.pathname}});if(error){status.textContent="ログインできませんでした";login.disabled=false;}};
+run.onclick=async()=>{
+  if(busy || localStorage.getItem(stamp)) return;
+  busy=true; run.disabled=true; localStorage.setItem(stamp,"sent");
+  status.textContent="Geminiに1件送っています…";
+  try {
+    const {data,error}=await client.functions.invoke("ohagi-quick",{body:{id:2}});
+    if(error || typeof data?.reply!=="string") throw Error();
+    by("reply").textContent=data.reply;
+    localStorage.setItem(stamp+".result",data.reply);
+    status.textContent="Geminiから返信が届きました";
+  } catch { status.textContent="返信を確認できませんでした。再送はしていません"; }
+};
+show().catch(()=>status.textContent="ログイン状態を確認できませんでした");
+</script></html>
