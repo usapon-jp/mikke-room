@@ -432,9 +432,9 @@
       send.classList.toggle("is-sending", send.disabled);
       send.setAttribute("aria-busy", String(send.disabled));
       send.setAttribute("aria-label", editing && routesOn ? label : "送る");
-      $("k-cloud-hint").hidden=!(routesOn && isOpen && isCloudView(view) && editing && !isPrivate && cloud && (files.length || wantSearch($("k-chat-text").value,false)));
-      $("k-cloud-hint").textContent=files.length ? (wantSearch($("k-chat-text").value,true) ? "☁️ 添付を読み取り、公開の題材で検索。検索文と回答はGoogleに30日保管。" : "☁️ 添付もGeminiへ。内緒の画像・動画は送らないでね。") : "公開情報を検索。検索時の文と回答はGoogleに30日保管されます。";
-      chip.title = isPrivate ? "スマホからは送信しません" : cloud ? "今回の内容だけをGeminiへ" : "既存の中継を経由してMacへ";
+      $("k-cloud-hint").hidden=!(routesOn && isOpen && isCloudView(view) && editing && !isPrivate && cloud && (files.length || wantSearch($("k-chat-text").value,false) || quickTurns(view).length));
+      $("k-cloud-hint").textContent=files.length ? (wantSearch($("k-chat-text").value,true) ? "☁️ 添付を読み取り、公開の題材で検索。検索文と回答はGoogleに30日保管。" : "☁️ 添付と直近3往復までをGeminiへ。内緒の画像・動画は送らないでね。") : wantSearch($("k-chat-text").value,false) ? "公開情報を検索。検索時の文と回答はGoogleに30日保管されます。" : "このチャットの直近3往復までをGeminiに送ります。";
+      chip.title = isPrivate ? "スマホからは送信しません" : cloud ? "同じチャットの直近3往復までをGeminiへ。検索時は今回の内容だけ" : "既存の中継を経由してMacへ";
     }
     let quote = "";
     let files = [];         // 送る前の添付 { file, url, type, name }
@@ -753,7 +753,8 @@
             const media=attachment ? await packCloudMedia(attachment) : undefined;
             if(isPrivate || noteKey!==quickNotesKey(thread)) throw Error("送信は取りやめたよ。");
             progress(search ? "検索して回答を待っています…" : "☁️ Geminiの返事を待っています…");
-            const { data, error } = await supa.functions.invoke("ohagi-quick", { body: { text:query, ...(media?{media}:{}), ...(search?{search:true}:{}) } });
+            const prompt = route.withContext(query, quickTurns(thread), search);
+            const { data, error } = await supa.functions.invoke("ohagi-quick", { body: { text:prompt, ...(media?{media}:{}), ...(search?{search:true}:{}) } });
             if (error || typeof data?.reply !== "string" || !data.reply.trim()) throw Error();
             if (isPrivate || noteKey !== quickNotesKey(thread)) throw Error("返信は表示していないよ。");
             const userTurn={id,at,from:"user",text:display};

@@ -146,3 +146,33 @@ test("public X handle and topic can find original without transmitting screensho
   assert.match(h.calls[1].input,/site:x.com @fixture Live2D/);
   assert.equal(typeof h.calls[1].input,"string");
 });
+
+const pair=(id,text,reply)=>[{id,from:"user",text},{id:"quick-"+id,from:"ohagi",text:reply}];
+const displayQuestion=pair("toy","フィギュア買ったよ","どこに飾るの？");
+const undecided="悩んでるんだよね";
+test("a short reply reaches the model with the display question, never persisted as a nested transcript",async()=>{
+  const text=ohagiRoute.withContext(undecided,displayQuestion);
+  const h=harness();
+  assert.equal((await h.call(JSON.stringify({text}))).status,200);
+  const payload=JSON.parse(h.calls[1].body);
+  assert.match(payload.input,/フィギュア買ったよ.*どこに飾るの？.*悩んでるんだよね$/s);
+  assert.equal(payload.store,false);
+  assert.equal(displayQuestion[0].text,"フィギュア買ったよ");
+});
+test("context keeps at most three complete turns in order and respects the wire limit",()=>{
+  const rows=["古い","一番","二番","三番"].flatMap(id=>pair(id,id,"返事"));
+  const text=ohagiRoute.withContext("続けて",rows);
+  assert.doesNotMatch(text,/古い話題|利用者":"古い/);
+  assert.match(text,/一番.*二番.*三番/);
+  const large="あ".repeat(3999);
+  assert.equal(ohagiRoute.withContext(large,rows),large);
+});
+test("search, quotes, media, unpaired messages and private text do not resurface",()=>{
+  assert.equal(ohagiRoute.withContext("調べて",displayQuestion,true),"調べて");
+  for(const rows of [[],[displayQuestion[0]],pair("x","引用：別チャット","はい"),
+    pair("x","［画像］猫","写真だね"),pair("x","いい？","a@example.com"),
+    pair("x","ここから内緒の話","はい"),pair("x","テスト","認証コード"),
+    [displayQuestion[0],{...displayQuestion[1],id:"another"}]]){
+    assert.equal(ohagiRoute.withContext(undecided,rows),undecided);
+  }
+});
