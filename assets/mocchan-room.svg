@@ -26,6 +26,6 @@
  <use href="#blob" fill="url(#pearl)"/>
  <use href="#blob" fill="url(#soft)"/>
  <path d="M18 74c0-11 7-15 19-19 8-6 6-20 16-28 6-5 13-8 19-7 4 1 6 5 4 8-2 4-9 2-15 6-8 6-7 17-16 24-7 6-19 9-22 19-2 6-6 2-5-3Z" fill="url(#shine)" opacity=".72"/>
- <g class="eyes" fill="url(#eye)"><ellipse cx="66" cy="71" rx="6.25" ry="10.3" transform="rotate(1 66 71)"/><ellipse cx="93.5" cy="71" rx="6.25" ry="10.3" transform="rotate(1 93.5 71)"/></g>
+ <g class="eyes" fill="url(#eye)"><ellipse cx="66" cy="71" rx="6.25" ry="10.3" transform="rotate(1 66 71)"/><ellipse cx="93.5" cy="71" rx="6.25" ry="10.3" transform="rotate(1 93.5 71)"/><circle cx="64.25" cy="67.4" r="1.75" fill="#fbfcff"/><circle cx="91.75" cy="67.4" r="1.75" fill="#fbfcff"/></g>
 </g>
 </svg>

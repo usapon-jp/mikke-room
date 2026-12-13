@@ -300,7 +300,7 @@ const banner = (title, label, mood) =>
 function mikke(alt, resting = false, seated = false) {
   const character = selectedCharacter();
   if (character === "mocchan") {
-    return `<span class="mikke-sprite mocchan-sprite"><img class="mikke-body" src="assets/mocchan-room.svg" alt="${alt}" width="160" height="160"></span>`;
+    return `<span class="mikke-sprite mocchan-sprite"><img class="mikke-body" src="assets/mocchan-room.svg?v=shine-1" alt="${alt}" width="160" height="160"></span>`;
   }
   if (character === "girl") {
     return `<span class="mikke-sprite girl-sprite"><img class="mikke-body" src="assets/girl-${seated ? "seated" : "standing"}.png" alt="${alt}"></span>`;
