@@ -357,11 +357,12 @@
     const draftSlots = new Map();
     const draftKey = id => JSON.stringify([ohagiSignedInUID, id]);
     let composeKey = draftKey(null);
-    let composerRevision = 0;
     let isOpen = false;
     const route = globalThis.ohagiRoute;
     const routesOn = !!route && document.documentElement.dataset.ohagiRouting === "on";
     let mode = "gemini", isPrivate = false, editing = false, quickBusy = false;
+    const outgoing = new Map(); // owner + thread -> locally displayed send state
+    const outgoingHere = () => live ? outgoing.get(draftKey(view)) : undefined;
     try { isPrivate = routesOn && sessionStorage.getItem("ohagi.private") === "1"; } catch {}
     const groundedTurns = [];
     const wantSearch = (text, attach) => !/(検索|調査|調べる|調べなく)[^。]{0,8}(なし|不要|しない|せず|ていい|後回し)|調べない/i.test(text) && (/調べて|調べてきて|検索(?:して|をして)|出典(?:を|も|付き)|出どころ|最新.{0,18}(教えて|知りたい)|参考サイト|公式サイト/iu.test(text) || (attach && /やりたい/iu.test(text)) || (/https:\/\/x\.com\//i.test(text) && /読んで|元の投稿|元投稿|読める/.test(text)));
@@ -427,11 +428,15 @@
       const send = $("k-chat-form").querySelector("[type=submit]");
       const label=isPrivate ? "送信しない" : isCloudView(view) && cloud ? (files.length ? "添付をGeminiに送る" : "Geminiに送る") : "Macに送る";
       send.title=routesOn ? label : "送る";
+      send.disabled = routesOn && quickBusy;
+      send.classList.toggle("is-sending", send.disabled);
+      send.setAttribute("aria-busy", String(send.disabled));
       send.setAttribute("aria-label", editing && routesOn ? label : "送る");
       $("k-cloud-hint").hidden=!(routesOn && isOpen && isCloudView(view) && editing && !isPrivate && cloud && (files.length || wantSearch($("k-chat-text").value,false)));
       $("k-cloud-hint").textContent=files.length ? (wantSearch($("k-chat-text").value,true) ? "☁️ 添付を読み取り、公開の題材で検索。検索文と回答はGoogleに30日保管。" : "☁️ 添付もGeminiへ。内緒の画像・動画は送らないでね。") : "公開情報を検索。検索時の文と回答はGoogleに30日保管されます。";
       chip.title = isPrivate ? "スマホからは送信しません" : cloud ? "今回の内容だけをGeminiへ" : "既存の中継を経由してMacへ";
     }
+    let quote = "";
     let files = [];         // 送る前の添付 { file, url, type, name }
     const urls = new Map(); // path → { url, until }
     const BTN = { ok_button: "ok", go_button: "go", done_button: "done" };
@@ -439,6 +444,27 @@
     // リアクション：自分の分は送るまで端末に覚えておく（Macから戻ってきたら消す）
     const REACT_KEY = "kinako.chat.react", EMOJIS = ["👍", "❤️", "😂", "😮", "🙏", "🎉"];
     const myReacts = () => { try { return JSON.parse(localStorage.getItem(REACT_KEY)) || {}; } catch { return {}; } };
+    const transientReacts = new Map();
+    const cloudReactionKey = () => ohagiSignedInUID ? "ohagi.cloud.reactions.v1."+ohagiSignedInUID : "";
+    const cloudReacts = () => {
+      try { return JSON.parse(localStorage.getItem(cloudReactionKey()) || "{}") || {}; } catch { return {}; }
+    };
+    const visibleMessages = () => isSub(view) ? subTurns(view) : all().filter(m => (m.task_id || null) === view);
+    const cloudReaction = m => m.transient || m.grounding ? transientReacts.get(cloudReactionKey()+":"+m.id) || "" : cloudReacts()[m.id] || "";
+    function reactCloud(id, emoji) {
+      const key = cloudReactionKey(), row = visibleMessages().find(m => m.cloud && m.id === id);
+      hidePicker();
+      if (!key || !row || (emoji && !EMOJIS.includes(emoji))) return;
+      if (row.grounding || row.transient) transientReacts.set(key+":"+id,emoji);
+      else {
+        try {
+          const mine=cloudReacts();
+          if (emoji) mine[id]=emoji; else delete mine[id];
+          localStorage.setItem(key,JSON.stringify(mine));
+        } catch { $("k-chat-sub").textContent="リアクションを端末に保存できなかったよ。"; return; }
+      }
+      draw(false);
+    }
     const reactsOf = m => {
       const got = m.reactions || {}, mine = myReacts();
       return { fumio: m.id in mine ? mine[m.id] : got.fumio || "", ohagi: got.ohagi || "" };
@@ -463,7 +489,11 @@
       draw(false);
     }
     function showPicker(msg) {
-      const pick = $("k-react-pick"), id = msg.dataset.mid, now = reactsOf({ id, reactions: {} , ...all().find(m => m.id === id) }).fumio;
+      const pick = $("k-react-pick"), id = msg.dataset.mid || msg.dataset.cloudMid;
+      const row = visibleMessages().find(m=>m.id===id);
+      if (!row) return;
+      const now = row.cloud ? cloudReaction(row) : reactsOf(row).fumio;
+      pick.dataset.cloud = row.cloud ? "yes" : "";
       pick.innerHTML = EMOJIS.map(e => `<button type="button" data-react="${e}" class="${e === now ? "is-on" : ""}">${e}</button>`).join("");
       pick.dataset.mid = id;
       const r = msg.getBoundingClientRect(), box = $("k-chat").getBoundingClientRect();
@@ -514,11 +544,11 @@
       return `<a class="k-file" data-path="${esc(f.path)}" target="_blank" rel="noopener">${video ? `<video data-path="${esc(f.path)}" muted playsinline preload="metadata"></video><span class="k-play">▶</span>` : `<img data-path="${esc(f.path)}" alt="${esc(f.name || "画像")}">`}</a>`;
     };
     function bubble(m) {
-      if (m.grounding) return `<div class="k-msg is-ohagi" data-cloud-mid="${esc(m.id)}"><div><div class="k-text">${esc(m.text).replace(/\n/g,"<br>")}</div><div class="k-grounding" data-grounding="${esc(m.id)}"></div></div></div>`;
-      const r = m.id && !m.pending && !m.cloud ? reactsOf(m) : { fumio: "", ohagi: "" };
-      const chips = [r.fumio && `<button type="button" class="k-react is-mine" data-react-off="${esc(m.id)}" aria-label="リアクションを外す">${esc(r.fumio)}</button>`,
+      const r = m.id && !m.pending ? m.cloud ? {fumio:cloudReaction(m)} : reactsOf(m) : {};
+      const chips = [r.fumio && `<button type="button" class="k-react is-mine" ${m.cloud ? "data-cloud-react-off" : "data-react-off"}="${esc(m.id)}" aria-label="リアクションを外す">${esc(r.fumio)}</button>`,
         r.ohagi && `<span class="k-react" title="おはぎ">${esc(r.ohagi)}</span>`].filter(Boolean).join("");
       const reacts = chips ? `<div class="k-reacts">${chips}</div>` : "";
+      if (m.grounding) return `<div class="k-msg is-ohagi" data-cloud-mid="${esc(m.id)}"><div><div class="k-text">${esc(m.text).replace(/\n/g,"<br>")}</div><div class="k-grounding" data-grounding="${esc(m.id)}"></div>${reacts}</div></div>`;
       const mid = m.id && !m.pending ? ` ${m.cloud ? "data-cloud-mid" : "data-mid"}="${esc(m.id)}"` : "";
       const fileHtml = (m.files || []).map(f => f.local_url ? (String(f.type).startsWith("image") ? `<span class="k-file"><img src="${f.local_url}" alt=""></span>` : `<span class="k-file k-audio">${String(f.type).startsWith("audio") ? "🎵" : "🎬"} ${esc(f.name)}</span>`) : media(f)).join("");
       const btns = m.buttons.map(b => {
@@ -545,14 +575,15 @@
       const key = draftKey(view);
       if (key === composeKey) return;
       const box = $("k-chat-text");
-      if (box.value || files.length) draftSlots.set(composeKey, {text:box.value,files});
+      if (box.value || files.length || quote) draftSlots.set(composeKey, {text:box.value,files,quote});
       else draftSlots.delete(composeKey);
       const saved = draftSlots.get(key);
       composeKey = key;
-      composerRevision++;
       box.value = saved?.text || "";
       box.style.height = "";
       files = saved?.files || [];
+      quote = saved?.quote || "";
+      drawQuote(); hidePicker();
       editing = false;
       drawPicked();
     }
@@ -604,7 +635,12 @@
         if (!html) html = `<p class="k-empty">おはぎに、なんでも話しかけてね。お願い・思いつき・写真もOK。</p>`;
       }
       if (!live) html += `<div class="k-relogin"><p>Googleのログインが切れています。もう一度ログインすると、おはぎと話せます。</p><button type="button" data-k="login" class="k-login">Googleでログイン</button></div>`;
-      const waiting = list.some(m => m.pending && !m.failed && (view ? m.task_id === view : true));
+      const currentSend = outgoingHere();
+      if (currentSend) {
+        html += `<div class="k-msg is-me is-pending" data-cloud-outgoing><div class="k-text">${esc(currentSend.display).replace(/\n/g,"<br>")}</div>
+          <small role="status">${esc(currentSend.status)}</small>${currentSend.failed ? '<button type="button" class="k-retry-draft">入力欄に戻す</button>' : ""}</div>`;
+      }
+      const waiting = (currentSend && !currentSend.failed) || list.some(m => m.pending && !m.failed && (view ? m.task_id === view : true));
       if (waiting) html += `<div class="k-msg is-ohagi is-typing"><span class="k-face k-mochi"><span class="k-sprite">${sprite(MEMBERS[0], false)}</span></span><div class="k-text"><i></i><i></i><i></i></div></div>`;
       if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; fillMedia(box); renderGrounding(box); if (stick || near) box.scrollTop = box.scrollHeight; }
       $("k-chat-back").hidden = !view; drawRoute();
@@ -636,6 +672,10 @@
         return await new Promise(res => c.toBlob(b => res(b || file), "image/jpeg", 0.82));
       } catch { return file; }
     }
+    function drawQuote() {
+      $("k-chat-quote").hidden = !quote;
+      $("k-quote-text").textContent = quote;
+    }
     function drawPicked() {
       $("k-chat-picked").innerHTML = files.map((f, i) => `<span class="k-pick">${f.type.startsWith("video") ? `<span class="k-vid">🎬</span>` : f.type.startsWith("audio") ? `<span class="k-vid">🎵</span>` : `<img src="${f.url}" alt="">`}<button type="button" data-unpick="${i}" aria-label="はずす">×</button></span>`).join("");
       $("k-chat-picked").hidden = !files.length;
@@ -665,11 +705,15 @@
     }
     async function send() {
       syncComposer();
-      const box = $("k-chat-text"), text = box.value.trim(), thread = view, revision = composerRevision, originKey = composeKey;
-      if (!text && !files.length) return;
+      const box = $("k-chat-text"), text = box.value.trim(), thread = view, originKey = composeKey;
+      if (!text && !files.length && !quote) return;
+      const wireText = quote ? (text ? text+"\n\n" : "")+"引用：\n"+quote : text;
+      if (wireText.length > 4000) {
+        $("k-chat-sub").textContent = "引用込みで4,000文字を超えたよ。少し短くしてね。"; return;
+      }
       if (routesOn) {
         const kind = route.decide({ text, mode: isSub(thread) ? "gemini" : mode, isPrivate, hasFiles: files.length > 0, task: !isCloudView(thread) });
-        const same = () => view === thread && revision === composerRevision && originKey === composeKey;
+        const same = () => view === thread && originKey === composeKey;
         const note = message => { if (same()) $("k-chat-sub").textContent = message; };
         if (kind === "lock" || kind === "unlock") {
           isPrivate = kind === "lock";
@@ -677,72 +721,76 @@
           if (!files.length && (!isPrivate || /^ここから内緒の話(?:です|だよ)?[。！!]*$/.test(text))) box.value = "";
           drawRoute(); note(isPrivate ? "内緒の内容は送らないよ。Macのおはぎで直接話してね。" : "内緒モードを閉じたよ。"); return;
         }
-        if (kind === "private" || kind === "secret") {
+        if (kind === "private" || kind === "secret" || (quote && route.check(wireText) === "secret")) {
           note("この内容は送っていないよ。Macのおはぎで直接話してね。"); return;
         }
-        if (kind === "personal" || kind === "empty" || (kind==="attachment" && route.check(text))) {
+        if (kind !== "mac" && (route.check(wireText) || (kind === "empty" && !quote))) {
           note("個人情報らしい部分があるのでGeminiに送っていないよ。書き直すか、Macで直接話してね。"); return;
         }
         if (quickBusy) return;
-        if (kind === "gemini" || kind === "attachment") {
+        if (kind === "gemini" || kind === "attachment" || (kind === "empty" && quote)) {
           if (!live) { note("ログインするとGeminiを使えるよ。まだ送っていないよ。"); return; }
           const attachment=kind==="attachment" ? files[0] : null;
           if(attachment && files.length!==1) { note("☁️に送る添付は、1回に画像1枚か動画1本だよ。"); return; }
-          const query=route.publicText(text) || (attachment ? "添付を読み取って、できそうなことを短く教えて。" : "");
-          const search=wantSearch(query,!!attachment);
+          const query=route.publicText(wireText) || (attachment ? "添付を読み取って、できそうなことを短く教えて。" : "");
+          const search=wantSearch(route.publicText(text),!!attachment);
           const noteKey = quickNotesKey(thread);
           if (!noteKey) { note("本人のログインを確認してね。まだ送っていないよ。"); return; }
+          if (outgoing.get(originKey)?.failed) {
+            note("先に前のメッセージを入力欄に戻してね。"); return;
+          }
+          const at = new Date().toISOString(), id = uid();
+          const display = attachment ? (attachment.type.startsWith("image/")?"［画像］":"［動画］") + (wireText ? " " + wireText : "") : wireText;
+          const turn = { display, text:box.value, files, quote, status:attachment ? "添付を準備中…" : "送信中…" };
           quickBusy = true;
-          note("☁️ Geminiが考え中…");
+          outgoing.set(originKey,turn);
+          box.value = ""; box.style.height = ""; files = []; quote = ""; drawQuote(); drawPicked(); draw(true);
+          const progress = value => {
+            turn.status = value;
+            if (same()) draw(false);
+          };
           try {
             const media=attachment ? await packCloudMedia(attachment) : undefined;
-            if(isPrivate || !same() || noteKey!==quickNotesKey(thread)) {note("送信は取りやめたよ。");return;}
+            if(isPrivate || noteKey!==quickNotesKey(thread)) throw Error("送信は取りやめたよ。");
+            progress(search ? "検索して回答を待っています…" : "☁️ Geminiの返事を待っています…");
             const { data, error } = await supa.functions.invoke("ohagi-quick", { body: { text:query, ...(media?{media}:{}), ...(search?{search:true}:{}) } });
             if (error || typeof data?.reply !== "string" || !data.reply.trim()) throw Error();
-            if (isPrivate || noteKey !== quickNotesKey(thread)) return;
-            const at = new Date().toISOString(), id = uid();
-            const userTurn={id,at,from:"user",text:attachment ? (attachment.type.startsWith("image/")?"［画像］":"［動画］")+" "+text : text};
+            if (isPrivate || noteKey !== quickNotesKey(thread)) throw Error("返信は表示していないよ。");
+            const userTurn={id,at,from:"user",text:display};
             const replyTurn={id:"quick-"+id,at,from:"ohagi",text:data.reply};
-            let saved=true;
+            let noteAfter="☁️ Gemini";
             if(data.grounding) {
-              if(!verifiedWidget(data.grounding.suggestions) || !Array.isArray(data.grounding.sources) || !data.grounding.sources.length) {
-                note("検索結果の出典を表示できなかったよ。"); return;
-              }
-              groundedTurns.push({...userTurn,uid:ohagiSignedInUID,sub:thread,cloud:true},{...replyTurn,uid:ohagiSignedInUID,sub:thread,cloud:true,grounding:data.grounding});
+              if(!verifiedWidget(data.grounding.suggestions) || !Array.isArray(data.grounding.sources) || !data.grounding.sources.length)
+                throw Error("検索結果の出典を表示できなかったよ。");
+              groundedTurns.push({...userTurn,uid:ohagiSignedInUID,sub:thread,cloud:true,transient:true},{...replyTurn,uid:ohagiSignedInUID,sub:thread,cloud:true,grounding:data.grounding});
+              noteAfter="Google検索・この画面だけ";
             } else {
-              try { localStorage.setItem(noteKey,JSON.stringify([...quickTurns(thread),userTurn,replyTurn])); } catch { saved=false; }
+              try { localStorage.setItem(noteKey,JSON.stringify([...quickTurns(thread),userTurn,replyTurn])); }
+              catch {
+                groundedTurns.push({...userTurn,uid:ohagiSignedInUID,sub:thread,cloud:true,transient:true},{...replyTurn,uid:ohagiSignedInUID,sub:thread,cloud:true,transient:true});
+                noteAfter="返事はこの画面に表示したよ。端末には保存できなかったよ。";
+              }
             }
-            if (!saved) { note("返信は保存できなかったよ。書きかけは残してあるよ。"); if (same()) alert(data.reply); return; }
-            const unchanged = active => String(active || "").trim() === text;
+            for (const f of turn.files) URL.revokeObjectURL(f.url);
+            outgoing.delete(originKey);
             if (same()) {
-              if (attachment && files.includes(attachment)) {
-                files=files.filter(x=>x!==attachment); URL.revokeObjectURL(attachment.url); drawPicked();
-              }
-              if (unchanged(box.value)) { box.value = ""; box.style.height = ""; }
-              editing = false; draw(true);
-            } else {
-              const draft = draftSlots.get(originKey);
-              if (draft && unchanged(draft.text) && (attachment ? draft.files.length === 1 && draft.files[0] === attachment : !draft.files.length)) {
-                if (attachment) URL.revokeObjectURL(attachment.url);
-                draftSlots.delete(originKey);
-              }
-              if (view === thread) draw(false);
+              draw(true); note(noteAfter);
+              const u = data.usage;
+              if (u && Number.isSafeInteger(u.total_input_tokens) && Number.isSafeInteger(u.total_output_tokens))
+                $("k-chat-sub").title = `今回: 入力 ${u.total_input_tokens} / 出力 ${u.total_output_tokens} トークン`;
             }
-            note(data.grounding ? "Google検索・この画面だけ" : "☁️ Gemini");
-            const u = data.usage;
-            if (same() && u && Number.isSafeInteger(u.total_input_tokens) && Number.isSafeInteger(u.total_output_tokens)) {
-              $("k-chat-sub").title = `今回: 入力 ${u.total_input_tokens} / 出力 ${u.total_output_tokens} トークン`;
-            }
-          } catch (err) { note(err?.message?.endsWith("だよ。") || err?.message?.endsWith("してね。") ? err.message : "Geminiから返事が来なかったよ。Macには送り直していないよ。"); }
-          finally { quickBusy = false; }
+          } catch (err) {
+            turn.failed = true;
+            progress(/(?:だよ|してね|なかったよ|めたよ)。$/.test(err?.message || "") ? err.message : "Geminiから返事が来なかったよ。");
+          } finally { quickBusy = false; drawRoute(); }
           return;
         }
       }
       if (!live) { draw(true); return; }
       const id = uid(), at = new Date().toISOString(), picked = files;
-      const msg = { id, at, from: "user", text, task_id: view || undefined, files: picked.map(f => ({ name: f.name, type: f.type, local_url: f.url })) };
+      const msg = { id, at, from: "user", text:wireText, task_id: view || undefined, files: picked.map(f => ({ name: f.name, type: f.type, local_url: f.url })) };
       setPending([...pending(), msg]);
-      box.value = ""; box.style.height = ""; files = []; drawPicked(); draw(true);
+      box.value = ""; box.style.height = ""; files = []; quote = ""; drawQuote(); drawPicked(); draw(true);
       const sent = [];
       const day = at.slice(0, 10);
       for (const f of picked) {
@@ -752,7 +800,7 @@
         const { error } = await supa.storage.from(BUCKET).upload(path, blob, { contentType: f.type.startsWith("image") ? (blob.type || f.type) : f.type, upsert: false });
         if (!error) sent.push({ path, type: f.type.startsWith("image") ? (blob.type || f.type) : f.type, name: f.name, size: blob.size });
       }
-      const { error } = await supa.rpc("kinako_chat", { p_id: id, p_body: text, p_task_id: thread || null, p_files: sent });
+      const { error } = await supa.rpc("kinako_chat", { p_id: id, p_body: wireText, p_task_id: thread || null, p_files: sent });
       const list = pending(), me = list.find(m => m.id === id);
       if (me) { me.failed = Boolean(error) || sent.length < picked.length; me.files = sent.length ? sent : me.files.map(f => ({ name: f.name, type: f.type })); setPending(list); }
       draw(true);
@@ -828,7 +876,7 @@
         const ask = e.target.closest("[data-question]");
         if (!ask) return;
         const box = $("k-chat-text");
-        if (files.length || box.value.trim() || (view && (draftSlots.get(draftKey(null))?.text || draftSlots.get(draftKey(null))?.files.length))) {
+        if (files.length || quote || box.value.trim() || (view && (draftSlots.get(draftKey(null))?.text || draftSlots.get(draftKey(null))?.quote || draftSlots.get(draftKey(null))?.files.length))) {
           alert("書きかけの内容があるよ。先にチャットで確認してね。");
           return;
         }
@@ -837,28 +885,68 @@
         box.value = ask.dataset.question;
         box.dispatchEvent(new Event("input"));
       });
-      // メッセージを長押し → リアクションを選ぶ
-      let press = null, pressed = false;
+      // 長押しでリアクション、メッセージ上の右スワイプで引用。
+      let gesture = null, ignoreClickUntil = 0;
       const log = $("k-chat-log");
+      const msgSelector = ".k-msg[data-mid], .k-msg[data-cloud-mid]";
+      const cancel = () => { if (gesture) { clearTimeout(gesture.timer); gesture = null; } };
       log.addEventListener("pointerdown", e => {
-        const msg = e.target.closest(".k-msg[data-mid]");
-        if (!msg || e.target.closest("button, a, audio, video")) return;
-        press = { x: e.clientX, y: e.clientY, t: setTimeout(() => { press = null; pressed = true; showPicker(msg); }, 450) };
+        const msg = e.target.closest(msgSelector);
+        if (!msg || e.button !== 0 || e.target.closest("button, a, audio, video") || e.clientX < 29) return;
+        cancel();
+        const g = {x:e.clientX,y:e.clientY,id:e.pointerId,msg,held:false};
+        g.timer=setTimeout(() => { g.held=true; ignoreClickUntil=Date.now()+800; showPicker(msg); },450);
+        gesture=g;
       });
-      const cancel = () => { if (press) { clearTimeout(press.t); press = null; } };
-      log.addEventListener("pointerup", cancel);
+      log.addEventListener("pointermove", e => {
+        if (gesture?.id===e.pointerId && Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)>10)
+          clearTimeout(gesture.timer);
+      });
+      log.addEventListener("pointerup", e => {
+        const g=gesture;
+        if (!g || g.id!==e.pointerId) return;
+        cancel();
+        const dx=e.clientX-g.x, dy=Math.abs(e.clientY-g.y);
+        if (g.held || dx<54 || dy>=dx/2 || !g.msg.isConnected) return;
+        const id=g.msg.dataset.mid || g.msg.dataset.cloudMid;
+        const row=visibleMessages().find(m=>m.id===id);
+        if (!row?.text.trim() || row.grounding) return;
+        ignoreClickUntil=Date.now()+650;
+        quote=Array.from(row.text.trim()).slice(0,600).join("");
+        if (quote.length<row.text.trim().length) quote+="…";
+        drawQuote(); hidePicker();
+        $("k-chat-text").focus({preventScroll:true});
+      });
       log.addEventListener("pointercancel", cancel);
-      log.addEventListener("pointermove", e => { if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) cancel(); });
       log.addEventListener("scroll", () => { cancel(); hidePicker(); }, { passive: true });
-      log.addEventListener("contextmenu", e => { if (e.target.closest(".k-msg[data-mid]")) e.preventDefault(); });
+      log.addEventListener("contextmenu", e => { if (e.target.closest(msgSelector) && !e.target.closest("a,button,audio,video")) e.preventDefault(); });
+      $("k-quote-clear").addEventListener("click", () => { quote=""; drawQuote(); $("k-chat-text").focus({preventScroll:true}); });
       $("k-react-pick").addEventListener("click", e => {
-        const b = e.target.closest("[data-react]"), id = $("k-react-pick").dataset.mid;
-        if (b) react(id, b.classList.contains("is-on") ? "" : b.dataset.react);
+        const p=$("k-react-pick"), b=e.target.closest("[data-react]");
+        if (!b || p.hidden) return;
+        const emoji=b.classList.contains("is-on") ? "" : b.dataset.react;
+        if (p.dataset.cloud==="yes") reactCloud(p.dataset.mid,emoji);
+        else react(p.dataset.mid,emoji);
       });
       log.addEventListener("click", e => {
+        if (e.target.closest(".k-retry-draft")) {
+          const turn = outgoingHere();
+          if (!turn?.failed) return;
+          const box = $("k-chat-text");
+          if (box.value || files.length || quote) {
+            $("k-chat-sub").textContent = "入力欄の書きかけを片づけてから戻してね。"; return;
+          }
+          outgoing.delete(draftKey(view));
+          box.value = turn.text; files = turn.files; quote = turn.quote;
+          drawQuote(); drawPicked(); draw(false);
+          box.focus({preventScroll:true}); box.dispatchEvent(new Event("input"));
+          return;
+        }
+        const cloudOff=e.target.closest("[data-cloud-react-off]");
+        if (cloudOff) { reactCloud(cloudOff.dataset.cloudReactOff,""); return; }
         const off = e.target.closest("[data-react-off]");
         if (off) { react(off.dataset.reactOff, ""); return; }
-        if (pressed) { pressed = false; return; }   // 長押しの直後の「クリック」では閉じない
+        if (Date.now() < ignoreClickUntil) return;
         if (!e.target.closest("#k-react-pick")) hidePicker();
       });
       const form = $("k-chat-form"), box = $("k-chat-text"), chip = $("k-route-chip");
@@ -1024,6 +1112,7 @@
         <div id="k-chat-log" class="k-chat-log" aria-live="polite"></div>
         <div id="k-react-pick" class="k-react-pick" role="menu" aria-label="リアクション" hidden></div>
         <form id="k-chat-form" class="k-chat-form">
+          <div id="k-chat-quote" class="k-chat-quote" hidden><div><small>引用</small><span id="k-quote-text"></span></div><button type="button" id="k-quote-clear" aria-label="引用を外す">×</button></div>
           <div id="k-chat-picked" class="k-chat-picked" hidden></div>
           <small id="k-cloud-hint" class="k-cloud-hint" hidden></small>
           <div class="k-chat-row"><label class="k-icon k-attach" aria-label="画像・動画・音楽をつける">＋<input id="k-chat-file" type="file" accept="image/*,video/*,audio/*,.mp3,.m4a,.wav,.aac" multiple hidden></label>
