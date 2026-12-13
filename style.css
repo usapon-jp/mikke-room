@@ -990,3 +990,58 @@ legend { font-size: 12px; font-weight: 500; }
 .mascot.celebrate .mocchan-sprite,.mikke-button.celebrate .mocchan-sprite,.reward-mascot .mocchan-sprite{animation:mocchan-nod .72s ease-in-out}
 .session-clock .mikke-button.celebrate .mocchan-sprite,.mikke-button[data-mood="sleepy"].celebrate .mocchan-sprite{animation-name:mocchan-nod}
 @keyframes mocchan-nod{0%,100%{transform:translateY(0) rotate(0deg)}30%{transform:translateY(4%) rotate(6deg) scale(1.025,.965)}62%{transform:translateY(-3%) rotate(-3deg)}}
+
+/* A small stamp card, inspired by the winter village rewards. */
+.topbar .login-trigger {
+  margin-inline-start: auto; margin-inline-end: 8px; flex: none;
+  width: 42px; min-height: 42px; padding: 0; border-radius: 50%;
+  background: #fff4ef; color: #963b48; border: 1px solid #efc7cc;
+  display: grid; place-items: center;
+}
+#nav .agent-chat-tab { color: var(--accent-ink); }
+#nav .agent-chat-tab svg { border-radius: 12px; width: 32px; height: 25px; padding: 3px; background: var(--selected); }
+#login-bonus {
+  text-align: center; color: #633b39; border: 2px solid #ecc8c6;
+  background: radial-gradient(circle at 50% 0, #fff5e6, #fffafa 70%);
+  max-width: 392px;
+}
+#login-title {
+  display: inline-block; margin: 0 auto 6px; padding: 5px 19px 6px;
+  background: #a63548; color: #fff; border-radius: 7px 7px 13px 13px;
+  box-shadow: 0 3px 0 #762938; font-family: var(--rounded-font);
+}
+#login-bonus > p { margin: 9px 0 2px; }
+.login-stamps {
+  list-style: none; margin: 13px 0 9px; padding: 0;
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px;
+}
+.login-stamps li {
+  display: grid; place-items: center; align-content: center; gap: 2px; min-height: 74px; border: 1px dashed #d7aba5;
+  border-radius: 12px; background: #fffbf4; color: #82513f; font-size: 12px;
+}
+.login-stamps li:last-child { grid-column: span 2; }
+.login-stamps li b { font-size: 11px; }
+.login-stamps li span[aria-hidden] { height: 32px; width: 37px; display: grid; place-items: center; }
+.login-stamps li svg { color: #aa6e27; fill: #ffdf9a; width: 24px; height: 24px; }
+.login-stamps li img { width: 37px; height: 31px; object-fit: contain; }
+.login-stamps .is-stamped { background: #ffedf1; border-style: solid; }
+.login-stamps .is-today { outline: 2px solid #a63548; outline-offset: -2px; background: #ffe8e9; }
+.login-stamps .stamp-pop img { animation: mikke-login-stamp .42s ease-out both; }
+@keyframes mikke-login-stamp {
+  from { opacity: 0; transform: scale(2.05) rotate(-15deg); }
+  65% { opacity: 1; transform: scale(.92) rotate(5deg); }
+  to { transform: scale(1); }
+}
+#login-bonus .login-balance { display: inline-flex; gap: 5px; align-items: center; padding: 4px 11px; border-radius: 999px; background: #fff0ca; font-size: 13px; }
+.login-balance svg { width: 17px; height: 17px; fill: #ffce69; }
+#login-bonus .actions { justify-content: center; margin-top: 14px; }
+#login-bonus .primary { background: #a63548; border-color: #913343; color: #fff; }
+@media (prefers-reduced-motion: reduce) { .login-stamps .stamp-pop img { animation: none; } }
+#login-title { position: relative; }
+#login-title::before, #login-title::after {
+  content: ""; position: absolute; z-index: -1; top: 7px; width: 20px; height: 29px;
+  background: #842a3b;
+}
+#login-title::before { left: -13px; clip-path: polygon(0 0,100% 0,100% 100%,0 100%,35% 50%); }
+#login-title::after { right: -13px; clip-path: polygon(0 0,100% 0,65% 50%,100% 100%,0 100%); }
+.login-stamps li img { width: 31px; height: 31px; border-radius: 50%; border: 1px solid #e0b0b8; }

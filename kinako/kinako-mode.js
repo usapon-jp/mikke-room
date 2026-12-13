@@ -1247,12 +1247,11 @@
     document.body.classList.toggle("kinako-home", on && page === "home");
     if (!on) return;
     build();
-    // 下のメニューはいつものまま（さわらない）
-    // 上のボタン：メニュー・会話（おへやの画面だけ）
+    // 下のチャットタブは本体から既存 data-k="talk" の操作につながる。
+    // おへや上部にはチャット履歴とスペースの入口を残す。
     const head = $("header");
-    if (page === "home" && head && !head.querySelector(".k-tools")) {
+    if (page === "home" && head && !head.querySelector(".k-menu")) {
       head.insertAdjacentHTML("afterbegin", '<button class="k-icon k-menu" type="button" data-k="chats" aria-expanded="false" aria-label="チャット履歴とスペース" aria-controls="k-drawer">☰</button>');
-      head.querySelector(".points")?.insertAdjacentHTML("beforebegin", '<span class="k-tools"><button type="button" data-k="talk" aria-label="おはぎに話しかける">💭</button></span>');
     }
     if (page === "home") { const g = $("greeting"); if (g) g.dataset.kinako = ""; drawRoom(); }
   }

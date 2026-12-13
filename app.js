@@ -6,6 +6,8 @@ const paths = {
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   layers: '<path d="m12 3 9 5-9 5-9-5 9-5Zm9 9-9 5-9-5m18 4-9 5-9-5"/>',
   flip: '<path d="M12 3v18M9 12H3l3-3m-3 3 3 3m9-3h6l-3-3m3 3-3 3"/>',
+  chat: '<path d="M20.5 11.5a7.5 7.5 0 0 1-7.5 7.5H9l-5 3 1.2-5.1A7.5 7.5 0 0 1 11 4h2a7.5 7.5 0 0 1 7.5 7.5Z"/><path d="M8 11.5h.1m3.85 0h.1m3.85 0h.1"/>',
+  gift: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M3 10V7h18v3M12 7v14M12 7C8 7 6 6 7 4c1-2 5 0 5 3Zm0 0c4 0 6-1 5-3-1-2-5 0-5 3Z"/>',
   home: '<path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2h-4v-6H9v6H5a2 2 0 0 1-2-2z"/>',
   timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 2h6m-3 0v3m5.5 1.5L19 5"/>',
   routine: '<rect x="4" y="5" width="16" height="16" rx="3"/><path d="M8 3v4m8-4v4m-8 7 3 3 5-5"/>',
@@ -28,6 +30,8 @@ const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
 const menus = [["home", "おへや", "home"], ["timer", "タイマー", "timer"], ["routine", "ルーティン", "routine"], ["sleep", "おやすみ", "moon"], ["records", "記録", "records"]];
 const weekdays = ["月", "火", "水", "木", "金", "土", "日"];
 const minute = 60000;
+const activityPoints = 5, watchRewardMinimum = 5 * minute;
+const loginPoints = 2, loginCardDays = 7;
 const byId = id => document.getElementById(id);
 const key = "mikke.prototype.v1";
 const defaultRoomName = "ミッケのおへや";
@@ -345,6 +349,65 @@ const watchTime = (watch, now) => (watch?.elapsed ?? 0) + (watch?.since == null 
 function record(entry) {
   if (!state.records.some(item => item.id === entry.id)) state.records.push(entry);
 }
+const loginId = at => `login-bonus:${dateKey(at)}`;
+const loginClaimed = (at, records = state.records) => records.some(item => item.id === loginId(at));
+const agentMenu = () => Boolean(state.settings.kinakoUnlocked && state.settings.kinakoMode);
+let loginBonusOffered = false;
+function showLoginBonus({ automatic = false, stamped = false } = {}) {
+  const dialog = byId("login-bonus");
+  const now = Date.now();
+  const claimed = loginClaimed(now);
+  if (automatic) {
+    if (loginBonusOffered || claimed || !state.settings.introduced || !storageAvailable || page !== "home" ||
+        document.hidden || document.querySelector("dialog[open], .k-sheet.is-open, #k-chat.is-open, #k-drawer.is-open")) return;
+    loginBonusOffered = true;
+  }
+  const count = state.records.filter(item => item.type === "login-bonus").length;
+  const filled = claimed && count ? (count - 1) % loginCardDays + 1 : count % loginCardDays;
+  const next = Math.min(loginCardDays, filled + (claimed ? 0 : 1));
+  const days = Array.from({ length: loginCardDays }, (_, index) => {
+    const day = index + 1;
+    return `<li class="${day <= filled ? "is-stamped" : ""}${day === next ? " is-today" : ""}${stamped && day === next ? " stamp-pop" : ""}">
+      <small>${day}日め</small><span aria-hidden="true">${day <= filled ? '<img src="assets/mikke-face-icon2-180.png" alt="">' : icon(day === loginCardDays ? "gift" : "star")}</span>
+      <span class="sr-only">${day <= filled ? "受け取り済み" : "まだ"}</span><b>＋${loginPoints} pt</b></li>`;
+  }).join("");
+  dialog.innerHTML = `<h2 id="login-title">ログインボーナス</h2>
+    <p>${stamped ? "ぺたっ！ ポイントをもらったよ" : claimed ? "きょうは受け取ったよ" : "きょうも来てくれてありがとう！"}</p>
+    <ol class="login-stamps" aria-label="7日分のスタンプ">${days}</ol>
+    <p class="login-balance">${icon("star")} 使えるポイント <strong>${pointBalance()} pt</strong></p>
+    <div class="actions">${claimed
+      ? button("login-close", "とじる", "primary")
+      : button("login-claim", `＋${loginPoints} pt うけとる`, "primary", "gift") + button("login-close", "あとで", "plain")}</div>`;
+  if (!dialog.open) dialog.showModal();
+}
+async function claimLoginBonus() {
+  const claim = () => {
+    const now = Date.now();
+    const stored = load();
+    if (loginClaimed(now, stored.records) || loginClaimed(now)) {
+      if (loginClaimed(now, stored.records)) state = stored;
+      render();
+      showLoginBonus();
+      return;
+    }
+    // One record stores both the stamp and its points, so neither can be awarded alone.
+    state = stored;
+    if (!Array.isArray(state.records)) return;
+    const id = loginId(now);
+    record({ id, type: "login-bonus", name: "ログインボーナス", at: now, points: loginPoints });
+    if (!save()) {
+      state.records = state.records.filter(item => item.id !== id);
+      byId("login-bonus").querySelector("p").textContent = "端末に保存できません。もう一度お試しください。";
+      return;
+    }
+    render();
+    showLoginBonus({ stamped: true });
+    byId("login-bonus").querySelector('[data-action="login-close"]')?.focus();
+    byId("announcer").textContent = `ログインボーナス、${loginPoints}ポイント！`;
+  };
+  if (navigator.locks?.request) await navigator.locks.request("mikke-room-login-bonus", claim);
+  else claim();
+}
 const routineStampKey = id => `r:${id}`;
 const stepStampKey = name => `s:${String(name).trim()}`;
 const hasStamp = (day, stampKey) => Boolean(state.stamps?.[day]?.includes(stampKey));
@@ -557,6 +620,7 @@ function advanceStep(now, skip = false) {
       id: run.id, type: "routine", routineId: run.routine.id, name: run.routine.name, at: now, steps,
       duration: completedSteps?.reduce((sum, step) => sum + step.duration, 0),
       completedSteps,
+      ...((run.skipped?.length ?? 0) === 0 && completedSteps?.length === run.routine.steps.length ? { points: activityPoints } : {}),
     });
   }
   clearRoutineRun();
@@ -714,7 +778,7 @@ function reconcile(now) {
   const run = state.presetRun;
   if (run && run.paused == null && now >= run.end) {
     if (run.phase === "work") {
-      record({ id: run.id, type: "focus", name: run.preset.name, at: run.end, duration: run.span, points: 5 });
+      record({ id: run.id, type: "focus", name: run.preset.name, at: run.end, duration: run.span, points: activityPoints });
       if (run.preset.rest) {
         run.phase = "rest";
         run.span = run.preset.rest * minute;
@@ -1189,14 +1253,17 @@ function render() {
   app.classList.toggle("is-home", page === "home");
   byId("header").hidden = inSession || page === "shop";
   byId("header").innerHTML = page === "shop" ? "" : decorating ? decorToolbar() : `<div class="brand">${button("open-settings", "", `brand-medallion${state.settings.kinakoUnlocked ? " can-swipe" : ""}`, "ribbon", `aria-label="お名前とおへやの設定${state.settings.kinakoUnlocked ? "（下にスライドで、おはぎモードの切り替え）" : ""}"`)}${page === "home" ? "" : escape(roomName())}</div>
-    ${button("navigate", `<strong id="total">${pointBalance()}</strong> pt`, "points", "star", 'data-page="shop" aria-label="ポイント交換所を開く"')}`;
+    ${button("login-open", "", "login-trigger", "gift", 'aria-label="ログインボーナス" title="ログインボーナス"')}${button("navigate", `<strong id="total">${pointBalance()}</strong> pt`, "points", "star", 'data-page="shop" aria-label="ポイント交換所を開く"')}`;
   const nav = byId("nav");
   document.documentElement.dataset.theme = roomTheme();
   // 受験生モードの間は、下のメニューの「おやすみ」を「受験」に入れ替える（ねる・起きる時間は受験のページに入る）
   const juken = Boolean(state.settings.jukenMode && globalThis.jukenMode);
   if (juken && page === "sleep") page = "juken";
   if (!juken && page === "juken") page = "sleep";
-  nav.innerHTML = menus.map(item => juken && item[0] === "sleep" ? ["juken", "受験", "book"] : item).map(([id, label, symbol]) => {
+  const tabs = agentMenu() ? [menus[0], menus[1], ["chat", "チャット", "chat"], menus[2], menus[4]]
+    : menus.map(item => juken && item[0] === "sleep" ? ["juken", "受験", "book"] : item);
+  nav.innerHTML = tabs.map(([id, label, symbol]) => {
+    if (id === "chat") return `<button type="button" class="agent-chat-tab" data-k="talk" aria-haspopup="dialog">${icon(symbol)}<span>${label}</span></button>`;
     const current = id === page ? ' aria-current="page"' : "";
     const active = sessionActive(id) ? ' data-in-progress aria-description="実行中"' : "";
     return button("navigate", `<span>${label}</span>`, "", symbol, `data-page="${id}"${current}${active}`);
@@ -1277,7 +1344,7 @@ function renderTimer() {
     <section class="card clock-card"><h2>${title}</h2>${dial("dial", "timer-value", isWatch ? "計測" : "集中")}
     <div class="actions">${button("start-timer", "スタート", "primary", "play", `data-id="${timerMode}"`)}</div>${timerBgmStrip()}</section>
     <section class="card"><div class="section-head"><h2>タイマーを選ぶ</h2></div><div class="list">${picks}
-    <div class="row"><button type="button" class="picker item-main" data-action="pick-timer" data-id="watch" aria-pressed="${isWatch}">${tile("timer", "green")}<span><strong>ストップウォッチ</strong><small>かかった時間をはかる</small></span></button></div>
+    <div class="row"><button type="button" class="picker item-main" data-action="pick-timer" data-id="watch" aria-pressed="${isWatch}">${tile("timer", "green")}<span><strong>ストップウォッチ</strong><small>5分以上の計測で＋5 pt</small></span></button></div>
     </div><div class="timer-add-row">${iconButton("add-preset", "タイマーを追加", "plus", 'title="タイマーを追加"')}</div></section></div>`;
 }
 function timerBgmRunning() {
@@ -1756,6 +1823,7 @@ const types = {
   routine: { icon: "routine", style: "green", label: "ルーティン" },
   bed: { icon: "moon", style: "", label: "就寝" },
   wake: { icon: "sun", style: "gold", label: "起床" },
+  "login-bonus": { icon: "gift", style: "gold", label: "ログインボーナス" },
 };
 function routineDurationLabel(duration) {
   const seconds = Math.floor(duration / 1000);
@@ -1916,6 +1984,9 @@ function renderRecords() {
   const todayMinutes = Math.floor(focus.filter(item => dateKey(item.at) === date).reduce((sum, item) => sum + item.duration, 0) / minute);
   const entries = state.records.slice().sort((a, b) => b.at - a.at);
   return banner("記録", "ミッケと過ごした時間") + `<div class="stack">
+    ${agentMenu() ? `<section class="card records-extra"><div class="actions">${state.settings.jukenMode && globalThis.jukenMode
+      ? button("navigate", "受験", "secondary", "book", 'data-page="juken"')
+      : button("navigate", "寝る時間", "secondary", "moon", 'data-page="sleep"')}</div></section>` : ""}
     <section class="card numbers">
       <div><small>集めたポイント</small><strong>${pointTotal()} <small>pt</small></strong></div>
       <div><small>今日の集中</small><strong>${todayMinutes} <small>分</small></strong></div>
@@ -2257,6 +2328,7 @@ function tick() {
   updateClocks(now);
   updateRoom(now);
   showReward();
+  showLoginBonus({ automatic: true });
 }
 function toggleTimer(now) {
   const run = state.presetRun;
@@ -2426,6 +2498,15 @@ document.addEventListener("click", event => {
   if (!target) return;
   const { action, id, index, page: destination } = target.dataset;
   if (byId("editor").dataset.routineBusy) return;
+  if (action === "login-open") { loginBonusOffered = true; showLoginBonus(); return; }
+  if (action === "login-close") { byId("login-bonus").close(); return; }
+  if (action === "login-claim") {
+    target.disabled = true;
+    claimLoginBonus().catch(() => {
+      byId("login-bonus").querySelector("p").textContent = "保存できませんでした。もう一度お試しください。";
+    }).finally(() => { target.disabled = false; });
+    return;
+  }
   if (action === "routine-test-notification") {
     testRoutineNotification(byId("routine-notification-status"), target);
     return;
@@ -2582,10 +2663,13 @@ document.addEventListener("click", event => {
       const watch = state.stopwatch;
       if (!watch) break;
       const duration = watchTime(watch, now);
-      if (duration >= 1000) record({ id: watch.id, type: "watch", name: "ストップウォッチ", at: now, duration });
+      if (duration >= 1000) record({
+        id: watch.id, type: "watch", name: "ストップウォッチ", at: now, duration,
+        ...(duration >= watchRewardMinimum ? { points: activityPoints } : {}),
+      });
       state.stopwatch = null;
       syncSessionBgm();
-      byId("announcer").textContent = duration >= 1000 ? "計測を記録しました。" : "計測は1秒未満でした。";
+      byId("announcer").textContent = duration >= watchRewardMinimum ? `計測を記録しました。＋${activityPoints}ポイント！` : duration >= 1000 ? "計測を記録しました。" : "計測は1秒未満でした。";
       break;
     }
     case "start-routine": {
