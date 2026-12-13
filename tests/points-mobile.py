@@ -46,15 +46,15 @@ with sync_playwright() as pw:
     # Send both claim events in one browser context before either tab refreshes.
     page.evaluate('document.querySelector("[data-action=login-claim]").click()')
     sibling.evaluate('document.querySelector("[data-action=login-claim]").click()')
-    expect(page.locator(".login-balance")).to_contain_text("7 pt")
-    expect(sibling.locator(".login-balance")).to_contain_text("7 pt")
+    expect(page.locator(".login-balance")).to_contain_text("6 pt")
+    expect(sibling.locator(".login-balance")).to_contain_text("6 pt")
     assert page.evaluate(f'JSON.parse(localStorage.getItem("{key}")).records.filter(x=>x.type==="login-bonus").length') == 1
     if target := getenv("MIKKE_TEST_SCREENSHOT"):
         page.screenshot(path=target)
     sibling.close()
     page.locator("#login-bonus [data-action=login-close]").click()
     page.reload()
-    expect(page.locator("#total")).to_have_text("7")
+    expect(page.locator("#total")).to_have_text("6")
     assert not page.locator("#login-bonus").is_visible()
 
     page.locator("#nav [data-page=timer]").click()
@@ -62,22 +62,32 @@ with sync_playwright() as pw:
     page.locator('[data-action=start-timer][data-id=watch]').click()
     page.evaluate('state.stopwatch.since = Date.now() - 5000')
     page.locator('[data-action=finish-watch]').click()
-    expect(page.locator("#total")).to_have_text("7")
+    expect(page.locator("#total")).to_have_text("6")
     page.locator('[data-action=start-timer][data-id=watch]').click()
     page.evaluate('state.stopwatch.since = Date.now() - 300010')
     page.locator('[data-action=finish-watch]').click()
-    expect(page.locator("#total")).to_have_text("12")
+    expect(page.locator("#total")).to_have_text("7")
     page.locator("#nav [data-page=routine]").click()
     page.locator("[data-action=start-routine]").click()
     page.locator("[data-action=complete-step]").click()
     page.locator('[data-action=routine-step-mode][data-id=manual]').click()
     page.locator("[data-action=complete-step]").click()
-    expect(page.locator("#total")).to_have_text("17")
+    expect(page.locator("#total")).to_have_text("8")
     page.locator("[data-action=start-routine]").click()
     page.locator("[data-action=complete-step]").click()
     page.locator('[data-action=routine-skip-current]').click()
-    expect(page.locator("#total")).to_have_text("17")
-    page.locator("#nav [data-page=records]").click()
+    expect(page.locator("#total")).to_have_text("8")
+    page.evaluate("""() => {
+      const now = Date.now();
+      state.presetRun = {id:"new-focus", phase:"work", end:now - 1, span:300000,
+                         preset:{name:"新しい集中", rest:0}};
+      reconcile(now);
+      commitAndRender();
+    }""")
+    expect(page.locator("#total")).to_have_text("9")
+    expect(page.locator("#reward .reward-points")).to_contain_text("＋1 pt")
+    page.locator("#reward").get_by_role("button", name="記録を見る").click()
+    expect(page.get_by_text("新しい集中", exact=True)).to_be_visible()
     expect(page.get_by_text("既存の集中", exact=True)).to_be_visible()
     expect(page.get_by_text("ログインボーナス", exact=True)).to_be_visible()
     page.evaluate("state.settings.kinakoMode = false; commitAndRender()")
@@ -91,6 +101,6 @@ with sync_playwright() as pw:
     page.get_by_role("button", name="ログインボーナス").click()
     page.locator("#login-bonus [data-action=login-claim]").click()
     expect(page.locator(".login-stamps .is-stamped")).to_have_count(2)
-    expect(page.locator(".login-balance")).to_contain_text("19 pt")
+    expect(page.locator(".login-balance")).to_contain_text("10 pt")
     assert not errors, errors
     print("PASS: 390px navigation, agent chat, retained sleep, original/exam modes, daily multi-tab lock, stopwatch, routines, and existing records")

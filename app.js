@@ -30,8 +30,8 @@ const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
 const menus = [["home", "おへや", "home"], ["timer", "タイマー", "timer"], ["routine", "ルーティン", "routine"], ["sleep", "おやすみ", "moon"], ["records", "記録", "records"]];
 const weekdays = ["月", "火", "水", "木", "金", "土", "日"];
 const minute = 60000;
-const activityPoints = 5, watchRewardMinimum = 5 * minute;
-const loginPoints = 2, loginCardDays = 7;
+const activityPoints = 1, watchRewardMinimum = 5 * minute;
+const loginPoints = activityPoints, loginCardDays = 7;
 const byId = id => document.getElementById(id);
 const key = "mikke.prototype.v1";
 const defaultRoomName = "ミッケのおへや";
@@ -1344,7 +1344,7 @@ function renderTimer() {
     <section class="card clock-card"><h2>${title}</h2>${dial("dial", "timer-value", isWatch ? "計測" : "集中")}
     <div class="actions">${button("start-timer", "スタート", "primary", "play", `data-id="${timerMode}"`)}</div>${timerBgmStrip()}</section>
     <section class="card"><div class="section-head"><h2>タイマーを選ぶ</h2></div><div class="list">${picks}
-    <div class="row"><button type="button" class="picker item-main" data-action="pick-timer" data-id="watch" aria-pressed="${isWatch}">${tile("timer", "green")}<span><strong>ストップウォッチ</strong><small>5分以上の計測で＋5 pt</small></span></button></div>
+    <div class="row"><button type="button" class="picker item-main" data-action="pick-timer" data-id="watch" aria-pressed="${isWatch}">${tile("timer", "green")}<span><strong>ストップウォッチ</strong><small>5分以上の計測で＋${activityPoints} pt</small></span></button></div>
     </div><div class="timer-add-row">${iconButton("add-preset", "タイマーを追加", "plus", 'title="タイマーを追加"')}</div></section></div>`;
 }
 function timerBgmRunning() {
@@ -2349,7 +2349,7 @@ function toggleTimer(now) {
 }
 const guideSteps = [
   ["home", "おへや", '#nav [data-page="home"]', "つつくと、にっこり跳ねます。部屋は時間帯で明るさが変わります。"],
-  ["timer", "タイマー", '#nav [data-page="timer"]', "「5分だけ」を選んでスタート。集中が終わると5ポイント。長さの変更やストップウォッチも使えます。"],
+  ["timer", "タイマー", '#nav [data-page="timer"]', `「5分だけ」を選んでスタート。集中が終わると${activityPoints}ポイント。長さの変更やストップウォッチも使えます。`],
   ["routine", "ルーティン", '#nav [data-page="routine"]', "行動を順番に登録できます。動画を1本登録すると、設定時刻のお知らせから動画を見て始められます。"],
   ["moon", "おやすみ", '#nav [data-page="sleep"]', "寝る時間と起きる時間の目標を決め、「おやすみ」「おはよう」で実際の時刻を記録できます。"],
   ["records", "記録", '#nav [data-page="records"]', "集中・ルーティン・おやすみの記録を見返せます。"],
