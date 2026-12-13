@@ -29,17 +29,21 @@
   const dayPlan = k => plan?.days?.[k] || null;
   const workText = w => `${w.subject || ""} ${w.name || ""} ${w.pages || ""}`.replace(/\s+/g, " ").trim();
 
+  const workRows = (work, done) => work.map(({ w, i }) =>
+    `<li class="${done.work?.[i] ? "is-done" : ""}"><a class="juken-step" href="${esc(goUrl("work", i))}"><strong>ワーク</strong><span>${esc(workText(w))}・目標${esc(w.minutes || 20)}分</span>${done.work?.[i] ? "<em>できた</em>" : '<b class="juken-play">タイマー ›</b>'}</a></li>`).join("");
+
   function todayCard() {
     const k = key(new Date()), p = dayPlan(k), done = log()[k] || {};
-    const work = p?.work || [];
+    const items = (p?.work || []).map((w, i) => ({ w, i }));
+    const work = items.filter(({ w }) => !w.optional), optional = items.filter(({ w }) => w.optional);
     const photo = p?.photo;
     return `<section class="card juken-today">
       <div class="juken-head"><h2>きょうのセット</h2><span>${new Date().getMonth() + 1}月${new Date().getDate()}日（${days[new Date().getDay()]}）</span></div>
       <ol class="juken-steps">
         <li class="${done.kesa ? "is-done" : ""}"><a class="juken-step" href="${esc(goUrl("kesa"))}"><strong>けさの40分</strong><span>漢字・計算・社会・理科 10分ずつ</span>${done.kesa ? `<em>できた ${done.correct ?? 0}/${done.answered ?? 0}問</em>` : '<b class="juken-play">はじめる ›</b>'}</a></li>
-        ${work.length ? work.map((w, i) => `<li class="${done.work?.[i] ? "is-done" : ""}"><a class="juken-step" href="${esc(goUrl("work", i))}"><strong>ワーク</strong><span>${esc(workText(w))}・目標${esc(w.minutes || 20)}分</span>${done.work?.[i] ? "<em>できた</em>" : '<b class="juken-play">タイマー ›</b>'}</a></li>`).join("")
-          : '<li class="is-empty"><strong>ワーク</strong><span>予定はまだ入っていません</span></li>'}
+        ${work.length ? workRows(work, done) : '<li class="is-empty"><strong>ワーク</strong><span>予定はまだ入っていません</span></li>'}
       </ol>
+      ${optional.length ? `<details class="juken-optional"><summary>余裕があれば（${optional.length}つ）</summary><ol class="juken-steps">${workRows(optional, done)}</ol></details>` : ""}
       ${plan && !photo ? '<p class="juken-photo">📷 宿題範囲の写真がまだの日です。けさの40分は練習問題で進みます。</p>' : ""}
       <a class="primary juken-go" href="${esc(goUrl("kesa"))}">${icon("play")}けさの40分をはじめる</a>
     </section>`;
@@ -52,12 +56,12 @@
     const rows = Array.from({ length: 7 }, (_, i) => {
       const date = new Date(monday); date.setDate(monday.getDate() + i);
       const k = key(date), p = dayPlan(k), d = done[k] || {};
-      const work = p?.work || [];
+      const work = (p?.work || []).map((w, j) => ({ w, j })).filter(({ w }) => !w.optional);
       const marks = [!p?.photo ? '<span class="juken-mark photo" title="写真まだ">📷</span>' : "", d.kesa ? '<span class="juken-mark kesa">40分✓</span>' : "",
-        work.length && work.every((_, j) => d.work?.[j]) ? '<span class="juken-mark work">ワーク✓</span>' : ""].join("");
+        work.length && work.every(({ j }) => d.work?.[j]) ? '<span class="juken-mark work">ワーク✓</span>' : ""].join("");
       return `<li class="${k === today ? "is-today" : ""}${k < today ? " is-past" : ""}">
         <span class="juken-date">${date.getMonth() + 1}/${date.getDate()}<small>${days[date.getDay()]}</small></span>
-        <span class="juken-work">${work.length ? work.map(w => `${esc(workText(w))}<small>${esc(w.minutes || 20)}分</small>`).join("<br>") : '<small>予定なし</small>'}</span>
+        <span class="juken-work">${work.length ? work.map(({ w }) => `${esc(workText(w))}<small>${esc(w.minutes || 20)}分</small>`).join("<br>") : '<small>予定なし</small>'}</span>
         <span class="juken-marks">${marks}</span></li>`;
     });
     return `<section class="card juken-week">
