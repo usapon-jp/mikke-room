@@ -77,3 +77,72 @@ test("private lock, attachments, ordinary Mac and public topics stay distinct", 
 test("upstream failure never retried or sent to Mac", async () => {
   const h=harness({},owner,500); assert.equal((await h.call()).status,502); assert.equal(h.calls.length,2);
 });
+
+const jpeg=Buffer.from([255,216,255,224,0,16,74,70,73,70,0,1]).toString("base64");
+const mp4=Buffer.from([0,0,0,20,102,116,121,112,105,115,111,109,0,0,0,0,105,115,111,109]).toString("base64");
+const groundOutput = {steps:[
+  {type:"google_search_result",result:[{search_suggestions:'<div><a href="https://www.google.com/search?q=Live2D">Live2D</a></div>'}]},
+  {type:"model_output",content:[{type:"text",text:"公式マニュアルに基づく案",annotations:[{type:"url_citation",url:"https://docs.live2d.com/",title:"公式"}]}]}
+],usage:{total_input_tokens:7,total_output_tokens:9}};
+function richer(results = []) {
+  const calls=[];
+  const handler=makeHandler({env:k=>({...cfg,OHAGI_SEARCH_ENABLED:"1"})[k],request:async (url,options)=>{
+    if(String(url).includes("/auth/")) return Response.json({id:owner});
+    calls.push(JSON.parse(options.body));
+    return Response.json(results.shift()||{steps:[{type:"model_output",content:[{type:"text",text:"架空の読取結果"}]}],usage:{}});
+  }});
+  return {calls,send:obj=>handler(new Request("https://edge.fixture.invalid",{method:"POST",headers:{origin,authorization:"Bearer fake","content-type":"application/json"},body:JSON.stringify(obj)}))};
+}
+test("image and MP4 are inline to Gemini, with no lookup or stored file",async()=>{
+  for(const [mime,data,type] of [["image/jpeg",jpeg,"image"],["video/mp4",mp4,"video"]]) {
+    const r=richer();
+    assert.equal((await r.send({text:sample,media:{mime,data}})).status,200);
+    assert.deepEqual(r.calls[0].input,[{type:"text",text:sample},{type,mime_type:mime,data}]);
+    assert.equal(r.calls[0].tools,undefined);
+    assert.equal(r.calls[0].store,false);
+  }
+});
+test("invalid formats, extra media fields, wrong signature and PII never forward",async()=>{
+  for(const [text,media,want] of [[sample,{mime:"image/svg+xml",data:jpeg},415],[sample,{mime:"image/jpeg",data:mp4},415],
+    [sample,{mime:"image/jpeg",data:jpeg,file:"secret"},415],["住所: 架空町", {mime:"image/jpeg",data:jpeg},422],
+    [sample,{mime:"video/mp4",data:"A".repeat(5600000)},413]]) {
+    const r=richer(); assert.equal((await r.send({text,media})).status,want); assert.equal(r.calls.length,0);
+  }
+});
+test("research after a screenshot sends only short extracted public keywords to Google Search",async()=>{
+  const r=richer([{steps:[{type:"model_output",content:[{type:"text",text:"検索語: Live2D 立ち絵 パーツ分け\n架空の読取"}]}],usage:{total_input_tokens:20}},
+    groundOutput]);
+  const response=await r.send({text:"これやりたい、調べて",media:{mime:"image/jpeg",data:jpeg},search:true});
+  assert.equal(response.status,200); const b=await response.json();
+  assert.equal(b.usage.total_input_tokens,27); assert.equal(b.grounding.sources[0].title,"公式");
+  assert.equal(r.calls[0].tools,undefined);
+  assert.match(r.calls[1].input,/Live2D/);
+  assert.equal(typeof r.calls[1].input,"string");
+  assert.doesNotMatch(JSON.stringify(r.calls[1]),new RegExp(jpeg.replace(/[+]/g,"\\+")));
+  assert.deepEqual(r.calls[1].tools,[{type:"google_search"}]);
+});
+test("sensitive extracted query cannot start search",async()=>{
+  const r=richer([{steps:[{type:"model_output",content:[{type:"text",text:"検索語: 架空小学校 娘\n架空の読取"}]}],usage:{}}]);
+  const resp=await r.send({text:"これ調べて",media:{mime:"image/jpeg",data:jpeg},search:true});
+  const answer=await resp.json();
+  assert.equal(r.calls.length,1); assert.match(answer.reply,/検索はしていない/); assert.equal(answer.grounding,undefined);
+});
+test("text search requires grounding artifacts, not invented links",async()=>{
+  const r=richer(); assert.equal((await r.send({text:"Live2Dの公式資料を調べて",search:true})).status,502);
+  assert.deepEqual(r.calls[0].tools,[{type:"google_search"}]);
+});
+test("public X permalink is normalized and given only to explicit public search tools",async()=>{
+  const h=richer([groundOutput]);
+  const response=await h.send({text:"この元投稿を読んで https://x.com/fixture/status/12345678901?s=20&t=demo",search:true});
+  assert.equal(response.status,200);
+  assert.match(h.calls[0].input,/https:\/\/x.com\/fixture\/status\/12345678901$/);
+  assert.doesNotMatch(h.calls[0].input,/demo|\?/);
+  assert.deepEqual(h.calls[0].tools,[{type:"google_search"},{type:"url_context"}]);
+});
+test("public X handle and topic can find original without transmitting screenshot to search",async()=>{
+  const h=richer([{steps:[{type:"model_output",content:[{type:"text",text:"検索語: X @fixture Live2D 立ち絵\n架空の読取"}]}]},groundOutput]);
+  const r=await h.send({text:"これやりたい、元を調べて",media:{mime:"image/jpeg",data:jpeg},search:true});
+  assert.equal(r.status,200);
+  assert.match(h.calls[1].input,/site:x.com @fixture Live2D/);
+  assert.equal(typeof h.calls[1].input,"string");
+});
