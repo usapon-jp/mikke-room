@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+<title>もっちゃん</title>
+<defs>
+ <radialGradient id="pearl" cx="30%" cy="23%" r="83%" fx="19%" fy="15%">
+  <stop offset="0" stop-color="#fff"/><stop offset=".27" stop-color="#f6f7ff"/><stop offset=".65" stop-color="#e6eafa"/><stop offset="1" stop-color="#bcc6e2"/>
+ </radialGradient>
+ <radialGradient id="soft" cx="39%" cy="31%" r="77%">
+  <stop offset=".60" stop-color="#a9b7d5" stop-opacity="0"/><stop offset="1" stop-color="#a9b7d5" stop-opacity=".43"/>
+ </radialGradient>
+ <linearGradient id="shine" x1="0" y1="0" x2=".9" y2="1" gradientUnits="objectBoundingBox">
+  <stop stop-color="#fff" stop-opacity=".91"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+ </linearGradient>
+ <radialGradient id="shadow"><stop stop-color="#5b6286" stop-opacity=".18"/><stop offset="1" stop-color="#5b6286" stop-opacity="0"/></radialGradient>
+ <linearGradient id="eye" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#11151a"/><stop offset="1" stop-color="#242830"/></linearGradient>
+ <path id="blob" d="M35 48 C41 43 40 30 49 21 C58 10 73 10 83 16 C92 22 94 23 105 22 C119 21 132 32 137 46 C141 57 137 66 141 74 C147 84 148 98 140 108 C135 115 125 115 120 123 C114 136 106 143 93 145 C82 146 72 141 67 136 C61 130 54 139 44 134 C30 130 24 119 25 105 C25 97 19 91 15 84 C11 76 14 65 19 59 C23 54 29 52 35 48 Z"/>
+</defs>
+<style>
+.cloud{transform-origin:80px 103px;animation:breathe 4.8s ease-in-out infinite}
+.eyes{transform-origin:80px 73px;animation:blink 6.2s ease-in-out infinite}
+@keyframes breathe{0%,100%{transform:translateY(0)}50%{transform:translateY(-3.7px) rotate(-1.2deg)}}
+@keyframes blink{0%,42%,46%,100%{transform:scaleY(1)}44%{transform:scaleY(.13)}}
+@media(prefers-reduced-motion:reduce){.cloud,.eyes{animation:none}}
+</style>
+<ellipse cx="80" cy="147" rx="56" ry="10" fill="url(#shadow)"/>
+<g class="cloud">
+ <use href="#blob" fill="url(#pearl)"/>
+ <use href="#blob" fill="url(#soft)"/>
+ <path d="M18 74c0-11 7-15 19-19 8-6 6-20 16-28 6-5 13-8 19-7 4 1 6 5 4 8-2 4-9 2-15 6-8 6-7 17-16 24-7 6-19 9-22 19-2 6-6 2-5-3Z" fill="url(#shine)" opacity=".72"/>
+ <g class="eyes" fill="url(#eye)"><ellipse cx="66" cy="71" rx="6.25" ry="10.3" transform="rotate(1 66 71)"/><ellipse cx="93.5" cy="71" rx="6.25" ry="10.3" transform="rotate(1 93.5 71)"/></g>
+</g>
+</svg>
