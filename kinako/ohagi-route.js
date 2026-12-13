@@ -1,0 +1,26 @@
+"use strict";
+(() => {
+  const normalize = v => typeof v === "string" ? v.normalize("NFKC").replace(/[\u200B-\u200D\u2060\uFEFF]/g, "").trim() : "";
+  const secret = /パス[\s\W_]*(?:ワード|コード)|暗証番号|認証コード|合言葉|秘密鍵|復旧コード|マイナンバー|クレジットカード|カード番号|(?:api|access|refresh|private)[\W_]*(?:key|token|キー)|bearer|password|passcode|credential|AIza[\w-]{8,}|sk[-_][\w-]{8,}|gh[pousr]_[\w]+|sb_secret_[\w-]+|eyJ[\w-]+\.[\w-]+|-----BEGIN|\b\d{6}\b/i;
+  const personal = /[A-Z0-9.!#$%&'*+\/=?^_`{|}~-]+@[A-Z0-9.-]+\.[A-Z]{2,}|(?:〒\s*\d{3}\s*-?\s*\d{4}|\b\d{3}-\d{4}\b)|(?:\+81[\s().ー－—−‐‑-]*|0)(?:[\s().ー－—−‐‑-]*\d){9,10}(?!\d)|\b(?:\d[ -]?){12,18}\d\b|(?:住\s*所|氏\s*名|本\s*名|学校名|電話番号|連絡先|生年月日|メールアドレス|宛名|お届け先|配送先|注文番号)\s*[:：=]|(?:都|道|府|県|市|区|郡|町|村)[^\s、。]{0,22}\d{1,4}(?:丁目|番地|[-―])|[一-龯ぁ-んァ-ヶ]{2,}(?:小学校|中学校|高等学校|保育園|幼稚園)|(?:私|わたし|ぼく|僕|娘|息子|母|父|夫|妻|子ども|家族)(?:の)?(?:名前|学校|住所)|(?:娘|息子|子ども|旦那|夫|妻|母|父|家族)(?:の|が|は|に|と)[^。\n]{0,22}(?:ちゃん|くん|さん|先生|小学校|中学校|高校|住所|電話|受験|病院|通って)/i;
+  function check(v) {
+    const q = normalize(v);
+    if (secret.test(q)) return "secret";
+    if (personal.test(q)) return "personal";
+    // URLs with query parameters/credentials can carry private tokens.
+    if (/https?:\/\/[^\s<>"'。]+[?@#][^\s<>"'。]*/i.test(q)) return "personal";
+    if (/^(?:https?:\/\/)?[^\s]+\.(?:google\.com|googleusercontent\.com)\/(?:file|drive|document|spreadsheets)\//i.test(q)) return "personal";
+    return "";
+  }
+  function decide({text, mode, isPrivate, hasFiles, task}) {
+    const q=normalize(text);
+    if (/^ここから内緒の話(?:です|だよ)?(?=$|[\s。!、:])/.test(q)) return "lock";
+    if (/^内緒の話おしまい[。!]*$/.test(q) && isPrivate) return "unlock";
+    if (isPrivate) return "private";
+    if (check(q)==="secret") return "secret";
+    if (mode==="mac" || task) return "mac";
+    if (hasFiles) return "attachment";
+    return check(q) || (q ? "gemini" : "empty");
+  }
+  globalThis.ohagiRoute=Object.freeze({check,decide,normalize});
+})();

@@ -259,3 +259,11 @@ body.k-chat-open #header{visibility:hidden}
 body.k-chat-open .k-chat-sheet{height:min(calc(100dvh - env(safe-area-inset-top) - 12px),900px)}
 .topbar .k-menu{margin-right:6px}
 .app:not(.kinako-on) .topbar .k-menu{display:none}
+
+/* The extra row is only present while editing. */
+.k-route-chip[hidden] { display: none !important; }
+.k-chat-row:has(.k-route-chip:not([hidden])) { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: 2px 5px; }
+.k-chat-row:has(.k-route-chip:not([hidden])) textarea { grid-row: 1; grid-column: 1 / -1; width: 100%; min-width: 0; padding-inline: 9px; }
+.k-chat-row:has(.k-route-chip:not([hidden])) .k-attach { grid-row: 2; grid-column: 1; }
+.k-route-chip { grid-row: 2; grid-column: 2; width: max-content; min-height: 33px; padding: 2px 9px; border: 1px solid var(--k-line); border-radius: 999px; background: #fff8ef; color: inherit; font-family: inherit; font-size: 12px; font-weight: 600; }
+.k-chat-row:has(.k-route-chip:not([hidden])) .k-send-btn { grid-row: 2; grid-column: 4; }

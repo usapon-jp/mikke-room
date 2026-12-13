@@ -55,7 +55,7 @@
 
   let board = { tasks: [] };
   let live = false;
-  let supa = null;
+  let supa = null, ohagiSignedInUID = "";
   let selected = null;
   let lastTalk = "";
   let built = false;
@@ -342,6 +342,25 @@
   const chat = (() => {
     let view = null;        // null = メイン、文字列 = その仕事のサブチャット
     let isOpen = false;
+    const route = globalThis.ohagiRoute;
+    const routesOn = !!route && document.documentElement.dataset.ohagiRouting === "on";
+    let mode = "gemini", isPrivate = false, editing = false, quickBusy = false;
+    try { isPrivate = routesOn && sessionStorage.getItem("ohagi.private") === "1"; } catch {}
+    const quickNotesKey = () => ohagiSignedInUID ? "ohagi.cloud.notes.v1." + ohagiSignedInUID : "";
+    const quickTurns = () => {
+      const key = quickNotesKey();
+      if (!key) return [];
+      try {
+        const rows = JSON.parse(localStorage.getItem(key) || "[]");
+        return Array.isArray(rows) ? rows : [];
+      } catch { return []; }
+    };
+    function drawRoute() {
+      const chip = $("k-route-chip");
+      chip.hidden = !(routesOn && isOpen && !view && editing);
+      chip.textContent = isPrivate ? "🔒 内緒" : mode === "gemini" ? "☁️ Gemini" : "🏠 Mac";
+      chip.title = isPrivate ? "スマホからは送信しません" : mode === "gemini" ? "今回の文章だけをGeminiへ" : "既存の中継を経由してMacへ";
+    }
     let files = [];         // 送る前の添付 { file, url, type, name }
     const urls = new Map(); // path → { url, until }
     const BTN = { ok_button: "ok", go_button: "go", done_button: "done" };
@@ -394,7 +413,7 @@
       const ids = new Set(got.map(m => m.id));
       const still = pending().filter(m => !ids.has(m.id));
       if (still.length !== pending().length) setPending(still);
-      return [...got, ...still.map(m => ({ ...norm(m), pending: true }))].sort((p, q) => Date.parse(p.at) - Date.parse(q.at));
+      return [...got, ...quickTurns().map(norm), ...still.map(m => ({ ...norm(m), pending: true }))].sort((p, q) => Date.parse(p.at) - Date.parse(q.at));
     };
     const fmt = t => esc(t).replace(/https:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`).replace(/\n/g, "<br>");
     const day = t => { const d = new Date(t); return isNaN(d) ? "" : d.toLocaleDateString("ja-JP", { month: "numeric", day: "numeric" }); };
@@ -483,7 +502,7 @@
       const waiting = list.some(m => m.pending && !m.failed && (view ? m.task_id === view : true));
       if (waiting) html += `<div class="k-msg is-ohagi is-typing"><span class="k-face k-mochi"><span class="k-sprite">${sprite(MEMBERS[0], false)}</span></span><div class="k-text"><i></i><i></i><i></i></div></div>`;
       if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; fillMedia(box); if (stick || near) box.scrollTop = box.scrollHeight; }
-      $("k-chat-back").hidden = !view;
+      $("k-chat-back").hidden = !view; drawRoute();
       $("k-chat-text").placeholder = view ? "この仕事について話す" : "おはぎに話しかける";
     }
     function open(task) {
@@ -492,10 +511,10 @@
       document.body.classList.add("k-chat-open");
       $("k-chat-log").dataset.html = "";
       draw(true);
-      if (!task) setTimeout(() => { if (isOpen && !view && $("k-shade").hidden) $("k-chat-text").focus({ preventScroll: true }); }, 250);
+      if (!task && !routesOn) setTimeout(() => { if (isOpen && !view && $("k-shade").hidden) $("k-chat-text").focus({ preventScroll: true }); }, 250);
       load();
     }
-    function close() { hidePicker(); isOpen = false; $("k-chat").classList.remove("is-open"); $("k-chat").setAttribute("aria-hidden", "true"); document.body.classList.remove("k-chat-open"); }
+    function close() { hidePicker(); isOpen = false; editing = false; drawRoute(); $("k-chat").classList.remove("is-open"); $("k-chat").setAttribute("aria-hidden", "true"); document.body.classList.remove("k-chat-open"); }
     function refresh() { settleReacts(); draw(false); if ($("k-drawer")?.classList.contains("is-open")) { drawChats(); drawDrawer(); } }
 
     // 画像は小さくしてから送る（無料枠を守る）。動画・音楽はそのまま（Macで見られる20MBまで）
@@ -517,6 +536,52 @@
     async function send() {
       const box = $("k-chat-text"), text = box.value.trim();
       if (!text && !files.length) return;
+      if (routesOn) {
+        const kind = route.decide({ text, mode, isPrivate, hasFiles: files.length > 0, task: !!view });
+        const note = message => { $("k-chat-sub").textContent = message; };
+        if (kind === "lock" || kind === "unlock") {
+          isPrivate = kind === "lock";
+          try { sessionStorage.setItem("ohagi.private", isPrivate ? "1" : "0"); } catch {}
+          if (!files.length && (!isPrivate || /^ここから内緒の話(?:です|だよ)?[。！!]*$/.test(text))) box.value = "";
+          drawRoute(); note(isPrivate ? "内緒の内容は送らないよ。Macのおはぎで直接話してね。" : "内緒モードを閉じたよ。"); return;
+        }
+        if (kind === "private" || kind === "secret") {
+          note("この内容は送っていないよ。Macのおはぎで直接話してね。"); return;
+        }
+        if (kind === "attachment" || kind === "personal" || kind === "empty") {
+          note(kind === "attachment" ? "添付はGeminiに送らないよ。内緒の画像はMacで直接開いてね。"
+            : "個人情報らしい部分があるのでGeminiに送っていないよ。書き直すか、Macで直接話してね。"); return;
+        }
+        if (quickBusy) return;
+        if (kind === "gemini") {
+          if (!live) { note("ログインするとGeminiを使えるよ。まだ送っていないよ。"); return; }
+          if (!confirm("☁️ Geminiに今回の文章だけ送ります。内緒の内容が入っていないか確認してね。\n\n" + text)) return;
+          const noteKey = quickNotesKey();
+          if (!noteKey) { note("本人のログインを確認してね。まだ送っていないよ。"); return; }
+          quickBusy = true;
+          note("☁️ Geminiが考え中…");
+          try {
+            const { data, error } = await supa.functions.invoke("ohagi-quick", { body: { text } });
+            if (error || typeof data?.reply !== "string" || !data.reply.trim()) throw Error();
+            if (isPrivate || noteKey !== quickNotesKey()) return;
+            const at = new Date().toISOString(), id = uid();
+            const turns = quickTurns();
+            turns.push({ id, at, from: "user", text },
+              { id: "quick-" + id, at, from: "ohagi", text: data.reply });
+            let saved = true;
+            try { localStorage.setItem(noteKey, JSON.stringify(turns)); } catch { saved = false; }
+            if (!saved) { note("返信は保存できなかったよ。書きかけは残してあるよ。"); alert(data.reply); return; }
+            if (box.value.trim() === text) { box.value = ""; box.style.height = ""; }
+            editing = false; draw(true); note("☁️ Gemini");
+            const u = data.usage;
+            if (u && Number.isSafeInteger(u.total_input_tokens) && Number.isSafeInteger(u.total_output_tokens)) {
+              $("k-chat-sub").title = `今回: 入力 ${u.total_input_tokens} / 出力 ${u.total_output_tokens} トークン`;
+            }
+          } catch { note("Geminiから返事が来なかったよ。Macには送り直していないよ。"); }
+          finally { quickBusy = false; }
+          return;
+        }
+      }
       if (!live) { draw(true); return; }
       const id = uid(), at = new Date().toISOString(), picked = files;
       const msg = { id, at, from: "user", text, task_id: view || undefined, files: picked.map(f => ({ name: f.name, type: f.type, local_url: f.url })) };
@@ -618,7 +683,33 @@
         if (pressed) { pressed = false; return; }   // 長押しの直後の「クリック」では閉じない
         if (!e.target.closest("#k-react-pick")) hidePicker();
       });
-      $("k-chat-form").addEventListener("submit", e => { e.preventDefault(); send(); });
+      const form = $("k-chat-form"), box = $("k-chat-text"), chip = $("k-route-chip");
+      const copy = $("k-copy-cloud-notes");
+      copy.hidden = !routesOn;
+      copy.addEventListener("click", async () => {
+        const turns = quickTurns();
+        if (!turns.length) { alert("この端末に☁️のやりとりはまだありません。"); return; }
+        const today = new Date().toLocaleDateString("sv-SE", {timeZone:"Asia/Tokyo"});
+        const recent = turns.filter(t => t.at && new Date(t.at).toLocaleDateString("sv-SE",{timeZone:"Asia/Tokyo"}) === today);
+        const rows = recent.length ? recent : turns;
+        const note = rows.map(m => (m.from === "ohagi" ? "おはぎ: " : "わたし: ") + m.text).join("\n\n");
+        try { await navigator.clipboard.writeText(note); copy.textContent = "☁️ コピーしたよ"; }
+        catch { alert("コピーできなかったよ。送りたい部分だけチャットから選んでね。"); }
+      });
+      if (routesOn) {
+        const show = () => { editing = true; drawRoute(); };
+        box.addEventListener("focus", show);
+        box.addEventListener("input", show);
+        form.addEventListener("focusout", e => { if (e.relatedTarget && !form.contains(e.relatedTarget)) { editing = false; drawRoute(); } });
+        document.addEventListener("pointerdown", e => { if (editing && !form.contains(e.target)) { editing = false; drawRoute(); } });
+        box.addEventListener("keydown", e => { if (e.key === "Escape") { editing = false; drawRoute(); box.blur(); } });
+        chip.addEventListener("pointerdown", e => { if (document.activeElement === box) e.preventDefault(); });
+        chip.addEventListener("click", () => {
+          if (isPrivate) { $("k-chat-sub").textContent = "内緒の話おしまい、と入力すると解除できるよ。"; return; }
+          mode = mode === "gemini" ? "mac" : "gemini"; drawRoute(); box.focus({ preventScroll: true });
+        });
+      }
+      form.addEventListener("submit", e => { e.preventDefault(); send(); });
       $("k-chat-text").addEventListener("input", e => { const t = e.currentTarget; t.style.height = ""; t.style.height = `${Math.min(t.scrollHeight, 140)}px`; });
       $("k-chat-text").addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } });
       $("k-chat-file").addEventListener("change", e => {
@@ -686,6 +777,7 @@
         if (!error) {
           board = data || { tasks: [] };
           live = true;
+          ohagiSignedInUID = String(session.user?.id || "");
           const late = board.synced_at && Date.now() - new Date(board.synced_at) > 10 * 60000;
           setSource(late ? "Macがお休み中かも（しばらく同期がありません）" : "");
           drawAuth(session.user);
@@ -696,6 +788,7 @@
       } else drawAuth(null);
     } else drawAuth(null);
     live = false;
+    ohagiSignedInUID = "";
     board = { tasks: [] };   // ログインしていない時は、何も見せない
     setSource("");
     chat.refresh();
@@ -732,6 +825,7 @@
           <button class="k-place" data-question="今日の仕事"><span>📝</span>今日の仕事<small>聞く</small></button>
           <button class="k-place" data-k="work"><span>📨</span>動いている仕事</button>
           <h2 class="k-sub">チャット履歴</h2><div id="k-threads"></div>
+          <button class="k-place" type="button" id="k-copy-cloud-notes" hidden>☁️ 試した会話をコピー</button>
           <details><summary class="k-place"><span>🔗</span>作業中のチャット</summary><div id="k-chats"></div></details>
           <h2 class="k-sub">おへやの設定</h2>
           <button class="k-place" data-k="members"><span>👥</span>おへやに出す子</button>
@@ -747,6 +841,7 @@
         <form id="k-chat-form" class="k-chat-form">
           <div id="k-chat-picked" class="k-chat-picked" hidden></div>
           <div class="k-chat-row"><label class="k-icon k-attach" aria-label="画像・動画・音楽をつける">＋<input id="k-chat-file" type="file" accept="image/*,video/*,audio/*,.mp3,.m4a,.wav,.aac" multiple hidden></label>
+            <button type="button" id="k-route-chip" class="k-route-chip" hidden aria-label="返事をする場所を切り替え"></button>
             <textarea id="k-chat-text" rows="1" maxlength="4000" placeholder="おはぎに話しかける"></textarea>
             <button type="submit" class="k-send-btn" aria-label="送る" title="送る">
               <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" focusable="false">
