@@ -272,3 +272,10 @@ body.k-chat-open .k-chat-sheet{height:min(calc(100dvh - env(safe-area-inset-top)
 .k-cloud-hint[hidden] { display:none; }
 .k-grounding { max-width:100%; overflow:auto; }
 .k-grounding ul { margin:8px 0; padding-left:20px; }
+
+/* 端末内のサブチャット */
+#k-subchats[hidden], #k-subchat-form[hidden] { display: none; }
+#k-subchat-form { display: flex; flex-wrap: wrap; gap: .4rem; padding: .35rem .55rem; }
+#k-subchat-form input { flex: 1; min-width: 0; font: inherit; font-size: 16px; border: 1px solid #d6c2b3; border-radius: .6rem; padding: .4rem .5rem; color: inherit; }
+#k-subchat-form button { border: 1px solid #d6c2b3; border-radius: .6rem; background: #fff7ef; padding: .4rem .55rem; color: #583a30; font: inherit; }
+#k-subchat-error:not(:empty) { flex-basis: 100%; }

@@ -340,7 +340,24 @@
   // board.chat: [{ id, at, from: "user"|"ohagi", text, task_id?, in_reply_to?, buttons?: [{ type, task_id, label }], files?: [{ path, type, name }] }]
   // board.library: [{ path, type, name, at, from }]
   const chat = (() => {
-    let view = null;        // null = メイン、文字列 = その仕事のサブチャット
+    let view = null;        // null = メイン、文字列 = 仕事IDまたは端末内サブチャットID
+    const subPrefix = "cloud-sub:";
+    const isSub = id => typeof id === "string" && id.startsWith(subPrefix);
+    const isCloudView = id => !id || isSub(id);
+    const subKey = () => ohagiSignedInUID ? "ohagi.cloud.subs.v1." + ohagiSignedInUID : "";
+    const subs = () => {
+      const key = subKey();
+      if (!key) return [];
+      try {
+        const rows = JSON.parse(localStorage.getItem(key) || "[]");
+        return Array.isArray(rows) ? rows.filter(x => isSub(x?.id) && typeof x.title === "string") : [];
+      } catch { return []; }
+    };
+    const subOf = id => subs().find(x => x.id === id);
+    const draftSlots = new Map();
+    const draftKey = id => JSON.stringify([ohagiSignedInUID, id]);
+    let composeKey = draftKey(null);
+    let composerRevision = 0;
     let isOpen = false;
     const route = globalThis.ohagiRoute;
     const routesOn = !!route && document.documentElement.dataset.ohagiRouting === "on";
@@ -393,9 +410,9 @@
         slot.append(ul,ribbon);
       }
     }
-    const quickNotesKey = () => ohagiSignedInUID ? "ohagi.cloud.notes.v1." + ohagiSignedInUID : "";
-    const quickTurns = () => {
-      const key = quickNotesKey();
+    const quickNotesKey = (id = null) => ohagiSignedInUID ? "ohagi.cloud.notes.v1." + ohagiSignedInUID + (isSub(id) ? "." + id : "") : "";
+    const quickTurns = (id = null) => {
+      const key = quickNotesKey(id);
       if (!key) return [];
       try {
         const rows = JSON.parse(localStorage.getItem(key) || "[]");
@@ -404,15 +421,16 @@
     };
     function drawRoute() {
       const chip = $("k-route-chip");
-      chip.hidden = !(routesOn && isOpen && !view && editing);
-      chip.textContent = isPrivate ? "🔒 内緒" : mode === "gemini" ? "☁️ Gemini" : "🏠 Mac";
+      chip.hidden = !(routesOn && isOpen && isCloudView(view) && editing);
+      const cloud = isSub(view) || mode === "gemini";
+      chip.textContent = isPrivate ? "🔒 内緒" : cloud ? "☁️ Gemini" : "🏠 Mac";
       const send = $("k-chat-form").querySelector("[type=submit]");
-      const label=isPrivate ? "送信しない" : !view && mode==="gemini" ? (files.length ? "添付をGeminiに送る" : "Geminiに送る") : "Macに送る";
+      const label=isPrivate ? "送信しない" : isCloudView(view) && cloud ? (files.length ? "添付をGeminiに送る" : "Geminiに送る") : "Macに送る";
       send.title=routesOn ? label : "送る";
       send.setAttribute("aria-label", editing && routesOn ? label : "送る");
-      $("k-cloud-hint").hidden=!(routesOn && isOpen && !view && editing && !isPrivate && mode==="gemini" && (files.length || wantSearch($("k-chat-text").value,false)));
+      $("k-cloud-hint").hidden=!(routesOn && isOpen && isCloudView(view) && editing && !isPrivate && cloud && (files.length || wantSearch($("k-chat-text").value,false)));
       $("k-cloud-hint").textContent=files.length ? (wantSearch($("k-chat-text").value,true) ? "☁️ 添付を読み取り、公開の題材で検索。検索文と回答はGoogleに30日保管。" : "☁️ 添付もGeminiへ。内緒の画像・動画は送らないでね。") : "公開情報を検索。検索時の文と回答はGoogleに30日保管されます。";
-      chip.title = isPrivate ? "スマホからは送信しません" : mode === "gemini" ? "今回の文章だけをGeminiへ" : "既存の中継を経由してMacへ";
+      chip.title = isPrivate ? "スマホからは送信しません" : cloud ? "今回の内容だけをGeminiへ" : "既存の中継を経由してMacへ";
     }
     let files = [];         // 送る前の添付 { file, url, type, name }
     const urls = new Map(); // path → { url, until }
@@ -466,7 +484,7 @@
       const ids = new Set(got.map(m => m.id));
       const still = pending().filter(m => !ids.has(m.id));
       if (still.length !== pending().length) setPending(still);
-      return [...got, ...quickTurns().map(norm), ...groundedTurns.filter(m=>m.uid===ohagiSignedInUID).map(norm), ...still.map(m => ({ ...norm(m), pending: true }))].sort((p, q) => Date.parse(p.at) - Date.parse(q.at));
+      return [...got, ...quickTurns().map(m => norm({...m,cloud:true})), ...groundedTurns.filter(m=>!m.sub && m.uid===ohagiSignedInUID).map(norm), ...still.map(m => ({ ...norm(m), pending: true }))].sort((p, q) => Date.parse(p.at) - Date.parse(q.at));
     };
     const fmt = t => esc(t).replace(/https:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`).replace(/\n/g, "<br>");
     const day = t => { const d = new Date(t); return isNaN(d) ? "" : d.toLocaleDateString("ja-JP", { month: "numeric", day: "numeric" }); };
@@ -496,12 +514,12 @@
       return `<a class="k-file" data-path="${esc(f.path)}" target="_blank" rel="noopener">${video ? `<video data-path="${esc(f.path)}" muted playsinline preload="metadata"></video><span class="k-play">▶</span>` : `<img data-path="${esc(f.path)}" alt="${esc(f.name || "画像")}">`}</a>`;
     };
     function bubble(m) {
-      if (m.grounding) return `<div class="k-msg is-ohagi"><div><div class="k-text">${esc(m.text).replace(/\n/g,"<br>")}</div><div class="k-grounding" data-grounding="${esc(m.id)}"></div></div></div>`;
-      const r = m.id && !m.pending ? reactsOf(m) : { fumio: "", ohagi: "" };
+      if (m.grounding) return `<div class="k-msg is-ohagi" data-cloud-mid="${esc(m.id)}"><div><div class="k-text">${esc(m.text).replace(/\n/g,"<br>")}</div><div class="k-grounding" data-grounding="${esc(m.id)}"></div></div></div>`;
+      const r = m.id && !m.pending && !m.cloud ? reactsOf(m) : { fumio: "", ohagi: "" };
       const chips = [r.fumio && `<button type="button" class="k-react is-mine" data-react-off="${esc(m.id)}" aria-label="リアクションを外す">${esc(r.fumio)}</button>`,
         r.ohagi && `<span class="k-react" title="おはぎ">${esc(r.ohagi)}</span>`].filter(Boolean).join("");
       const reacts = chips ? `<div class="k-reacts">${chips}</div>` : "";
-      const mid = m.id && !m.pending ? ` data-mid="${esc(m.id)}"` : "";
+      const mid = m.id && !m.pending ? ` ${m.cloud ? "data-cloud-mid" : "data-mid"}="${esc(m.id)}"` : "";
       const fileHtml = (m.files || []).map(f => f.local_url ? (String(f.type).startsWith("image") ? `<span class="k-file"><img src="${f.local_url}" alt=""></span>` : `<span class="k-file k-audio">${String(f.type).startsWith("audio") ? "🎵" : "🎬"} ${esc(f.name)}</span>`) : media(f)).join("");
       const btns = m.buttons.map(b => {
         const act = BTN[b.type] || "ok", t = taskOf(b.task_id);
@@ -519,12 +537,45 @@
       return `<button type="button" class="k-thread" data-open="${esc(id)}"><span class="k-mark">${mark}</span><span><strong>${esc(t?.title || last?.text?.slice(0, 30) || "お仕事")}</strong>
         <small>${esc(t ? `${nameOf(t.assignee)}・${t.status}` : "")}${last ? `・${esc(String(last.text).slice(0, 40))}` : ""}</small></span><span class="k-go">›</span></button>`;
     }
+    function subTurns(id) {
+      return [...quickTurns(id).map(m=>({...m,cloud:true})), ...groundedTurns.filter(m=>m.sub===id && m.uid===ohagiSignedInUID)].map(norm)
+        .sort((a,b) => Date.parse(a.at)-Date.parse(b.at));
+    }
+    function syncComposer() {
+      const key = draftKey(view);
+      if (key === composeKey) return;
+      const box = $("k-chat-text");
+      if (box.value || files.length) draftSlots.set(composeKey, {text:box.value,files});
+      else draftSlots.delete(composeKey);
+      const saved = draftSlots.get(key);
+      composeKey = key;
+      composerRevision++;
+      box.value = saved?.text || "";
+      box.style.height = "";
+      files = saved?.files || [];
+      editing = false;
+      drawPicked();
+    }
+    function createSub(title) {
+      if (!routesOn || !live || !subKey()) return false;
+      const sub = {id:subPrefix+uid(),title:title.trim() || "新しいサブチャット"};
+      try { localStorage.setItem(subKey(), JSON.stringify([...subs(),sub])); }
+      catch { return false; }
+      setDrawer(false);
+      open(sub.id);
+      return true;
+    }
     function draw(stick = true) {
       if (!isOpen) return;
       const list = all(), box = $("k-chat-log");
       const near = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
       let html = "";
-      if (view) {
+      if (isSub(view)) {
+        const sub = subOf(view);
+        $("k-chat-title").textContent = sub?.title || "サブチャット";
+        $("k-chat-sub").textContent = "";
+        if (sub) html = subTurns(view).map(bubble).join("") || '<p class="k-empty">このサブチャットでおはぎに話しかけてね ☁️</p>';
+      } else if (view) {
         const t = taskOf(view);
         $("k-chat-title").textContent = t?.title || "お仕事のチャット";
         $("k-chat-sub").textContent = t ? `${nameOf(t.assignee)}・${t.status}${t.deadline ? `・締切 ${t.deadline}` : ""}` : "";
@@ -557,10 +608,12 @@
       if (waiting) html += `<div class="k-msg is-ohagi is-typing"><span class="k-face k-mochi"><span class="k-sprite">${sprite(MEMBERS[0], false)}</span></span><div class="k-text"><i></i><i></i><i></i></div></div>`;
       if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; fillMedia(box); renderGrounding(box); if (stick || near) box.scrollTop = box.scrollHeight; }
       $("k-chat-back").hidden = !view; drawRoute();
-      $("k-chat-text").placeholder = view ? "この仕事について話す" : "おはぎに話しかける";
+      $("k-chat-text").placeholder = isSub(view) ? "この話題について話す" : view ? "この仕事について話す" : "おはぎに話しかける";
     }
     function open(task) {
+      if (isSub(task) && !subOf(task)) return;
       view = task || null; isOpen = true;
+      syncComposer();
       $("k-chat").classList.add("is-open"); $("k-chat").setAttribute("aria-hidden", "false");
       document.body.classList.add("k-chat-open");
       $("k-chat-log").dataset.html = "";
@@ -569,7 +622,7 @@
       load();
     }
     function close() { hidePicker(); isOpen = false; editing = false; drawRoute(); $("k-chat").classList.remove("is-open"); $("k-chat").setAttribute("aria-hidden", "true"); document.body.classList.remove("k-chat-open"); }
-    function refresh() { settleReacts(); draw(false); if ($("k-drawer")?.classList.contains("is-open")) { drawChats(); drawDrawer(); } }
+    function refresh() { syncComposer(); settleReacts(); draw(false); if ($("k-drawer")?.classList.contains("is-open")) { drawChats(); drawDrawer(); } }
 
     // 画像は小さくしてから送る（無料枠を守る）。動画・音楽はそのまま（Macで見られる20MBまで）
     const guessType = name => ({ mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", wav: "audio/wav", ogg: "audio/ogg", flac: "audio/flac", mov: "video/quicktime", mp4: "video/mp4", heic: "image/heic" })[String(name).split(".").pop().toLowerCase()] || "";
@@ -611,11 +664,13 @@
       return {mime:item.type.startsWith("image/")?"image/jpeg":"video/mp4",data:encoded};
     }
     async function send() {
-      const box = $("k-chat-text"), text = box.value.trim();
+      syncComposer();
+      const box = $("k-chat-text"), text = box.value.trim(), thread = view, revision = composerRevision, originKey = composeKey;
       if (!text && !files.length) return;
       if (routesOn) {
-        const kind = route.decide({ text, mode, isPrivate, hasFiles: files.length > 0, task: !!view });
-        const note = message => { $("k-chat-sub").textContent = message; };
+        const kind = route.decide({ text, mode: isSub(thread) ? "gemini" : mode, isPrivate, hasFiles: files.length > 0, task: !isCloudView(thread) });
+        const same = () => view === thread && revision === composerRevision && originKey === composeKey;
+        const note = message => { if (same()) $("k-chat-sub").textContent = message; };
         if (kind === "lock" || kind === "unlock") {
           isPrivate = kind === "lock";
           try { sessionStorage.setItem("ohagi.private", isPrivate ? "1" : "0"); } catch {}
@@ -635,16 +690,16 @@
           if(attachment && files.length!==1) { note("☁️に送る添付は、1回に画像1枚か動画1本だよ。"); return; }
           const query=route.publicText(text) || (attachment ? "添付を読み取って、できそうなことを短く教えて。" : "");
           const search=wantSearch(query,!!attachment);
-          const noteKey = quickNotesKey();
+          const noteKey = quickNotesKey(thread);
           if (!noteKey) { note("本人のログインを確認してね。まだ送っていないよ。"); return; }
           quickBusy = true;
           note("☁️ Geminiが考え中…");
           try {
             const media=attachment ? await packCloudMedia(attachment) : undefined;
-            if(isPrivate || noteKey!==quickNotesKey()) {note("送信は取りやめたよ。");return;}
+            if(isPrivate || !same() || noteKey!==quickNotesKey(thread)) {note("送信は取りやめたよ。");return;}
             const { data, error } = await supa.functions.invoke("ohagi-quick", { body: { text:query, ...(media?{media}:{}), ...(search?{search:true}:{}) } });
             if (error || typeof data?.reply !== "string" || !data.reply.trim()) throw Error();
-            if (isPrivate || noteKey !== quickNotesKey()) return;
+            if (isPrivate || noteKey !== quickNotesKey(thread)) return;
             const at = new Date().toISOString(), id = uid();
             const userTurn={id,at,from:"user",text:attachment ? (attachment.type.startsWith("image/")?"［画像］":"［動画］")+" "+text : text};
             const replyTurn={id:"quick-"+id,at,from:"ohagi",text:data.reply};
@@ -653,18 +708,29 @@
               if(!verifiedWidget(data.grounding.suggestions) || !Array.isArray(data.grounding.sources) || !data.grounding.sources.length) {
                 note("検索結果の出典を表示できなかったよ。"); return;
               }
-              groundedTurns.push({...userTurn,uid:ohagiSignedInUID},{...replyTurn,uid:ohagiSignedInUID,grounding:data.grounding});
+              groundedTurns.push({...userTurn,uid:ohagiSignedInUID,sub:thread,cloud:true},{...replyTurn,uid:ohagiSignedInUID,sub:thread,cloud:true,grounding:data.grounding});
             } else {
-              try { localStorage.setItem(noteKey,JSON.stringify([...quickTurns(),userTurn,replyTurn])); } catch { saved=false; }
+              try { localStorage.setItem(noteKey,JSON.stringify([...quickTurns(thread),userTurn,replyTurn])); } catch { saved=false; }
             }
-            if(attachment) {
-              files=files.filter(x=>x!==attachment); URL.revokeObjectURL(attachment.url); drawPicked();
+            if (!saved) { note("返信は保存できなかったよ。書きかけは残してあるよ。"); if (same()) alert(data.reply); return; }
+            const unchanged = active => String(active || "").trim() === text;
+            if (same()) {
+              if (attachment && files.includes(attachment)) {
+                files=files.filter(x=>x!==attachment); URL.revokeObjectURL(attachment.url); drawPicked();
+              }
+              if (unchanged(box.value)) { box.value = ""; box.style.height = ""; }
+              editing = false; draw(true);
+            } else {
+              const draft = draftSlots.get(originKey);
+              if (draft && unchanged(draft.text) && (attachment ? draft.files.length === 1 && draft.files[0] === attachment : !draft.files.length)) {
+                if (attachment) URL.revokeObjectURL(attachment.url);
+                draftSlots.delete(originKey);
+              }
+              if (view === thread) draw(false);
             }
-            if (!saved) { note("返信は保存できなかったよ。書きかけは残してあるよ。"); alert(data.reply); return; }
-            if (box.value.trim() === text) { box.value = ""; box.style.height = ""; }
-            editing = false; draw(true); note(data.grounding ? "Google検索・この画面だけ" : "☁️ Gemini");
+            note(data.grounding ? "Google検索・この画面だけ" : "☁️ Gemini");
             const u = data.usage;
-            if (u && Number.isSafeInteger(u.total_input_tokens) && Number.isSafeInteger(u.total_output_tokens)) {
+            if (same() && u && Number.isSafeInteger(u.total_input_tokens) && Number.isSafeInteger(u.total_output_tokens)) {
               $("k-chat-sub").title = `今回: 入力 ${u.total_input_tokens} / 出力 ${u.total_output_tokens} トークン`;
             }
           } catch (err) { note(err?.message?.endsWith("だよ。") || err?.message?.endsWith("してね。") ? err.message : "Geminiから返事が来なかったよ。Macには送り直していないよ。"); }
@@ -686,7 +752,7 @@
         const { error } = await supa.storage.from(BUCKET).upload(path, blob, { contentType: f.type.startsWith("image") ? (blob.type || f.type) : f.type, upsert: false });
         if (!error) sent.push({ path, type: f.type.startsWith("image") ? (blob.type || f.type) : f.type, name: f.name, size: blob.size });
       }
-      const { error } = await supa.rpc("kinako_chat", { p_id: id, p_body: text, p_task_id: view || null, p_files: sent });
+      const { error } = await supa.rpc("kinako_chat", { p_id: id, p_body: text, p_task_id: thread || null, p_files: sent });
       const list = pending(), me = list.find(m => m.id === id);
       if (me) { me.failed = Boolean(error) || sent.length < picked.length; me.files = sent.length ? sent : me.files.map(f => ({ name: f.name, type: f.type })); setPending(list); }
       draw(true);
@@ -698,6 +764,10 @@
       $("k-library").innerHTML = lib.length ? lib.map(f => `<span class="k-lib-item">${media(f)}<em>${f.from === "made" ? "できた" : "送った"}</em></span>`).join("")
         : `<p class="k-empty">まだ画像はありません。おはぎとのチャットで送った画像や、みんなが作った画像がここに並びます。</p>`;
       fillMedia($("k-library"));
+      const subSection = $("k-subchats");
+      subSection.hidden = !(routesOn && live && subKey());
+      $("k-subchat-list").innerHTML = subs().slice().reverse().map(sub => `
+        <button type="button" class="k-thread${view===sub.id ? " is-current" : ""}" data-open="${esc(sub.id)}"><span class="k-mark">☁️</span><span><strong>${esc(sub.title)}</strong></span><span class="k-go">›</span></button>`).join("");
       const list = all(), seen = new Map();
       for (const m of list) if (m.task_id) seen.set(m.task_id, m);
       const rows = [...seen].sort((p, q) => Date.parse(q[1].at) - Date.parse(p[1].at));
@@ -715,8 +785,15 @@
       box.replaceChildren();
       if (!q) return;
       const found = new Set();
-      for (const m of all().reverse()) {
-        const name = taskOf(m.task_id)?.title || (m.task_id ? "お仕事" : "メインチャット");
+      const topics = subs();
+      for (const sub of topics.filter(x => x.title.toLowerCase().includes(q))) {
+        const b = document.createElement("button");
+        b.type="button"; b.className="k-hit"; b.dataset.open=sub.id; b.textContent=sub.title;
+        box.append(b);
+      }
+      const matches = topics.flatMap(sub=>subTurns(sub.id).map(m=>({...m,task_id:sub.id})));
+      for (const m of [...all(),...matches].reverse()) {
+        const name = subOf(m.task_id)?.title || taskOf(m.task_id)?.title || (m.task_id ? "お仕事" : "メインチャット");
         const titleMatch = name.toLowerCase().includes(q) && !found.has(name);
         if (!titleMatch && !m.text.toLowerCase().includes(q)) continue;
         found.add(name);
@@ -733,6 +810,17 @@
 
     function bind() {
       $("k-find").addEventListener("input", searchHistory);
+      $("k-new-subchat").addEventListener("click", () => {
+        const form = $("k-subchat-form");
+        form.hidden = !form.hidden;
+        if (!form.hidden) $("k-subchat-title").focus();
+      });
+      $("k-subchat-form").addEventListener("submit", e => {
+        e.preventDefault();
+        const input = $("k-subchat-title");
+        if (createSub(input.value)) { input.value = ""; e.currentTarget.hidden = true; }
+        else $("k-subchat-error").textContent = "保存できなかったよ。ログインと端末の保存容量を確認してね。";
+      });
       document.addEventListener("keydown", e => {
         if (e.key === "Escape" && $("k-drawer").classList.contains("is-open")) setDrawer(false);
       });
@@ -740,7 +828,7 @@
         const ask = e.target.closest("[data-question]");
         if (!ask) return;
         const box = $("k-chat-text");
-        if (files.length || box.value.trim()) {
+        if (files.length || box.value.trim() || (view && (draftSlots.get(draftKey(null))?.text || draftSlots.get(draftKey(null))?.files.length))) {
           alert("書きかけの内容があるよ。先にチャットで確認してね。");
           return;
         }
@@ -777,7 +865,7 @@
       const copy = $("k-copy-cloud-notes");
       copy.hidden = !routesOn;
       copy.addEventListener("click", async () => {
-        const turns = quickTurns();
+        const turns = quickTurns(isSub(view) ? view : null);
         if (!turns.length) { alert("この端末に☁️のやりとりはまだありません。"); return; }
         const today = new Date().toLocaleDateString("sv-SE", {timeZone:"Asia/Tokyo"});
         const recent = turns.filter(t => t.at && new Date(t.at).toLocaleDateString("sv-SE",{timeZone:"Asia/Tokyo"}) === today);
@@ -796,6 +884,7 @@
         chip.addEventListener("pointerdown", e => { if (document.activeElement === box) e.preventDefault(); });
         chip.addEventListener("click", () => {
           if (isPrivate) { $("k-chat-sub").textContent = "内緒の話おしまい、と入力すると解除できるよ。"; return; }
+          if (isSub(view)) { $("k-chat-sub").textContent = "このサブチャットは☁️ Gemini。🏠はメインチャットで選べるよ。"; return; }
           mode = mode === "gemini" ? "mac" : "gemini"; drawRoute(); box.focus({ preventScroll: true });
         });
       }
@@ -808,24 +897,20 @@
           if (!/^(image|video|audio)\//.test(type)) { $("k-chat-sub").textContent = "送れるのは画像・動画・音楽です"; continue; }
           if (!type.startsWith("image") && f.size > 20 * 1024 * 1024) { $("k-chat-sub").textContent = `「${f.name}」は${Math.round(f.size / 1048576)}MBあって大きすぎます。動画・音楽は20MBまでにしてね`; continue; }
           files.push({ file: f, url: URL.createObjectURL(f), type, name: f.name });
-          if(routesOn && !view) { editing=true; drawRoute(); }
+          if(routesOn && isCloudView(view)) { editing=true; drawRoute(); }
         }
         e.currentTarget.value = ""; drawPicked();
       });
       $("k-chat-picked").addEventListener("click", e => { const b = e.target.closest("[data-unpick]"); if (b) { files.splice(Number(b.dataset.unpick), 1); drawPicked(); drawRoute(); } });
-      $("k-chat-back").addEventListener("click", () => { view = null; $("k-chat-log").dataset.html = ""; draw(true); });
+      $("k-chat-back").addEventListener("click", () => open(null));
       $("k-chat-close").addEventListener("click", close);
       document.addEventListener("click", e => {
         const o = e.target.closest("[data-open]");
         if (o) {
-          if (o.closest("#k-drawer") && (view || "") !== o.dataset.open && ($("k-chat-text").value.trim() || files.length)) {
-            alert("書きかけの内容があります。元のチャットで確認してね。");
-            return;
-          }
           if (o.closest("#k-drawer")) setDrawer(false);
-          if (isOpen) { view = o.dataset.open || null; $("k-chat-log").dataset.html = ""; draw(true); } else open(o.dataset.open || null);
+          open(o.dataset.open || null);
           if (o.dataset.jump) {
-            const msg = [...$("k-chat-log").querySelectorAll("[data-mid]")].find(m => m.dataset.mid === o.dataset.jump);
+            const msg = [...$("k-chat-log").querySelectorAll("[data-mid],[data-cloud-mid]")].find(m => (m.dataset.mid || m.dataset.cloudMid) === o.dataset.jump);
             if (msg) { msg.scrollIntoView({block:"center"}); msg.classList.add("k-match"); setTimeout(()=>msg.classList.remove("k-match"),2000); }
           }
           return; }
@@ -915,6 +1000,15 @@
           </details>
           <button class="k-place" data-question="今日の仕事"><span>📝</span>今日の仕事<small>聞く</small></button>
           <button class="k-place" data-k="work"><span>📨</span>動いている仕事</button>
+          <div id="k-subchats" hidden>
+            <h2 class="k-sub">サブチャット</h2>
+            <button class="k-place" id="k-new-subchat" type="button"><span>＋</span>新しいサブチャット</button>
+            <form id="k-subchat-form" hidden>
+              <input id="k-subchat-title" placeholder="話題の名前（任意）" aria-label="サブチャットの名前" maxlength="48">
+              <button type="submit">作る</button><small id="k-subchat-error" role="status"></small>
+            </form>
+            <div id="k-subchat-list"></div>
+          </div>
           <h2 class="k-sub">チャット履歴</h2><div id="k-threads"></div>
           <button class="k-place" type="button" id="k-copy-cloud-notes" hidden>☁️ 試した会話をコピー</button>
           <details><summary class="k-place"><span>🔗</span>作業中のチャット</summary><div id="k-chats"></div></details>
