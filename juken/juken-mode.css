@@ -35,3 +35,7 @@
 .juken-step { display: grid; grid-template-columns: 6.4em minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 48px; padding: 10px 12px; border-radius: 14px; color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
 .juken-step:active { transform: translateY(1px); background: rgba(255, 255, 255, .45); }
 .juken-play { font-weight: 700; font-size: 12px; white-space: nowrap; color: var(--accent); background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; }
+
+.juken-optional{margin:10px 0;color:var(--ink)}
+.juken-optional>summary{cursor:pointer;font-size:13px;font-weight:700}
+.juken-optional[open]>summary{margin-bottom:8px}
