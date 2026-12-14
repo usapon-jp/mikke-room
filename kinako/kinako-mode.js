@@ -16,6 +16,10 @@
       watchSecret = Uint8Array.from(token.match(/../g), x => parseInt(x, 16));
     }
   }
+  async function watchPermission() {
+    try { return (await navigator.permissions.query({name:"loopback-network"})).state; }
+    catch { return "prompt"; }
+  }
   async function readNearbyWatch(secret, signal) {
     const path = "/mikke-room/ohagi-draft-v1";
     const proof = new Uint8Array(await crypto.subtle.digest("SHA-256", secret));
@@ -1045,20 +1049,54 @@
       }
       const controller = new AbortController();
       pendingWatch = controller;
-      const timer = setTimeout(() => controller.abort(), 45000);
       const active = () => pendingWatch === controller && live && owner === ohagiSignedInUID && isOpen && !view && !document.hidden;
-      const note = $("k-watch-progress");
-      note.hidden = false;
-      note.textContent = "時計の下書きを受け取っています…";
-      try {
-        const text = await readNearbyWatch(secret, controller.signal);
-        if (active()) { note.hidden = true; showWatchDraft(text, owner); }
-      } catch {
-        if (active()) note.textContent = "下書きは未送信です。端末内の接続が許可されているか確認し、音声アプリからもう一度開いてね。";
-      } finally {
-        clearTimeout(timer); secret.fill(0);
+      const panel = $("k-watch-progress"), note = $("k-watch-help"), button = $("k-watch-fetch");
+      const show = (message, label = "") => {
+        note.textContent = message;
+        button.hidden = !label; button.textContent = label;
+        panel.hidden = false;
+      };
+      const blocked = "Chromeで接続がブロックされています。アドレス左の設定 → 権限で、このサイトの端末内接続を許可し、時計アプリから開き直してね。未送信です。";
+      const timer = setTimeout(() => {
+        if (active()) show("受け取り時間が過ぎました。未送信です。時計アプリの「おはぎのお部屋で開く」をもう一度押してね。");
+        controller.abort();
+      }, 55000);
+      controller.signal.addEventListener("abort", () => {
+        clearTimeout(timer); secret.fill(0); button.onclick = null;
         if (pendingWatch === controller) pendingWatch = null;
-      }
+      }, {once:true});
+      let busy = false;
+      const receive = async () => {
+        if (!active() || busy) return;
+        busy = true;
+        show("時計の下書きを受け取っています…");
+        try {
+          const text = await readNearbyWatch(secret.slice(), controller.signal);
+          if (!active()) return;
+          panel.hidden = true;
+          controller.abort();
+          showWatchDraft(text, owner);
+        } catch (error) {
+          const permission = await watchPermission();
+          if (!active()) return;
+          if (permission === "denied") {
+            show(blocked); controller.abort();
+          } else if (error instanceof TypeError) {
+            show(permission === "granted"
+              ? "接続は許可済みですが、時計アプリに届きませんでした。未送信です。"
+              : "未送信です。接続の確認が出たら「許可」を選んでね。", "もう一度受け取る");
+          } else {
+            show("下書きを確認できませんでした。未送信です。時計アプリから開き直してね。");
+            controller.abort();
+          }
+        } finally { busy = false; }
+      };
+      const permission = await watchPermission();
+      if (!active()) return;
+      if (permission === "denied") { show(blocked); controller.abort(); return; }
+      button.onclick = receive;
+      if (permission === "granted") return receive();
+      show("このスマホの音声アプリと接続します。Chromeの確認が出たら「許可」を選んでね。", "時計の下書きを受け取る");
     }
     function clearWatchDraft() {
       pendingWatch?.abort(); pendingWatch = null;
@@ -1192,7 +1230,10 @@
         <div id="k-chat-log" class="k-chat-log" aria-live="polite"></div>
         <div id="k-react-pick" class="k-react-pick" role="menu" aria-label="リアクション" hidden></div>
         <form id="k-chat-form" class="k-chat-form">
-        <small id="k-watch-progress" role="status" hidden></small>
+        <section id="k-watch-progress" class="k-watch-draft" hidden>
+          <p id="k-watch-help" role="status"></p>
+          <button type="button" id="k-watch-fetch" class="k-login" hidden></button>
+        </section>
         <section id="k-watch-draft" class="k-watch-draft" hidden aria-label="時計からの下書き">
           <strong>時計からの下書き</strong><p id="k-watch-text"></p>
           <button type="button" id="k-watch-use">入力欄に入れる</button>
