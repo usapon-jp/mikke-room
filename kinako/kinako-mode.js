@@ -6,6 +6,35 @@
 //   { updated_at, tasks: [{ id, title, assignee, status, deadline, cc_kinako, updated_at, stale, help, chat_url, retry_after }],
 //     chats: [{ member, title, app, url, status }], limits: { member: { left, text, label, resets_at, note, checked_at, same_as } } }
 (() => {
+  // A one-time key only. Drop the fragment before auth processes the URL.
+  let watchSecret = null;
+  if (location.hash.startsWith("#m5local=")) {
+    const token = location.hash.slice(9);
+    history.replaceState(history.state, "", location.pathname + location.search);
+    if (location.origin === "https://usapon-jp.github.io" && location.pathname === "/mikke-room/" &&
+        location.search === "?ohagi=1" && /^[a-f0-9]{64}$/.test(token)) {
+      watchSecret = Uint8Array.from(token.match(/../g), x => parseInt(x, 16));
+    }
+  }
+  async function readNearbyWatch(secret, signal) {
+    const path = "/mikke-room/ohagi-draft-v1";
+    const proof = new Uint8Array(await crypto.subtle.digest("SHA-256", secret));
+    const key = await crypto.subtle.importKey("raw", secret, "AES-GCM", false, ["decrypt"]);
+    secret.fill(0);
+    const response = await fetch("http://127.0.0.1:49371" + path, {
+      headers: {"X-Ohagi-Proof": Array.from(proof, b => b.toString(16).padStart(2, "0")).join("")},
+      credentials: "omit", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer", signal
+    });
+    const size = Number(response.headers.get("content-length"));
+    if (!response.ok || !Number.isInteger(size) || size < 29 || size > 12028) throw Error("Invalid watch response");
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.length !== size) throw Error("Invalid watch length");
+    const plain = await crypto.subtle.decrypt({name:"AES-GCM", iv:bytes.slice(0,12),
+      additionalData:new TextEncoder().encode(path)}, key, bytes.slice(12));
+    const text = new TextDecoder("utf-8", {fatal:true}).decode(plain);
+    if (!text.trim() || text.length > 4000) throw Error("Bad draft");
+    return text;
+  }
   const MEMBERS = [
     { id: "banto", name: "おはぎ", look: "mochi", role: "見張り・仕分け", mochi: { color: "ohagi", costume: "", badge: ["番", "#9a5a46"] } },
     { id: "codex", name: "Codex", look: "mochi", role: "開発", mochi: { color: "white", costume: "witch", badge: ["Cx", "#3c8c6e"] } },
@@ -1008,7 +1037,32 @@
         if (ok) sendOk(ok.dataset.ok, ok.dataset.act, ok);
       });
     }
+    let pendingWatch = null;
+    async function receiveNearby(secret, owner) {
+      if (!live || !owner || owner !== ohagiSignedInUID || !isOpen || view || document.hidden) {
+        secret.fill(0);
+        return;
+      }
+      const controller = new AbortController();
+      pendingWatch = controller;
+      const timer = setTimeout(() => controller.abort(), 45000);
+      const active = () => pendingWatch === controller && live && owner === ohagiSignedInUID && isOpen && !view && !document.hidden;
+      const note = $("k-watch-progress");
+      note.hidden = false;
+      note.textContent = "時計の下書きを受け取っています…";
+      try {
+        const text = await readNearbyWatch(secret, controller.signal);
+        if (active()) { note.hidden = true; showWatchDraft(text, owner); }
+      } catch {
+        if (active()) note.textContent = "下書きは未送信です。端末内の接続が許可されているか確認し、音声アプリからもう一度開いてね。";
+      } finally {
+        clearTimeout(timer); secret.fill(0);
+        if (pendingWatch === controller) pendingWatch = null;
+      }
+    }
     function clearWatchDraft() {
+      pendingWatch?.abort(); pendingWatch = null;
+      $("k-watch-progress").hidden = true;
       $("k-watch-draft").hidden = true; $("k-watch-text").textContent = "";
       $("k-watch-use").onclick = null; $("k-watch-discard").onclick = null;
     }
@@ -1030,7 +1084,7 @@
         box.value = text; clear(); box.dispatchEvent(new Event("input")); box.focus({preventScroll:true});
       };
     }
-    return { open, close, refresh, drawDrawer, bind, clearWatchDraft, showWatchDraft, get isOpen() { return isOpen; } };
+    return { open, close, refresh, drawDrawer, bind, receiveNearby, clearWatchDraft, showWatchDraft, get isOpen() { return isOpen; } };
   })();
 
   // ---------- データ ----------
@@ -1138,6 +1192,7 @@
         <div id="k-chat-log" class="k-chat-log" aria-live="polite"></div>
         <div id="k-react-pick" class="k-react-pick" role="menu" aria-label="リアクション" hidden></div>
         <form id="k-chat-form" class="k-chat-form">
+        <small id="k-watch-progress" role="status" hidden></small>
         <section id="k-watch-draft" class="k-watch-draft" hidden aria-label="時計からの下書き">
           <strong>時計からの下書き</strong><p id="k-watch-text"></p>
           <button type="button" id="k-watch-use">入力欄に入れる</button>
@@ -1265,6 +1320,8 @@
     // 通知から開いた時：?ohagi=1（&task=仕事ID）ならおはぎのチャットを開く
     const q = new URLSearchParams(location.search);
     const nonce = q.get("m5draft");
+    const localSecret = watchSecret;
+    watchSecret = null;
     if (nonce) {
       q.delete("m5draft");
       history.replaceState(null, "", location.pathname + (q.size ? `?${q}` : "") + location.hash);
@@ -1276,6 +1333,9 @@
       q.delete("ohagi"); q.delete("task");
       history.replaceState(null, "", location.pathname + (q.size ? `?${q}` : "") + location.hash);
       const owner = ohagiSignedInUID;
+      if (localSecret) {
+        return chat.receiveNearby(localSecret, owner);
+      }
       const sw = navigator.serviceWorker?.controller;
       if (!live || !owner || !sw || !/^[0-9a-f-]{36}$/.test(nonce || "")) return;
       const channel = new MessageChannel();
@@ -1310,6 +1370,15 @@
   }
 
   globalThis.kinakoMode = { afterRender, isOn };
+  if (watchSecret && !isOn()) {
+    watchSecret.fill(0); watchSecret = null;
+    const notice = document.createElement("p");
+    notice.setAttribute("role","status");
+    notice.style.cssText = "position:fixed;z-index:1000;top:8vh;left:5%;width:90%;padding:14px;background:#fff7ed;color:#563b2d;border-radius:16px";
+    notice.textContent = "このブラウザでおはぎのお部屋を有効にしてから、もう一度開いてね。下書きは未送信です。";
+    document.body.appendChild(notice);
+    setTimeout(() => notice.remove(), 9000);
+  }
 })();
 // 本体の最初の描画は、このファイルより先に終わっているので、ここで一度重ねる
 if (typeof page !== "undefined") globalThis.kinakoMode.afterRender(page);
