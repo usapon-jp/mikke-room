@@ -162,6 +162,37 @@ function load() {
   catch { return initial(); }
 }
 let state = load();
+let syncRevision = state.watch?.stamp;
+const ohagiRoom = {
+  state:()=>state,
+  colors:(root,accent)=>shopColors.apply(root,accent),
+  decor(){
+    const accent=roomAccent(), theme=roomTheme();
+    const table=accent==='original'?undefined:'assets/room-table-'+accent+'.png';
+    const layers=roomLayers.filter(x=>state.settings.layers.includes(x.id)).map(x=>
+      furnitureLayer(x,'room-layer room-'+x.id,x.id==='table'?table:undefined)).join('')+
+      displayedGoods("room").filter(x=>state.shop.owned.includes(x.id)).map(x=>
+        furnitureLayer(x,'room-decoration room-good-'+x.id)).join('');
+    return {theme,accent,layers};
+  },
+  position(root){
+    const art=root.querySelector('.room-art'),fit=cafeCurtainFit(root);
+    art.style.setProperty('--curtain-width',fit.width+'%');
+    art.style.setProperty('--curtain-height',fit.height+'%');
+    for(const el of root.querySelectorAll('[data-furniture]')){
+      const id=el.dataset.furniture;
+      if(!el.dataset.placement)continue;
+      const point=layerPosition(id,root);
+      setLayerPosition(el,boundFurniture(el,point.x,point.y,root));
+    }
+  },
+  update(next) {
+    const old=state;
+    state={...state,watch:next.watch,records:next.records,stamps:next.stamps};
+    state.watch.stamp=crypto.randomUUID();
+    if(!save()){state=old;throw Error('記録を保存できません。別のタブを閉じて再読み込みしてください。');}
+  },refresh:()=>render()
+};
 const routineVideoDrafts = new Map();
 let timerMode = state.presetRun?.preset.id ?? (state.stopwatch ? "watch" : "five");
 let page = state.presetRun || state.stopwatch ? "timer" : state.routineRun ? "routine" : "home";
@@ -212,7 +243,11 @@ let followTimeout;
 
 function save() {
   try {
+    const previous=localStorage.getItem(key);
+    if ((syncRevision || previous?.includes('"watch":{')) && JSON.parse(previous)?.watch?.stamp!==syncRevision)
+      throw Error("watch state changed");
     localStorage.setItem(key, JSON.stringify(state));
+    syncRevision=state.watch?.stamp;
     storageAvailable = true;
     return true;
   }
@@ -385,13 +420,13 @@ async function claimLoginBonus() {
     const now = Date.now();
     const stored = load();
     if (loginClaimed(now, stored.records) || loginClaimed(now)) {
-      if (loginClaimed(now, stored.records)) state = stored;
+      if (loginClaimed(now, stored.records)) { state = stored; syncRevision=state.watch?.stamp; }
       render();
       showLoginBonus();
       return;
     }
     // One record stores both the stamp and its points, so neither can be awarded alone.
-    state = stored;
+    state = stored;syncRevision=state.watch?.stamp;
     if (!Array.isArray(state.records)) return;
     const id = loginId(now);
     record({ id, type: "login-bonus", name: "ログインボーナス", at: now, points: loginPoints });
@@ -983,8 +1018,7 @@ function rememberLayerPosition(element, position) {
     : position;
   save();
 }
-function boundFurniture(element, x, y) {
-  const room = element.closest("#room");
+function boundFurniture(element, x, y, room=element.closest("#room")) {
   const id = element.dataset.furniture;
   const item = goodById(id);
   if (item?.placement === "shelf") {
@@ -1341,6 +1375,7 @@ function renderTimer() {
     ${iconButton("edit-preset", `${escape(preset.name)}を編集`, "pencil", `data-id="${preset.id}"`)}</div>`
   ).join("");
   return banner("タイマー", "集中した時間を記録しよう") + `<div class="stack">
+    ${watchEntry()}
     <section class="card clock-card"><h2>${title}</h2>${dial("dial", "timer-value", isWatch ? "計測" : "集中")}
     <div class="actions">${button("start-timer", "スタート", "primary", "play", `data-id="${timerMode}"`)}</div>${timerBgmStrip()}</section>
     <section class="card"><div class="section-head"><h2>タイマーを選ぶ</h2></div><div class="list">${picks}
@@ -1730,6 +1765,8 @@ function renderRoutineAgenda(run, upcoming) {
   </details>`;
 }
 
+function watchEntry(){return globalThis.isSecureContext && navigator.bluetooth?.requestDevice && navigator.locks?.request && crypto.randomUUID
+      ? '<button id="watch-open" type="button" class="secondary">おはぎ時計に入れる</button>' : "";}
 function renderRoutine() {
   const run = state.routineRun;
   if (run) {
@@ -1773,7 +1810,7 @@ function renderRoutine() {
   const routine = state.routines.find(item => item.id === routineChoice) ?? state.routines[0];
   if (!routine) {
     return banner("ルーティン", "行動を順番に進めよう", "ready") + `<div class="stack"><section class="card">
-      <p class="empty">ルーティンがありません。＋から作れます。</p>
+      ${watchEntry()}<p class="empty">ルーティンがありません。＋から作れます。</p>
       <div class="actions">${button("add-routine", "つくる", "primary", "plus", 'aria-label="ルーティンを追加"')}${state.videos?.length ? button("open-video-library", "動画ライブラリ", "plain", "play") : ""}</div>
     </section></div>`;
   }
@@ -1782,6 +1819,7 @@ function renderRoutine() {
   const schedule = routineSchedule(routine.time, routine.steps);
   const firstVideo = routine.steps[0].video;
   return banner("ルーティン", "行動を順番に進めよう", "ready") + `<div class="stack">
+    ${watchEntry()}
     <div class="routine-selector">
       <label><span class="sr-only">ルーティンを選ぶ</span><select id="routine-select">
         ${state.routines.map(item => `<option value="${escape(item.id)}" ${item.id === routine.id ? "selected" : ""}>${escape(item.name)}</option>`).join("")}
@@ -2056,7 +2094,7 @@ function renderShop() {
   </div>`;
 }
 function changeGood(id, redeem) {
-  if (storageAvailable) state = load();
+  if (storageAvailable) {state = load();syncRevision=state.watch?.stamp;}
   const item = goodById(id);
   if (!item) return;
   const owned = state.shop.owned.includes(id);
@@ -3256,7 +3294,7 @@ window.addEventListener("storage", event => {
     return;
   }
   if (event.key !== key && event.key != null) return;
-  state = load();
+  state = load();syncRevision=state.watch?.stamp;
   syncSessionBgm();
   if (byId("reward").open && byId("reward").dataset.record === state.shownReward) byId("reward").close();
   tick();
@@ -3280,3 +3318,13 @@ timerBgm.ready().then(() => {
   if (byId("editor").open && byId("editor").querySelector(".bgm-picker")) renderBgmPicker();
 });
 setInterval(tick, 250);
+
+document.addEventListener("click", async event => {
+  if (!event.target.closest("#watch-open")) return;
+  try {
+    const module = await import("./watch-sync.js");
+    module.openSync(ohagiRoom);
+  } catch {
+    alert("時計の画面を開けませんでした。ミッケを再読み込みしてみてください。");
+  }
+});

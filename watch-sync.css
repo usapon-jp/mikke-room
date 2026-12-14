@@ -1,0 +1,44 @@
+#watch-open{width:100%;border-radius:16px}
+#mkw{width:min(430px,calc(100vw - 24px));max-height:94dvh;padding:0;border:0;border-radius:26px;color:#523d35;background:#fffaf4;box-shadow:0 16px 65px #36211d48;font:inherit}
+#mkw[open]{display:flex;flex-direction:column}
+#mkw::backdrop{background:#35201e66;backdrop-filter:blur(3px)}
+#mkw header,#mkw .summary,#mkw label{display:flex;align-items:center;gap:12px}
+#mkw header{padding:18px;background:#f9e4da}
+#mkw header img{height:54px;width:54px;object-fit:contain;border-radius:18px}
+#mkw h2{margin:0;font-size:21px;letter-spacing:.03em}
+#mkw small{font-size:12px;color:#865f51}
+#mkw header button,#mkw .pull{border:0;background:transparent;color:#70483a}
+#mkw header button{margin-left:auto;font-size:26px;width:42px;background:#fff8;border-radius:50%}
+#mkw section{overflow:auto;padding:18px 16px 6px;min-height:0}
+#mkw .summary{justify-content:space-between;font-size:14px;gap:4px;margin-bottom:12px}
+#mkw output{font-size:12px;color:#8b5041;font-weight:700}
+#mkw .sets>div{margin-bottom:8px;background:white;border:1.5px solid #edddd0;border-radius:16px}
+#mkw .sets .picked{border-color:#56806e;background:#f0f7ef}
+#mkw label{cursor:pointer;padding:11px 13px;min-height:65px;margin:0;font-size:15px}
+#mkw label span{flex:1;min-width:0;overflow-wrap:anywhere}
+#mkw label small{display:block;margin-top:2px}
+#mkw label strong{color:#805e4c;font-size:14px;white-space:nowrap}
+#mkw input[type=checkbox]{width:22px;height:22px;min-height:0;flex:none;appearance:auto;accent-color:#426e5c;margin:0}
+#mkw .alias{display:none}
+#mkw .picked .alias{display:block;font-size:12px;padding-top:0}
+#mkw .note,#mkw .guide,#mkw [role=status]{font-size:12px;line-height:1.65}
+#mkw .note{margin:10px 2px;color:#796257}
+#mkw .guide{padding:12px;background:#f6eee4;border-radius:14px}
+#mkw footer{padding:9px 16px 8px;text-align:center;background:#fffaf4}
+#mkw [role=status]{margin-bottom:7px;color:#6e4c40}
+#mkw .push{width:100%;font-size:15px;min-height:50px;background:#446e5c;color:white;border:0;border-radius:16px;font-weight:bold}
+#mkw button:disabled{opacity:.5}
+#mkw .pull{font-size:14px;font-weight:bold}
+
+#mkw .ohagi{display:grid;position:relative}
+#mkw .ohagi:before,#mkw .ohagi:after{content:"";position:absolute;left:20px;top:26px;width:3px;height:4px;border-radius:50%;background:#432c2b;box-shadow:11px 0 #432c2b,-3px 4px 0 1px #e6aaa6,14px 4px 0 1px #e6aaa6}
+#mkw .ohagi:after{left:25px;top:29px;width:5px;height:2px;box-shadow:none}
+#mkw nav{display:flex;gap:4px;padding:4px;border-radius:15px;background:#f4e9df;margin:0 0 16px}
+#mkw nav button{flex:1;min-height:38px;font-size:13px;padding:0;border-radius:12px;border:0;background:transparent;color:#74594a}
+#mkw nav [aria-pressed=true]{background:#fff;color:#603e35;box-shadow:0 2px 4px #61391d18;font-weight:bold}
+#mkw [hidden]{display:none}
+#mkw .picture{text-align:center}
+#mkw canvas{width:min(212px,100%);border-radius:50%;border:5px solid #f2dfcf}
+#mkw-count{font-size:12px}
+#mkw .note{margin:7px 0}
+#mkw .guide{padding:9px}

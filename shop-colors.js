@@ -97,16 +97,18 @@ const shopColors = (() => {
   function apply(container, accent) {
     const palette = palettes[accent];
     if (!palette) return;
+    const tasks=[];
     for (const image of container.querySelectorAll("img[data-shop-color]")) {
       const item = image.dataset.shopColor;
       const material = materials[item];
       if (!material) continue;
       const key = accent + ":" + item;
       if (!cache.has(key)) cache.set(key, colorize(image.src, material, palette));
-      cache.get(key).then(source => {
+      tasks.push(cache.get(key).then(source => {
         if (image.isConnected) image.src = source;
-      }).catch(() => cache.delete(key));
+      }).catch(() => cache.delete(key)));
     }
+    return Promise.all(tasks);
   }
 
   return { apply };
