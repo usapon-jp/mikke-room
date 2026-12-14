@@ -1045,3 +1045,13 @@ legend { font-size: 12px; font-weight: 500; }
 #login-title::before { left: -13px; clip-path: polygon(0 0,100% 0,100% 100%,0 100%,35% 50%); }
 #login-title::after { right: -13px; clip-path: polygon(0 0,100% 0,65% 50%,100% 100%,0 100%); }
 .login-stamps li img { width: 31px; height: 31px; border-radius: 50%; border: 1px solid #e0b0b8; }
+
+/* The profile is saved on this browser; the character in the room stays separate. */
+.mikke-profile-avatar { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.brand-medallion > .mikke-profile-avatar { width: 36px; height: 36px; }
+.mikke-avatar-field { min-inline-size: 0; }
+.mikke-avatar-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mikke-avatar-row [data-avatar-preview] { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 50%; background: var(--wash); color: var(--accent); }
+.mikke-avatar-pick { position: relative; display: inline-grid; place-items: center; min-height: 44px; padding: 0 9px; border-radius: 10px; background: var(--wash); cursor: pointer; }
+.mikke-avatar-pick:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mikke-avatar-pick input { position: absolute; width: 100%; height: 100%; inset: 0; opacity: 0; cursor: pointer; }

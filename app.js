@@ -1252,7 +1252,7 @@ function render() {
   app.classList.toggle("is-session", inSession);
   app.classList.toggle("is-home", page === "home");
   byId("header").hidden = inSession || page === "shop";
-  byId("header").innerHTML = page === "shop" ? "" : decorating ? decorToolbar() : `<div class="brand">${button("open-settings", "", `brand-medallion${state.settings.kinakoUnlocked ? " can-swipe" : ""}`, "ribbon", `aria-label="お名前とおへやの設定${state.settings.kinakoUnlocked ? "（下にスライドで、おはぎモードの切り替え）" : ""}"`)}${page === "home" ? "" : escape(roomName())}</div>
+  byId("header").innerHTML = page === "shop" ? "" : decorating ? decorToolbar() : `<div class="brand">${button("open-settings", mikkeProfileAvatar.image(state.settings.avatar), `brand-medallion${state.settings.kinakoUnlocked ? " can-swipe" : ""}`, mikkeProfileAvatar.valid(state.settings.avatar) ? "" : "ribbon", `aria-label="お名前とおへやの設定${state.settings.kinakoUnlocked ? "（下にスライドで、おはぎモードの切り替え）" : ""}"`)}${page === "home" ? "" : escape(roomName())}</div>
     ${button("login-open", "", "login-trigger", "gift", 'aria-label="ログインボーナス" title="ログインボーナス"')}${button("navigate", `<strong id="total">${pointBalance()}</strong> pt`, "points", "star", 'data-page="shop" aria-label="ポイント交換所を開く"')}`;
   const nav = byId("nav");
   document.documentElement.dataset.theme = roomTheme();
@@ -2355,6 +2355,57 @@ const guideSteps = [
   ["records", "記録", '#nav [data-page="records"]', "集中・ルーティン・おやすみの記録を見返せます。"],
   ["star", "ポイント交換所", "#header .points", "ためたポイントで、部屋に飾る家具や着せ替えと交換できます。"],
 ];
+let avatarChoice;
+function avatarEditor() {
+  avatarChoice = { value: mikkeProfileAvatar.valid(state.settings.avatar) ? state.settings.avatar : "", busy: false, version: 0 };
+  return `<fieldset class="mikke-avatar-field"><legend>あなたのアイコン</legend>
+    <div class="mikke-avatar-row"><span data-avatar-preview>${mikkeProfileAvatar.image(avatarChoice.value) || icon("ribbon")}</span>
+    <label class="mikke-avatar-pick">写真・イラストを選ぶ<input type="file" data-avatar-file accept="image/*"></label>
+    <button class="plain" type="button" data-avatar-remove ${avatarChoice.value ? "" : "hidden"}>外す</button></div>
+    <p data-avatar-note class="hint" role="status" hidden></p></fieldset>`;
+}
+function setAvatarPreview(editor, draft) {
+  editor.querySelector("[data-avatar-preview]").innerHTML = mikkeProfileAvatar.image(draft.value) || icon("ribbon");
+  editor.querySelector("[data-avatar-remove]").hidden = !draft.value;
+}
+document.addEventListener("change", async event => {
+  if (!event.target.matches("[data-avatar-file]")) return;
+  const file = event.target.files[0], draft = avatarChoice;
+  if (!file || !draft) return;
+  const form = event.target.closest("form"), note = form.querySelector("[data-avatar-note]");
+  const version = ++draft.version;
+  draft.busy = true;
+  note.hidden = true;
+  form.querySelector('[type="submit"]').disabled = true;
+  try {
+    const result = await mikkeProfileAvatar.square(file);
+    if (!form.isConnected || draft !== avatarChoice || version !== draft.version) return;
+    draft.value = result;
+    setAvatarPreview(form, draft);
+  } catch (error) {
+    if (!form.isConnected || draft !== avatarChoice || version !== draft.version) return;
+    note.textContent = error.message?.includes("16MB") ? error.message : "画像を開けなかったよ。別の写真やイラストを選んでね。";
+    note.hidden = false;
+  } finally {
+    if (form.isConnected && draft === avatarChoice && version === draft.version) {
+      draft.busy = false;
+      form.querySelector('[type="submit"]').disabled = false;
+      event.target.value = "";
+    }
+  }
+});
+document.addEventListener("click", event => {
+  const action = event.target.closest("[data-avatar-remove]");
+  if (!action || !avatarChoice) return;
+  const form = action.closest("form");
+  avatarChoice.version++;
+  avatarChoice.busy = false;
+  avatarChoice.value = "";
+  form.querySelector('[type="submit"]').disabled = false;
+  form.querySelector("[data-avatar-file]").value = "";
+  form.querySelector("[data-avatar-note]").hidden = true;
+  setAvatarPreview(form, avatarChoice);
+});
 function nameSettings(step = "settings") {
   const editor = byId("editor");
   editor.classList.remove("walkthrough");
@@ -2374,7 +2425,7 @@ function nameSettings(step = "settings") {
       <button type="submit" class="primary">使い方を見る</button></div></form>`;
   } else {
     editor.innerHTML = `<h2 id="editor-title">お名前とおへやの設定</h2>
-      <form data-form="names" data-step="settings">${mascotInput}${ownerInput}
+      <form data-form="names" data-step="settings">${mascotInput}${ownerInput}${avatarEditor()}
       <label>おへやの名前<input name="room-name" maxlength="24" value="${escape(state.settings.room)}" placeholder="${escape(roomNameFor(state.settings.mascot))}"></label>
       <label>おへやの色<select name="room-theme">${Object.entries(roomThemes).map(([id, label]) =>
         `<option value="${id}" ${roomTheme() === id ? "selected" : ""}>${label}</option>`).join("")}</select></label>
@@ -2829,6 +2880,8 @@ document.addEventListener("submit", async event => {
   }
   if (kind === "names") {
     const step = form.dataset.step;
+    const profileBefore = step === "settings" ? { ...state.settings } : null;
+    if (step === "settings" && avatarChoice?.busy) return;
     const code = data.get("character-code")?.normalize("NFKC").replace(/\s/g, "");
     const kinakoCode = isKinakoCode(code);
     const deerCode = code === "しかせんべい" || code === "シカセンベイ";
@@ -2876,9 +2929,19 @@ document.addEventListener("submit", async event => {
         if (availableCharacters().includes(character)) state.settings.character = character;
       }
       if (jukenNew) state.settings.jukenUnlocked = true;
+      if (avatarChoice?.value) state.settings.avatar = avatarChoice.value;
+      else delete state.settings.avatar;
+      if (!save()) {
+        state.settings = profileBefore;
+        const note = form.querySelector("[data-avatar-note]");
+        note.textContent = "端末に保存できなかったよ。空き容量を確認してもう一度試してね。";
+        note.hidden = false;
+        return;
+      }
       revealRoomIntro();
       byId("editor").close();
-      commitAndRender();
+      render();
+      showReward();
       if (deerCode) byId("announcer").textContent = "しかが遊びにきました。";
       if (mocchanCode) byId("announcer").textContent = "もっちゃんが遊びにきました。";
       if (jukenNew) {
