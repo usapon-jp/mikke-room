@@ -289,3 +289,7 @@ body.k-chat-open .k-chat-sheet{height:min(calc(100dvh - env(safe-area-inset-top)
 .k-chat-quote small { display: block; }
 .k-chat-quote span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .k-chat-quote button { flex: none; min-width: 2rem; border: 0; background: transparent; color: inherit; font: inherit; }
+
+.k-watch-draft:not([hidden]) { padding:.65rem .85rem; margin:.3rem .85rem; background:#fff7ed; border-radius:1rem; }
+.k-watch-draft p { margin:.3rem 0; max-height:25vh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
+.k-watch-draft button { margin-inline-end:.35rem; }

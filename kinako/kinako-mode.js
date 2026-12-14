@@ -648,6 +648,7 @@
     }
     function open(task) {
       if (isSub(task) && !subOf(task)) return;
+      if (task) clearWatchDraft();
       view = task || null; isOpen = true;
       syncComposer();
       $("k-chat").classList.add("is-open"); $("k-chat").setAttribute("aria-hidden", "false");
@@ -657,7 +658,7 @@
       if (!task && !routesOn) setTimeout(() => { if (isOpen && !view && $("k-shade").hidden) $("k-chat-text").focus({ preventScroll: true }); }, 250);
       load();
     }
-    function close() { hidePicker(); isOpen = false; editing = false; drawRoute(); $("k-chat").classList.remove("is-open"); $("k-chat").setAttribute("aria-hidden", "true"); document.body.classList.remove("k-chat-open"); }
+    function close() { clearWatchDraft(); hidePicker(); isOpen = false; editing = false; drawRoute(); $("k-chat").classList.remove("is-open"); $("k-chat").setAttribute("aria-hidden", "true"); document.body.classList.remove("k-chat-open"); }
     function refresh() { syncComposer(); settleReacts(); draw(false); if ($("k-drawer")?.classList.contains("is-open")) { drawChats(); drawDrawer(); } }
 
     // 画像は小さくしてから送る（無料枠を守る）。動画・音楽はそのまま（Macで見られる20MBまで）
@@ -1007,7 +1008,29 @@
         if (ok) sendOk(ok.dataset.ok, ok.dataset.act, ok);
       });
     }
-    return { open, close, refresh, drawDrawer, bind, get isOpen() { return isOpen; } };
+    function clearWatchDraft() {
+      $("k-watch-draft").hidden = true; $("k-watch-text").textContent = "";
+      $("k-watch-use").onclick = null; $("k-watch-discard").onclick = null;
+    }
+    function showWatchDraft(text, owner) {
+      if (!live || !owner || owner !== ohagiSignedInUID || !isOpen || view || typeof text !== "string" || !text.trim() || text.length > 4000) return;
+      const panel = $("k-watch-draft"), label = $("k-watch-text");
+      label.textContent = text;
+      panel.hidden = false;
+      const clear = clearWatchDraft;
+      $("k-watch-discard").onclick = clear;
+      $("k-watch-use").onpointerdown = event => { if (document.activeElement === $("k-chat-text")) event.preventDefault(); };
+      $("k-watch-use").onclick = () => {
+        syncComposer();
+        if (!live || ohagiSignedInUID !== owner || !isOpen || view || document.hidden) { clear(); return; }
+        const box = $("k-chat-text");
+        if (box.value || files.length || quote || outgoingHere()) {
+          $("k-chat-sub").textContent = "書きかけを残してあるよ。入力欄を空けてから時計の文を使ってね。"; return;
+        }
+        box.value = text; clear(); box.dispatchEvent(new Event("input")); box.focus({preventScroll:true});
+      };
+    }
+    return { open, close, refresh, drawDrawer, bind, clearWatchDraft, showWatchDraft, get isOpen() { return isOpen; } };
   })();
 
   // ---------- データ ----------
@@ -1042,6 +1065,7 @@
         if (!error) {
           board = data || { tasks: [] };
           live = true;
+          if (ohagiSignedInUID !== String(session.user?.id || "")) chat.clearWatchDraft();
           ohagiSignedInUID = String(session.user?.id || "");
           const late = board.synced_at && Date.now() - new Date(board.synced_at) > 10 * 60000;
           setSource(late ? "Macがお休み中かも（しばらく同期がありません）" : "");
@@ -1054,6 +1078,7 @@
     } else drawAuth(null);
     live = false;
     ohagiSignedInUID = "";
+    chat.clearWatchDraft();
     board = { tasks: [] };   // ログインしていない時は、何も見せない
     setSource("");
     chat.refresh();
@@ -1113,6 +1138,11 @@
         <div id="k-chat-log" class="k-chat-log" aria-live="polite"></div>
         <div id="k-react-pick" class="k-react-pick" role="menu" aria-label="リアクション" hidden></div>
         <form id="k-chat-form" class="k-chat-form">
+        <section id="k-watch-draft" class="k-watch-draft" hidden aria-label="時計からの下書き">
+          <strong>時計からの下書き</strong><p id="k-watch-text"></p>
+          <button type="button" id="k-watch-use">入力欄に入れる</button>
+          <button type="button" id="k-watch-discard">消す</button>
+        </section>
           <div id="k-chat-quote" class="k-chat-quote" hidden><div><small>引用</small><span id="k-quote-text"></span></div><button type="button" id="k-quote-clear" aria-label="引用を外す">×</button></div>
           <div id="k-chat-picked" class="k-chat-picked" hidden></div>
           <small id="k-cloud-hint" class="k-cloud-hint" hidden></small>
@@ -1234,7 +1264,30 @@
     }, { passive: true });
     // 通知から開いた時：?ohagi=1（&task=仕事ID）ならおはぎのチャットを開く
     const q = new URLSearchParams(location.search);
-    load().then(() => { if (q.get("ohagi")) { chat.open(q.get("task") || null); q.delete("ohagi"); q.delete("task"); history.replaceState(null, "", location.pathname + (q.size ? `?${q}` : "") + location.hash); } });
+    const nonce = q.get("m5draft");
+    if (nonce) {
+      q.delete("m5draft");
+      history.replaceState(null, "", location.pathname + (q.size ? `?${q}` : "") + location.hash);
+    }
+    if (/Android/i.test(navigator.userAgent)) navigator.serviceWorker?.register("./routine-notifications.js").catch(() => {});
+    load().then(() => {
+      if (!q.get("ohagi")) return;
+      chat.open(nonce ? null : q.get("task") || null);
+      q.delete("ohagi"); q.delete("task");
+      history.replaceState(null, "", location.pathname + (q.size ? `?${q}` : "") + location.hash);
+      const owner = ohagiSignedInUID;
+      const sw = navigator.serviceWorker?.controller;
+      if (!live || !owner || !sw || !/^[0-9a-f-]{36}$/.test(nonce || "")) return;
+      const channel = new MessageChannel();
+      const timer = setTimeout(() => channel.port1.close(), 2000);
+      channel.port1.onmessage = ({data}) => {
+        clearTimeout(timer); channel.port1.close();
+        if (!document.hidden && data?.text) chat.showWatchDraft(data.text, owner);
+        else if ($("k-chat-sub")) $("k-chat-sub").textContent = "時計の下書きは受け取れなかったよ。もう一度試してね。";
+      };
+      sw.postMessage({type:"consume-watch-draft", nonce}, [channel.port2]);
+    });
+    document.addEventListener("visibilitychange", () => { if (document.hidden) chat.clearWatchDraft(); });
     setInterval(() => { if (isOn() && (!chat.isOpen || document.hidden)) load(); }, 30000);
     document.addEventListener("visibilitychange", () => { if (!document.hidden && isOn()) load(); });   // アプリに戻った時に、すぐ読み直す（ログインも更新される）
     setInterval(() => { if (isOn() && chat.isOpen && !document.hidden) load(); }, 8000);   // 話している間は早めに返事を見に行く
