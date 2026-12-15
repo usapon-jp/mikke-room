@@ -378,7 +378,7 @@ const sessionActive = tab => tab === "timer" ? Boolean(state.presetRun || state.
 const dial = (id, valueId, label, companion = "") =>
   `<div class="clock-dial" id="${id}"><div class="clock-inner">${companion}<strong id="${valueId}" role="timer"></strong><span id="${id}-label">${label}</span></div></div>`;
 const restLabel = preset => `${preset.work}分${preset.rest ? ` ＋ 休憩 ${preset.rest}分` : ""}`;
-const lastFocus = () => state.records.filter(record => record.type === "focus").at(-1);
+const lastFocus = () => state.records.filter(record => record.type === "focus" && !record.manualRecovered).at(-1);
 const timerLeft = (run, now) => run?.paused ?? Math.max(0, (run?.end ?? now) - now);
 const watchTime = (watch, now) => (watch?.elapsed ?? 0) + (watch?.since == null ? 0 : Math.max(0, now - watch.since));
 
@@ -2035,6 +2035,50 @@ function calendarDayDetail(day) {
     <div class="actions">${button("close-editor", "閉じる", "primary")}</div>`;
   if (!editor.open) editor.showModal();
 }
+function manualRecordEditor() {
+  if (!usaponRoom.active() || page !== "records") return;
+  const today=dateKey(Date.now()), editor=byId("editor");
+  editor.innerHTML=`<h2 id="editor-title">記録を追加</h2>
+    <form data-form="manual-record">
+      <label>日付<input name="record-day" type="date" required max="${today}" value="${today}"></label>
+      <label>時間（分）<input name="record-minutes" type="number" inputmode="numeric" min="1" max="1440" step="1" required placeholder="例：20"></label>
+      <label>種類<select name="record-kind"><option value="focus">集中（タイマー）</option><option value="watch">計測（ストップウォッチ）</option></select></label>
+      <label>名前（任意）<input name="record-name" maxlength="60" placeholder="例：算数、朝のルーティン"></label>
+      <p class="hint">手入力は時間の記録だけ。ポイントは付きません。</p>
+      <p class="hint" data-manual-error role="alert" hidden></p>
+      <div class="actions">${button("close-editor", "やめる", "plain")}<button type="submit" class="primary">記録する</button></div>
+    </form>`;
+  if (!editor.open) editor.showModal();
+}
+function saveManualRecord(form, data) {
+  if (!usaponRoom.active() || page !== "records" || !form.isConnected || !byId("editor").open) return;
+  const error = message => { const field=form.querySelector("[data-manual-error]"); field.textContent=message; field.hidden=false; };
+  const day=String(data.get("record-day")||""), raw=String(data.get("record-minutes")||"");
+  const kind=String(data.get("record-kind")||""), today=dateKey(Date.now());
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)||day<"2000-01-01"||day>today) return error("今日までの日付を選んでね。");
+  const at=new Date(day+"T12:00:00").getTime();
+  if(!Number.isFinite(at)||dateKey(at)!==day) return error("日付を確認してね。");
+  const minutes=Number(raw);
+  if(!/^[0-9]{1,4}$/.test(raw)||!Number.isInteger(minutes)||minutes<1||minutes>1440) return error("1分から1,440分まで、分だけ入れてね。");
+  if(!["focus","watch"].includes(kind))return error("記録の種類を選び直してね。");
+  const name=String(data.get("record-name")||"").trim().slice(0,60)||(kind==="focus"?"集中":"計測");
+  const previous=state.records, entryId=uid();
+  state.records=previous.slice();
+  record({id:entryId,type:kind,name,at:day===today?Date.now():at,duration:minutes*minute,manualRecovered:true,points:0});
+  if(!save()){state.records=previous;return error("まだ保存できていません。端末の空き容量や、別タブで開いていないか確かめてね。");}
+  byId("editor").close();
+  render();
+  byId("announcer").textContent="手入力の記録を追加しました。";
+}
+function removeManualRecord(id) {
+  if(!usaponRoom.active()||page!=="records"||!state.records.some(row=>row.id===id&&row.manualRecovered===true))return;
+  if(!confirm("この手入力の記録だけ削除する？"))return;
+  const before=state.records;
+  state.records=before.filter(row=>row.id!==id||row.manualRecovered!==true);
+  if(!save()){state.records=before;return;}
+  render();
+  byId("announcer").textContent="手入力の記録を削除しました。";
+}
 function renderRecords() {
   const focus = state.records.filter(item => item.type === "focus");
   const totalMinutes = Math.floor(focus.reduce((sum, item) => sum + item.duration, 0) / minute);
@@ -2051,6 +2095,7 @@ function renderRecords() {
       <div><small>集中の合計</small><strong>${totalMinutes} <small>分</small></strong></div>
       <div><small>ルーティン完了</small><strong>${entries.filter(item => item.type === "routine").length} <small>回</small></strong></div>
     </section>
+    ${usaponRoom.active() ? `<div class="actions manual-record-actions">${button("manual-record-open","＋ 手動で記録を追加","secondary")}</div>` : ""}
     ${renderStamps()}
     ${renderCalendar()}
     <section class="card"><div class="section-head"><h2>これまでの記録</h2></div>
@@ -2061,8 +2106,8 @@ function renderRecords() {
           : entry.duration != null ? (entry.type === "focus" ? ` · ${entry.duration / minute}分` : ` · ${clock(entry.duration, true)}`)
           : entry.manual ? " · できたをチェック" : entry.steps ? ` · ${entry.steps}ステップ完了` : "";
         return `<div class="row"><div class="item-main">${tile(type.icon, type.style)}
-        <div><strong>${escape(entry.name)}</strong><small>${dateLabel(entry.at)} · ${type.label}${detail}</small>${routineRecordDetails(entry)}</div></div>
-        ${entry.points ? `<span class="reward-points">${icon("star")} ＋${entry.points} pt</span>` : ""}</div>`;
+        <div><strong>${escape(entry.name)}</strong><small>${dateLabel(entry.at)} · ${type.label}${detail}${entry.manualRecovered ? " · 手入力" : ""}</small>${routineRecordDetails(entry)}</div></div>
+        ${entry.manualRecovered && usaponRoom.active() ? button("manual-record-remove","削除","plain","",`data-id="${escape(entry.id)}" aria-label="${escape(entry.name)}の手入力を削除"`) : entry.points ? `<span class="reward-points">${icon("star")} ＋${entry.points} pt</span>` : ""}</div>`;
       }).join("")}</div>` : '<p class="empty">まだ記録はありません。タイマーやおやすみを使うと、ここに残ります。</p>'}
     </section>
   </div>`;
@@ -2554,6 +2599,8 @@ function finishGuide(firstTime) {
 }
 function editAction(action, id, index) {
   switch (action) {
+    case "manual-record-open": manualRecordEditor(); break;
+    case "manual-record-remove": removeManualRecord(id); break;
     case "open-settings": nameSettings(); break;
     case "guide-step": showGuide(index, id === "intro"); break;
     case "finish-guide": finishGuide(id === "intro"); break;
@@ -2565,7 +2612,7 @@ function editAction(action, id, index) {
     default: changeSteps(action, index);
   }
 }
-const editActions = new Set(["open-settings", "guide-step", "finish-guide", "add-preset", "edit-preset", "add-routine", "edit-routine", "close-editor", "add-step", "remove-step", "move-step-up", "move-step-down"]);
+const editActions = new Set(["manual-record-open","manual-record-remove","open-settings", "guide-step", "finish-guide", "add-preset", "edit-preset", "add-routine", "edit-routine", "close-editor", "add-step", "remove-step", "move-step-up", "move-step-down"]);
 function commitAndRender() {
   const saved = save();
   render();
@@ -2914,6 +2961,7 @@ document.addEventListener("submit", async event => {
   if (!kind) return;
   event.preventDefault();
   const data = new FormData(form);
+  if (kind === "manual-record") { saveManualRecord(form, data); return; }
   if (kind === "bgm-list") {
     const name = data.get("list-name").trim();
     if (!name) return;
