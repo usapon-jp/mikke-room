@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>おはぎの本人確認</title>
+</head>
+<body><p id="hint">うさぽんルームの「時計の設定」から、もう一度開いてください。</p>
+<script>
+(() => {
+  "use strict";
+  const room = "https://usapon-jp.github.io/mikke-room/";
+  const start = room + "voice-login.html";
+  if (self !== top || !isSecureContext || location.href.split("#")[0] !== start) return;
+  const flow = /^#([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{392})$/.exec(location.hash);
+  try {
+    history.replaceState(null, "", start);
+    if (!flow || !crypto.subtle || !/Android/.test(navigator.userAgent)) return;
+    // Only public material and a short-lived tab nonce. Never write an authorization code or a verifier.
+    const issued = Date.now();
+    const key = "usapon.room.voice.v1";
+    const pending = JSON.stringify({issued,state:flow[1],pub:flow[3]});
+    sessionStorage.setItem(key,pending);
+    if (sessionStorage.getItem(key) !== pending) return;
+    const to = new URL("https://gfuzmxkhhouhdrpjwajn.supabase.co/auth/v1/authorize");
+    to.searchParams.set("provider","google");
+    to.searchParams.set("redirect_to",room);
+    to.searchParams.set("code_challenge",flow[2]);
+    to.searchParams.set("code_challenge_method","s256");
+    document.getElementById("hint").textContent = "本人確認を開いています…";
+    location.replace(to.href);
+  } catch (_) { /* Fail closed: no copy/paste and no fallback grants. */ }
+})();
+</script></body></html>

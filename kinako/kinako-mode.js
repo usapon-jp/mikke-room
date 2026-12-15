@@ -685,7 +685,7 @@
       if (!task && !routesOn) setTimeout(() => { if (isOpen && !view && $("k-shade").hidden) $("k-chat-text").focus({ preventScroll: true }); }, 250);
       load();
     }
-    function close() { clearWatchDraft(); hidePicker(); isOpen = false; editing = false; drawRoute(); $("k-chat").classList.remove("is-open"); $("k-chat").setAttribute("aria-hidden", "true"); document.body.classList.remove("k-chat-open"); }
+    function close() { clearWatchDraft(); hidePicker(); isOpen = false; editing = false; drawRoute(); $("k-chat").classList.remove("is-open"); $("k-chat").setAttribute("aria-hidden", "true"); document.body.classList.remove("k-chat-open"); planBoard(); }
     function refresh() { syncComposer(); settleReacts(); draw(false); if ($("k-drawer")?.classList.contains("is-open")) { drawChats(); drawDrawer(); } }
 
     // 画像は小さくしてから送る（無料枠を守る）。動画・音楽はそのまま（Macで見られる20MBまで）
@@ -1168,16 +1168,46 @@
     box.innerHTML = user ? (note ? `<span class="k-source">${esc(note)}</span>` : "")
       : `<button type="button" data-k="login" class="k-login">Googleでログインして本物を見る</button>`;
   }
-  async function load() {
+  // Keep private reads scoped to the existing RPC; never add a public stream.
+  const roomTiming = {start:0,fetched:0,rendered:0,notices:0};
+  let boardEpoch=0, loading=null, again=false, failures=0, timer, boardModeWasOn=false;
+  function planBoard() {
+    clearTimeout(timer);
+    if (!isOn()) return;
+    const fast=chat.isOpen && !document.hidden;
+    timer=setTimeout(()=>{if(isOn()) load();},Math.min(60000,(fast ? 1800 : 30000)*2**Math.min(5,failures)));
+  }
+  function load(){
+    roomTiming.notices++;
+    if (loading) { again=true; return loading; }
+    const epoch=boardEpoch;
+    loading=fetchBoard(epoch).catch(()=>{failures++;}).finally(()=>{
+      loading=null;
+      if (again) { again=false; return load(); }
+      planBoard();
+    });
+    return loading;
+  }
+  async function fetchBoard(epoch) {
     await loadSupabase();
     if (!supa && globalThis.supabase?.createClient) {
       supa = globalThis.supabase.createClient(SUPA_URL, SUPA_KEY);
-      supa.auth.onAuthStateChange(ev => { if (ev === "SIGNED_IN" || ev === "SIGNED_OUT") load(); });
+      supa.auth.onAuthStateChange(ev => { if (ev === "SIGNED_IN" || ev === "SIGNED_OUT") {
+        ++boardEpoch; live=false; board={tasks:[]}; ohagiSignedInUID="";
+        chat.clearWatchDraft(); chat.refresh(); if(isOn())drawRoom();
+        setTimeout(load,0);
+      } });
     }
     if (supa) {
       const { data: { session } } = await supa.auth.getSession();
-      if (session) {
+      if(epoch!==boardEpoch)return;
+      if (session?.user?.id) {
+        roomTiming.start=performance.now();
         const { data, error } = await supa.rpc("kinako_board");
+        roomTiming.fetched=performance.now();
+        if(epoch!==boardEpoch || (await supa.auth.getSession()).data?.session?.user?.id!==session.user.id || epoch!==boardEpoch)return;
+        if(error) failures++;
+        else failures=0;
         if (!error) {
           board = data || { tasks: [] };
           live = true;
@@ -1187,6 +1217,14 @@
           setSource(late ? "Macがお休み中かも（しばらく同期がありません）" : "");
           drawAuth(session.user);
           chat.refresh();
+          const latest=(board.chat||[]).filter(row=>row.from!=="ohagi"&&!row.task_id&&String(row.id).startsWith("watch-")).at(-1);
+          if(latest&&chat.isOpen&&!document.hidden){
+            requestAnimationFrame(()=>{
+              if(epoch===boardEpoch&&chat.isOpen&&!document.hidden&&
+                [...($("k-chat-log")?.querySelectorAll("[data-mid]")||[])].some(el=>el.dataset.mid===latest.id))
+                roomTiming.rendered=performance.now();
+            });
+          }
           return isOn() && drawRoom();
         }
         drawAuth(session.user, "このアカウントでは見られません");
@@ -1410,9 +1448,10 @@
       sw.postMessage({type:"consume-watch-draft", nonce}, [channel.port2]);
     });
     document.addEventListener("visibilitychange", () => { if (document.hidden) chat.clearWatchDraft(); });
-    setInterval(() => { if (isOn() && (!chat.isOpen || document.hidden)) load(); }, 30000);
+    planBoard();
     document.addEventListener("visibilitychange", () => { if (!document.hidden && isOn()) load(); });   // アプリに戻った時に、すぐ読み直す（ログインも更新される）
-    setInterval(() => { if (isOn() && chat.isOpen && !document.hidden) load(); }, 8000);   // 話している間は早めに返事を見に行く
+    document.addEventListener("visibilitychange", planBoard);
+    window.addEventListener("online", () => { if (isOn() && !document.hidden) load(); });
   }
 
   // ---------- 本体の描画のあとに呼ばれる ----------
@@ -1420,8 +1459,15 @@
     const on = isOn();
     document.querySelector(".app")?.classList.toggle("kinako-on", on);
     document.body.classList.toggle("kinako-home", on && page === "home");
-    if (!on) return;
+    const wasOn=boardModeWasOn;
+    boardModeWasOn=on;
+    if (!on) {
+      if(wasOn) clearTimeout(timer);
+      return;
+    }
+    const wasBuilt=built;
     build();
+    if (!wasOn && wasBuilt) load();
     // 下のチャットタブは本体から既存 data-k="talk" の操作につながる。
     // おへや上部にはチャット履歴とスペースの入口を残す。
     const head = $("header");
