@@ -16,12 +16,31 @@
     if (/^(?:https?:\/\/)?[^\s]+\.(?:google\.com|googleusercontent\.com)\/(?:file|drive|document|spreadsheets)\//i.test(q)) return "personal";
     return "";
   }
+  // A current owner utterance only. Never a command in a quote/history/model response.
+  function handoff(text) {
+    const q = normalize(text).replace(/[。！!]+$/u,"").trim();
+    if (!q || /^[「『"“>]/u.test(q) || /(?:って(?:言|送|書)|と(?:言った|書いてある)|頼まない|聞かない|送らない|[?？]$)/u.test(q)) return null;
+    const dest = "(もっちゃん|きなこ)";
+    const verb = "(?:頼んで(?:くれる)?|聞いてきて(?:くれる)?|聞いて(?:みて)?|調べてもらって|直してもらって|お願い(?:して)?)";
+    let m = q.match(new RegExp("^"+dest+"に"+verb+"[：:　、 ]+([^]+)$","u"));
+    let name, payload;
+    if (m) { name = m[1]; payload = m[2]; }
+    else {
+      m = q.match(new RegExp("^([^]*?)"+dest+"に(?:"+verb+")?$","u"));
+      if (!m) return null;
+      name=m[2]; payload=m[1].trim().replace(/(?:を|は|、|：|:)+$/u,"").trim();
+      if (!payload && q === name+"に") return null;
+    }
+    const message = /^(?:これ|これを|この件|さっきの(?:話|やつ)|今の(?:話|やつ))?[、 ]*$/u.test(payload) ? "" : payload.trim();
+    return {target:name==="もっちゃん"?"dot":"kinako",message};
+  }
   function decide({text, mode, isPrivate, hasFiles, task}) {
     const q=normalize(text);
     if (q.startsWith("ここから内緒の話")) return "lock";
     if (/^内緒の話おしまい[。!]*$/.test(q) && isPrivate) return "unlock";
     if (isPrivate) return "private";
     if (check(q)==="secret") return "secret";
+    if (handoff(q)) return "handoff";
     if (mode==="mac" || task) return "mac";
     if (hasFiles) return "attachment";
     return check(q) || (q ? "gemini" : "empty");
@@ -47,5 +66,5 @@
     }
     return result;
   }
-  globalThis.ohagiRoute=Object.freeze({check,decide,normalize,publicText,withContext});
+  globalThis.ohagiRoute=Object.freeze({check,decide,normalize,publicText,withContext,handoff});
 })();

@@ -450,17 +450,18 @@
       const chip = $("k-route-chip");
       chip.hidden = !(routesOn && isOpen && isCloudView(view) && editing);
       const cloud = isSub(view) || mode === "gemini";
-      chip.textContent = isPrivate ? "🔒 内緒" : cloud ? "☁️ Gemini" : "🏠 Mac";
+      const handoff=routesOn && !isPrivate ? route.handoff($("k-chat-text").value) : null;
+      chip.textContent = handoff ? (handoff.target === "dot" ? "もっちゃんへ" : "きなこは未接続") : isPrivate ? "🔒 内緒" : cloud ? "☁️ Gemini" : "🏠 Mac";
       const send = $("k-chat-form").querySelector("[type=submit]");
-      const label=isPrivate ? "送信しない" : isCloudView(view) && cloud ? (files.length ? "添付をGeminiに送る" : "Geminiに送る") : "Macに送る";
+      const label=handoff ? (handoff.target === "dot" ? "もっちゃんに頼む" : "きなこの接続状況を確認") : isPrivate ? "送信しない" : isCloudView(view) && cloud ? (files.length ? "添付をGeminiに送る" : "Geminiに送る") : "Macに送る";
       send.title=routesOn ? label : "送る";
       send.disabled = routesOn && quickBusy;
       send.classList.toggle("is-sending", send.disabled);
       send.setAttribute("aria-busy", String(send.disabled));
       send.setAttribute("aria-label", editing && routesOn ? label : "送る");
-      $("k-cloud-hint").hidden=!(routesOn && isOpen && isCloudView(view) && editing && !isPrivate && cloud && (files.length || wantSearch($("k-chat-text").value,false) || quickTurns(view).length));
+      $("k-cloud-hint").hidden=!(routesOn && isOpen && isCloudView(view) && editing && !isPrivate && !handoff && cloud && (files.length || wantSearch($("k-chat-text").value,false) || quickTurns(view).length));
       $("k-cloud-hint").textContent=files.length ? (wantSearch($("k-chat-text").value,true) ? "☁️ 添付を読み取り、公開の題材で検索。検索文と回答はGoogleに30日保管。" : "☁️ 添付と直近3往復までをGeminiへ。内緒の画像・動画は送らないでね。") : wantSearch($("k-chat-text").value,false) ? "公開情報を検索。検索時の文と回答はGoogleに30日保管されます。" : "このチャットの直近3往復までをGeminiに送ります。";
-      chip.title = isPrivate ? "スマホからは送信しません" : cloud ? "同じチャットの直近3往復までをGeminiへ。検索時は今回の内容だけ" : "既存の中継を経由してMacへ";
+      chip.title = handoff ? label : isPrivate ? "スマホからは送信しません" : cloud ? "同じチャットの直近3往復までをGeminiへ。検索時は今回の内容だけ" : "既存の中継を経由してMacへ";
     }
     let quote = "";
     let files = [];         // 送る前の添付 { file, url, type, name }
@@ -730,11 +731,21 @@
       });
       return {mime:item.type.startsWith("image/")?"image/jpeg":"video/mp4",data:encoded};
     }
+    // Only an explicit deictic referral may reuse one recent user text in this chat.
+    function handoffContext(thread) {
+      const recent=all().filter(m => m.from==="user" && !m.pending && !m.failed && (m.task_id||null)===(thread||null));
+      const m=recent.at(-1);
+      const content=String(m?.text||"").trim(), at=Date.parse(m?.at||"");
+      if (!Number.isFinite(at) || Date.now()-at > 15*60000 || (m.files||[]).length ||
+        !content || content.length>1000 || route.check(content) || route.handoff(content) ||
+        /引用[:：]|^［(?:画像|動画)］|内緒の話/u.test(content)) return "";
+      return content;
+    }
     async function send() {
       syncComposer();
       const box = $("k-chat-text"), text = box.value.trim(), thread = view, originKey = composeKey;
       if (!text && !files.length && !quote) return;
-      const wireText = quote ? (text ? text+"\n\n" : "")+"引用：\n"+quote : text;
+      let wireText = quote ? (text ? text+"\n\n" : "")+"引用：\n"+quote : text;
       if (wireText.length > 4000) {
         $("k-chat-sub").textContent = "引用込みで4,000文字を超えたよ。少し短くしてね。"; return;
       }
@@ -751,7 +762,27 @@
         if (kind === "private" || kind === "secret" || (quote && route.check(wireText) === "secret")) {
           note("この内容は送っていないよ。Macのおはぎで直接話してね。"); return;
         }
-        if (kind !== "mac" && (route.check(wireText) || (kind === "empty" && !quote))) {
+        if (kind === "handoff") {
+          const h = route.handoff(text);
+          if (files.length || quote) { note("引き継ぎは添付や引用を外して、頼みたいことだけ書いてね。まだ送ってないよ。"); return; }
+          const q=h.message || handoffContext(thread);
+          if (!q || q.length>1200 || route.check(q)==="secret") { note("何を頼むか一言書いてね。まだ送ってないよ。"); return; }
+          if (h.target==="kinako") {
+            note("きなこにはまだ直通で送れないよ。");
+            const copy=document.createElement("button");
+            copy.type="button"; copy.className="plain"; copy.textContent="質問をコピー";
+            copy.addEventListener("click", async () => {
+              if (!same() || isPrivate) return;
+              try { await navigator.clipboard.writeText(q); note("コピーしたよ。いつものきなこのチャットに貼ってね。"); }
+              catch { box.value=q; box.focus(); box.select(); note("質問だけ選んだよ。コピーしてMuseに貼ってね。"); }
+            });
+            $("k-chat-sub").append(copy);
+            return;
+          }
+          if (!live) { note("おはぎにログインしてから送ってね。まだ渡してないよ。"); return; }
+          wireText="【もっちゃんへの依頼】\n"+q;
+        }
+        if (kind !== "mac" && kind !== "handoff" && (route.check(wireText) || (kind === "empty" && !quote))) {
           note("個人情報らしい部分があるのでGeminiに送っていないよ。書き直すか、Macで直接話してね。"); return;
         }
         if (quickBusy) return;
@@ -816,7 +847,7 @@
       }
       if (!live) { draw(true); return; }
       const id = uid(), at = new Date().toISOString(), picked = files;
-      const msg = { id, at, from: "user", text:wireText, task_id: view || undefined, files: picked.map(f => ({ name: f.name, type: f.type, local_url: f.url })) };
+      const msg = { id, at, from: "user", text:wireText.startsWith("【もっちゃんへの依頼】\n") ? "もっちゃんに頼んで："+wireText.split("\n").slice(1).join("\n") : wireText, task_id: view || undefined, files: picked.map(f => ({ name: f.name, type: f.type, local_url: f.url })) };
       setPending([...pending(), msg]);
       box.value = ""; box.style.height = ""; files = []; quote = ""; drawQuote(); drawPicked(); draw(true);
       const sent = [];
