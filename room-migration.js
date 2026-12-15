@@ -113,8 +113,21 @@ window.roomMigration = (() => {
       }
       for(const [k,v] of local) {
         if(k!==keys[0]||!localStorage.getItem(k)){localStorage.setItem(k,v);continue;}
-        const target=JSON.parse(localValue(k,localStorage.getItem(k))), source=JSON.parse(v);
-        for(const field of ["records","routines","presets","videos"]) if(Array.isArray(target[field])&&Array.isArray(source[field])) source[field]=[...new Map([...target[field],...source[field]].map(x=>[x.id,x])).values()];
+        const priorState=localStorage.getItem(k);
+        const unsentCatalog=JSON.parse(priorState)?.clockCatalogDirty===true;
+        const target=JSON.parse(localValue(k,priorState)), source=JSON.parse(v);
+        for(const field of ["records","routines","presets","videos"]) if(Array.isArray(target[field])&&Array.isArray(source[field])) {
+          const retained=new Map(target[field].map(x=>[x.id,x]));
+          const holdArchive=field==="routines"||field==="presets";
+          for(const row of source[field]){
+            const saved=retained.get(row.id);
+            // A Chrome transfer has no archive flag; never silently revive one or overwrite its stored settings.
+            if(holdArchive&&saved?.archived===true)continue;
+            retained.set(row.id,row);
+          }
+          source[field]=[...retained.values()];
+        }
+        if(unsentCatalog) source.clockCatalogDirty=true;
         localStorage.setItem(k,JSON.stringify({...target,...source}));
       }
       if(d.profile)localStorage.setItem(profileKey,d.profile);

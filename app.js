@@ -105,6 +105,11 @@ function newLocalId() {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 const videoTitleFromFile = name => String(name).replace(/\.[^.]+$/, "") || "動画";
+// 削除とは別に、設定を同じIDのまましまえる。古いデータにはこの印がない。
+const isArchived = item => item?.archived === true;
+const activePresets = () => state.presets.filter(item => !isArchived(item));
+const activeRoutines = () => state.routines.filter(item => !isArchived(item));
+const selectedRoutine = id => activeRoutines().find(item => item.id === id);
 function routinesWithRun(data = state) {
   return [...(data.routines ?? []), data.routineRun?.routine].filter(Boolean);
 }
@@ -202,7 +207,7 @@ if (page === "home" && menus.some(([id]) => id === askedPage)) page = askedPage;
 let shopReturn = "home";
 let shopGroup = "room";
 const shopCategories = { room: "small", outfit: "ribbon" };
-let routineChoice = state.routineRun?.routine.id ?? state.routines[0]?.id;
+let routineChoice = state.routineRun?.routine.id ?? activeRoutines()[0]?.id;
 let cheering = false;
 let deerAwakeUntil = 0, deerAwakeTimeout;
 const deerAwakeMs = 2000;
@@ -249,7 +254,7 @@ function save() {
     localStorage.setItem(key, JSON.stringify(state));
     syncRevision=state.watch?.stamp;
     storageAvailable = true;
-    usaponRoom.updateNotifications(state.routines);
+    usaponRoom.updateNotifications(activeRoutines());
     return true;
   }
   catch {
@@ -504,7 +509,7 @@ function rememberKind(name, kind) {
 }
 // いまのルーティンにある名前と、最近スタンプが付いた名前（ルーティンを消しても記録は見えるように）
 function namesOfKind(kind, dayKeys) {
-  const names = new Set(state.routines.flatMap(routine => uniqueStepNames(routine, kind)));
+  const names = new Set(activeRoutines().flatMap(routine => uniqueStepNames(routine, kind)));
   for (const [name, saved] of Object.entries(state.kinds ?? {})) {
     if (saved === kind && dayKeys.some(day => hasStamp(day, stepStampKey(name)))) names.add(name);
   }
@@ -565,13 +570,13 @@ function toggleRoutineDone(routine, dayDate) {
   return true;
 }
 function startPreset(preset, now) {
-  if (state.presetRun || state.stopwatch) return;
+  if (!preset || isArchived(preset) || state.presetRun || state.stopwatch) return;
   const span = preset.work * minute;
   state.presetRun = { id: uid(), preset: { ...preset }, phase: "work", span, end: now + span, paused: null };
   navigate("timer");
 }
 function startRoutine(routine, now) {
-  if (state.routineRun) return;
+  if (!routine || isArchived(routine) || state.routineRun) return;
   routineChoice = routine.id;
   state.routineRun = { id: uid(), routine, index: 0, started: now, end: now + routine.steps[0].minutes * minute };
   state.startedDays[routine.id] = dateKey(now);
@@ -679,7 +684,7 @@ function confirmRoutineCancel(run) {
 }
 
 function routineReminder(now) {
-  return state.routines.find(routine => routine.steps[0].video &&
+  return activeRoutines().find(routine => routine.steps[0].video &&
     state.routineReminders?.[routine.id] === dateKey(now));
 }
 
@@ -789,7 +794,7 @@ async function showRoutineNotification(body, tag) {
   await registration.showNotification("ミッケのおへや", { body, tag });
 }
 
-window.usaponRoomSchedule = (force=false) => usaponRoom.updateNotifications(state.routines,force);
+window.usaponRoomSchedule = (force=false) => usaponRoom.updateNotifications(activeRoutines(),force);
 
 function notifyScheduledRoutine(routine, day) {
   if (usaponRoom.nativeSchedules(routine)) return;
@@ -799,7 +804,7 @@ function notifyScheduledRoutine(routine, day) {
 
 async function testRoutineNotification(status, trigger) {
   if (usaponRoom.active()) {
-    try { await showRoutineNotification("ルーティンのテスト通知だよ。","routine-test"); status.textContent = "アプリにテスト通知を出しました。"; usaponRoom.updateNotifications(state.routines,true); }
+    try { await showRoutineNotification("ルーティンのテスト通知だよ。","routine-test"); status.textContent = "アプリにテスト通知を出しました。"; usaponRoom.updateNotifications(activeRoutines(),true); }
     catch { status.textContent = "スマホの通知の許可を確認してね。"; }
     return;
   }
@@ -852,7 +857,7 @@ function reconcile(now) {
     changed = true;
   }
   if (document.visibilityState === "visible") {
-    const scheduled = state.routines.filter(routine => routine.scheduled && routine.time === time &&
+    const scheduled = activeRoutines().filter(routine => routine.scheduled && routine.time === time &&
       routine.days.includes(weekday) && state.startedDays[routine.id] !== day);
     const videoRoutines = scheduled.filter(routine => routine.steps[0].video);
     if (videoRoutines.length) {
@@ -1387,20 +1392,22 @@ function renderTimer() {
       <div class="session-footer"><div class="actions">${controls}</div>${next}${resting ? "" : timerBgmStrip()}</div>
     </section>`;
   }
+  const active = activePresets();
+  const selected = active.find(item => item.id === timerMode) ?? (timerMode === "watch" ? null : active[0]);
+  timerMode = selected?.id ?? "watch";
   const isWatch = timerMode === "watch";
-  const selected = state.presets.find(item => item.id === timerMode);
   const title = isWatch ? "ストップウォッチ" : escape(selected.name);
-  const picks = state.presets.map(preset =>
-    `<div class="row"><button type="button" class="picker item-main" data-action="pick-timer" data-id="${preset.id}" aria-pressed="${preset.id === timerMode}">${tile(preset.rest ? "moon" : "timer", preset.id === "five" ? "gold" : "")}<span><strong>${escape(preset.name)}</strong><small>${restLabel(preset)}</small></span></button>
-    ${iconButton("edit-preset", `${escape(preset.name)}を編集`, "pencil", `data-id="${preset.id}"`)}</div>`
+  const picks = active.map(preset =>
+    `<div class="row"><button type="button" class="picker item-main" data-action="pick-timer" data-id="${escape(preset.id)}" aria-pressed="${preset.id === timerMode}">${tile(preset.rest ? "moon" : "timer", preset.id === "five" ? "gold" : "")}<span><strong>${escape(preset.name)}</strong><small>${restLabel(preset)}</small></span></button>
+    ${iconButton("edit-preset", `${escape(preset.name)}を編集`, "pencil", `data-id="${escape(preset.id)}"`)}</div>`
   ).join("");
   return banner("タイマー", "集中した時間を記録しよう") + `<div class="stack">
     ${watchEntry()}
     <section class="card clock-card"><h2>${title}</h2>${dial("dial", "timer-value", isWatch ? "計測" : "集中")}
-    <div class="actions">${button("start-timer", "スタート", "primary", "play", `data-id="${timerMode}"`)}</div>${timerBgmStrip()}</section>
+    <div class="actions">${button("start-timer", "スタート", "primary", "play", `data-id="${escape(timerMode)}"`)}</div>${timerBgmStrip()}</section>
     <section class="card"><div class="section-head"><h2>タイマーを選ぶ</h2></div><div class="list">${picks}
     <div class="row"><button type="button" class="picker item-main" data-action="pick-timer" data-id="watch" aria-pressed="${isWatch}">${tile("timer", "green")}<span><strong>ストップウォッチ</strong><small>5分以上の計測で＋${activityPoints} pt</small></span></button></div>
-    </div><div class="timer-add-row">${iconButton("add-preset", "タイマーを追加", "plus", 'title="タイマーを追加"')}</div></section></div>`;
+    </div><div class="timer-add-row">${iconButton("add-preset", "タイマーを追加", "plus", 'title="タイマーを追加"')}</div>${catalogBar("preset")}</section></div>`;
 }
 function timerBgmRunning() {
   const run = state.presetRun;
@@ -1827,12 +1834,13 @@ function renderRoutine() {
       </div>
     </section>`;
   }
-  const routine = state.routines.find(item => item.id === routineChoice) ?? state.routines[0];
+  const active = activeRoutines();
+  const routine = active.find(item => item.id === routineChoice) ?? active[0];
   if (!routine) {
     return banner("ルーティン", "行動を順番に進めよう", "ready") + `<div class="stack"><section class="card">
       ${watchEntry()}<p class="empty">ルーティンがありません。＋から作れます。</p>
       <div class="actions">${button("add-routine", "つくる", "primary", "plus", 'aria-label="ルーティンを追加"')}${state.videos?.length ? button("open-video-library", "動画ライブラリ", "plain", "play") : ""}</div>
-    </section></div>`;
+    ${catalogBar("routine")}</section></div>`;
   }
   const weekCount = recentDays().filter(({ key: day }) => hasStamp(day, routineStampKey(routine.id))).length;
   const days = routine.days.map(day => weekdays[day]).join("・") || "曜日未設定";
@@ -1842,7 +1850,7 @@ function renderRoutine() {
     ${watchEntry()}
     <div class="routine-selector">
       <label><span class="sr-only">ルーティンを選ぶ</span><select id="routine-select">
-        ${state.routines.map(item => `<option value="${escape(item.id)}" ${item.id === routine.id ? "selected" : ""}>${escape(item.name)}</option>`).join("")}
+        ${active.map(item => `<option value="${escape(item.id)}" ${item.id === routine.id ? "selected" : ""}>${escape(item.name)}</option>`).join("")}
       </select></label>
       ${iconButton("add-routine", "ルーティンを追加", "plus", 'title="ルーティンを追加"')}
     </div>
@@ -1855,7 +1863,7 @@ function renderRoutine() {
     ).join("")}</div>
     ${state.videos?.length ? `<div class="actions">${button("open-video-library", "動画ライブラリ", "plain", "play")}</div>` : ""}
     <div class="actions routine-actions routine-start-row">${button("start-routine", firstVideo?.url ? "動画を開いて始める" : firstVideo ? "動画を見て始める" : "今すぐ始める", "primary", "play", `data-id="${escape(routine.id)}"`)}${routineMusicButton(routine)}</div></section>
-    </div>`;
+    ${catalogBar("routine")}</div>`;
 }
 function renderSleep() {
   const bed = state.records.filter(entry => entry.type === "bed").at(-1);
@@ -1915,7 +1923,8 @@ function renderStamps() {
   const days = recentDays();
   const today = days.at(-1).key;
   const habits = namesOfKind("habit", days.map(({ key: day }) => day));
-  if (!state.routines.length && !habits.length) return renderOnceTasks(days);
+  const routines = activeRoutines();
+  if (!routines.length && !habits.length) return renderOnceTasks(days);
   const countOf = stampKey => days.filter(({ key: day }) => hasStamp(day, stampKey)).length;
   const streakLabel = stampKey => {
     const streak = stampStreak(stampKey);
@@ -1924,7 +1933,7 @@ function renderStamps() {
   return `<section class="card stamp-card" aria-labelledby="stamp-title">
     <div class="section-head"><h2 id="stamp-title">${icon("star")} できたスタンプ</h2><div class="section-head-buttons"><small>この1週間</small>${button("icon-help", "?", "icon-button help-button", "", 'aria-label="印の意味" title="印の意味"')}</div></div>
     <p class="hint">「習慣」にした行動だけ、ここでスタンプがたまります。ルーティンを消しても、スタンプは残ります。</p>
-    ${state.routines.filter(routine => !state.settings.hiddenRoutineStamps?.includes(routine.id)).map(routine => {
+    ${routines.filter(routine => !state.settings.hiddenRoutineStamps?.includes(routine.id)).map(routine => {
       const routineKey = routineStampKey(routine.id);
       const doneToday = hasStamp(today, routineKey);
       return `<div class="stamp-group">
@@ -2183,7 +2192,7 @@ function updateClocks(now) {
   if (timer) {
     const run = state.presetRun;
     const watch = state.stopwatch;
-    const selected = state.presets.find(item => item.id === timerMode);
+    const selected = activePresets().find(item => item.id === timerMode);
     const remaining = run ? timerLeft(run, now) : (selected?.work ?? 0) * minute;
     const up = !run && (Boolean(watch) || timerMode === "watch");
     const value = clock(up ? watchTime(watch, now) : remaining, up);
@@ -2228,6 +2237,175 @@ function acknowledgeReward() {
   greeting = "やったね！いっしょにできたね。";
   save();
 }
+const catalogType = kind => {
+  if (kind === "preset") return {field:"presets", label:"タイマー", running:state.presetRun?.preset.id};
+  if (kind === "routine") return {field:"routines", label:"ルーティン", running:state.routineRun?.routine.id};
+  return null;
+};
+
+function clockCatalog() {
+  return {
+    routines: activeRoutines().map(r => ({id:r.id,name:r.name,steps:r.steps.map(step => ({
+      name:step.name,minutes:step.minutes,auto:!!step.auto,video:!!step.video
+    }))})),
+    timers: activePresets().map(t => ({id:t.id,name:t.name,work:t.work,rest:t.rest})),
+  };
+}
+
+let catalogPublishing = false;
+async function publishClockCatalog(allowLegacy=false) {
+  if (!usaponRoom.active() || catalogPublishing) return;
+  const data=clockCatalog(), snapshot=JSON.stringify(data);
+  catalogPublishing=true;
+  document.querySelectorAll('[data-action="catalog-publish"]').forEach(btn=>{btn.disabled=true;});
+  try {
+    const accepted=await usaponRoom.saveCatalog(data,{allowLegacy});
+    if (usaponRoom.archiveAvailable()&&JSON.stringify(clockCatalog())===snapshot) {
+      const before=state.clockCatalogDirty===true;
+      const dirty=accepted!=="managed"&&(before||allowLegacy);
+      if (dirty!==before) {
+        if (dirty) state.clockCatalogDirty=true;
+        else delete state.clockCatalogDirty;
+        if (!save()) {
+          if (before) state.clockCatalogDirty=true;
+          else delete state.clockCatalogDirty;
+        }
+      }
+    }
+  } finally {
+    catalogPublishing=false;
+    document.querySelectorAll('[data-action="catalog-publish"]').forEach(btn=>{btn.disabled=false;});
+    document.querySelectorAll(".catalog-local-status").forEach(el=>{el.hidden=!state.clockCatalogDirty;});
+  }
+}
+function catalogBar(kind) {
+  if (!usaponRoom.archiveAvailable()) return "";
+  const info=catalogType(kind);
+  const archived=state[info.field].some(isArchived);
+  return `<div class="catalog-bar">
+    <p class="hint catalog-local-status" ${state.clockCatalogDirty ? "" : "hidden"}>まだ時計に送っていない変更があります。</p>
+    <div class="actions">${archived ? button("catalog-archive-open","アーカイブ","plain","",`data-kind="${kind}"`) : ""}
+    ${button("catalog-publish","時計に保存","secondary","",catalogPublishing ? "disabled" : "")}</div></div>`;
+}
+function catalogActions(kind,item,archived=false) {
+  const info=catalogType(kind);
+  if (info.running===item.id) return '<p class="hint">実行・一時停止中はしまう／削除できません。</p>';
+  const ident=`data-kind="${kind}" data-id="${escape(item.id)}"`;
+  const named=escape(item.name);
+  return `<section class="catalog-actions">
+    <div class="actions catalog-choices">
+      ${archived ? button("catalog-restore","元に戻す","secondary","",`${ident} aria-label="${named}を元に戻す"`) :
+        button("catalog-archive","しまう","secondary","",`${ident} aria-label="${named}をしまう"`)}
+      ${button("catalog-ask-delete","削除","plain danger","",`${ident} aria-label="${named}を削除"`)}
+    </div>
+    <div class="catalog-confirm" hidden>
+      <p class="hint">「${named}」を削除する？元には戻せません。記録は残ります。</p>
+      <div class="actions">${button("catalog-cancel-delete","やめる","secondary","",ident)}
+        ${button("catalog-delete","削除する","plain danger","",ident)}</div>
+    </div>
+    <p class="hint catalog-error" role="status" hidden></p>
+  </section>`;
+}
+function archiveEditor(kind,focus=false) {
+  const info=catalogType(kind);
+  if (!usaponRoom.archiveAvailable()||!info) return;
+  const editor=byId("editor");
+  const items=state[info.field].filter(isArchived);
+  editor.innerHTML=`<div data-catalog-list="${kind}">
+    <h2 id="editor-title">${info.label}のアーカイブ</h2>
+    <p class="hint catalog-help">元に戻すと一覧に出ます。時計へは一覧の「時計に保存」で送れます。</p>
+    ${items.length ? `<ul class="list catalog-list">${items.map(item=>`<li>
+      <strong>${escape(item.name)}</strong><small>${kind==="preset" ? restLabel(item) : `${item.steps.length}つの行動`}</small>
+      ${catalogActions(kind,item,true)}</li>`).join("")}</ul>` : '<p class="empty">しまったものはありません。</p>'}
+    <div class="actions">${button("close-editor","閉じる","secondary")}</div></div>`;
+  if (!editor.open) editor.showModal();
+  if (focus) editor.querySelector('[data-action="close-editor"]').focus();
+}
+// Native capabilities arrive asynchronously. Keep any open form's input/scroll position;
+// only swap its inventory commands, never reconstruct the form itself.
+window.usaponRoomCatalogChanged=()=>{
+  render();
+  if (!usaponRoom.archiveAvailable()) return;
+  const form=byId("editor").querySelector('form[data-form="preset"],form[data-form="routine"]');
+  if (!form||!byId("editor").open||!form.dataset.id||form.querySelector(".catalog-actions")||byId("editor").dataset.routineBusy) return;
+  const kind=form.dataset.form;
+  const item=kind==="preset" ? activePresets().find(x=>x.id===form.dataset.id) : selectedRoutine(form.dataset.id);
+  if (!item) return;
+  const old=form.querySelector(".routine-delete");
+  const html=catalogActions(kind,item);
+  if (old) old.outerHTML=html;
+  else form.insertAdjacentHTML("beforeend",html);
+};
+function catalogError(box,message) {
+  const error=box.querySelector(".catalog-error");
+  error.hidden=false;
+  error.textContent=message;
+}
+function catalogAction(action,buttonEl) {
+  if (!usaponRoom.archiveAvailable()) return;
+  const {id,kind}=buttonEl.dataset;
+  if (action==="catalog-archive-open") {
+    if (page===(kind==="preset" ? "timer" : "routine")) archiveEditor(kind);
+    return;
+  }
+  if (action==="catalog-publish") {
+    if (["timer","routine"].includes(page)&&!sessionActive(page)) void publishClockCatalog();
+    return;
+  }
+
+  const editor=byId("editor");
+  const box=buttonEl.closest(".catalog-actions");
+  if (!editor.open||!box||!editor.contains(box)) return;
+  const {field,running}=catalogType(kind)??{};
+  const matches=state[field]?.filter(item=>item.id===id)??[];
+  if (matches.length!==1) return catalogError(box,"一覧を開き直してね。");
+  if (running===id) return catalogError(box,"使っている間はしまう／削除できません。");
+  const [item]=matches;
+  const inArchive=Boolean(box.closest("[data-catalog-list]"));
+  if (inArchive!==isArchived(item)) return catalogError(box,"一覧を開き直してね。");
+  const choices=box.querySelector(".catalog-choices");
+  const confirmDelete=box.querySelector(".catalog-confirm");
+  if (action==="catalog-ask-delete"||action==="catalog-cancel-delete") {
+    const asking=action==="catalog-ask-delete";
+    choices.hidden=asking;
+    confirmDelete.hidden=!asking;
+    (asking ? confirmDelete.querySelector('[data-action="catalog-cancel-delete"]') :
+      choices.querySelector('[data-action="catalog-ask-delete"]')).focus();
+    return;
+  }
+  if (action==="catalog-delete"&&confirmDelete.hidden) return;
+  if (![inArchive ? "catalog-restore" : "catalog-archive","catalog-delete"].includes(action)) return;
+  const remove=action==="catalog-delete";
+  const updated={...item};
+  if (action==="catalog-archive") updated.archived=true;
+  else delete updated.archived;
+  const previous=state;
+  state={...state,clockCatalogDirty:true,[field]:remove ? state[field].filter(x=>x!==item)
+    : state[field].map(x=>x===item ? updated : x)};
+  if (kind==="routine") {
+    // Cancel the old pending reminder, not the schedule nor past run/record.
+    if (state.routineReminders?.[id]) {
+      state.routineReminders={...state.routineReminders};
+      delete state.routineReminders[id];
+    }
+    if (remove&&state.settings.hiddenRoutineStamps?.includes(id)) state.settings={...state.settings,
+      hiddenRoutineStamps:state.settings.hiddenRoutineStamps.filter(saved=>saved!==id)};
+  }
+  if (!save()) {
+    state=previous;
+    return catalogError(box,"端末に保存できなかったよ。もう一度試してね。");
+  }
+  if (remove&&kind==="routine") removeUnusedRoutineVideos(item);
+  render();
+  byId("announcer").textContent=`${item.name}を${remove ? "削除しました" : inArchive ? "元に戻しました" : "しまいました"}。時計にはまだ送っていません。`;
+  if (inArchive) archiveEditor(kind,true);
+  else {
+    editor.close();
+    byId("main").querySelector('[data-action="catalog-archive-open"],[data-action="catalog-publish"]')?.focus();
+    showReward();
+  }
+}
+
 function presetEditor(preset) {
   const editor = byId("editor");
   const pomodoro = Boolean(preset?.rest);
@@ -2240,7 +2418,7 @@ function presetEditor(preset) {
     <label>名前${preset ? "" : "（任意）"}<input name="name" value="${escape(preset?.name ?? "")}" ${preset ? "required" : ""} maxlength="28"></label>
     <label><span data-preset-work-label>${pomodoro ? "集中（分）" : "時間（分）"}</span><input name="work" type="number" min="1" max="180" value="${preset?.work ?? 5}" required></label>
     <div data-preset-rest ${pomodoro ? "" : "hidden"}><label>休憩（分）<input name="rest" type="number" min="1" max="60" value="${preset?.rest || 5}" required ${pomodoro ? "" : "disabled"}></label></div>
-    <div class="actions">${button("close-editor", "戻る")}<button type="submit" class="primary">保存</button></div></form>`;
+    <div class="actions">${button("close-editor", "戻る")}<button type="submit" class="primary">保存</button></div>${preset && usaponRoom.archiveAvailable() ? catalogActions("preset", preset) : ""}</form>`;
   editor.showModal();
 }
 
@@ -2269,7 +2447,8 @@ function readDraft() {
 }
 function routineEditor(routine, focusIndex) {
   const editor = byId("editor");
-  const existing = state.routines.some(item => item.id === routine.id);
+  const savedRoutine = selectedRoutine(routine.id);
+  const existing = Boolean(savedRoutine);
   const stepsOpen = focusIndex != null || (editor.open && editor.querySelector(".routine-step-options")?.open);
   editor.innerHTML = `<h2 id="editor-title">ルーティンを${existing ? "編集" : "追加"}</h2>
     <form data-form="routine" data-id="${escape(routine.id)}">
@@ -2311,7 +2490,7 @@ function routineEditor(routine, focusIndex) {
     </details>
     <p id="routine-save-error" class="hint" role="status" hidden></p>
     <div class="actions">${button("close-editor", "戻る")}<button type="submit" class="primary">保存</button></div>
-    ${existing ? `<div class="routine-delete">
+    ${existing ? usaponRoom.archiveAvailable() ? catalogActions("routine", savedRoutine) : `<div class="routine-delete">
       ${button("ask-delete-routine", "このルーティンを消す", "plain danger", "minus")}
       <div class="routine-delete-confirm" hidden>
         <p class="hint">「${escape(routine.name)}」を消しますか？これまでの記録とスタンプは残ります。</p>
@@ -2527,7 +2706,7 @@ function nameSettings(step = "settings") {
       <div class="actions">${button("guide-step", "あとで決める", "secondary", "", 'data-index="0" data-id="intro"')}
       <button type="submit" class="primary">使い方を見る</button></div></form>`;
   } else {
-    editor.innerHTML = `<h2 id="editor-title">お名前とおへやの設定</h2>
+    editor.innerHTML = `${usaponRoom.active() ? `<header class="spread room-settings-head"><h2 id="editor-title">お名前とおへやの設定</h2>${button("close-editor", "×", "secondary room-settings-close", "", 'aria-label="おへやの設定を閉じる" title="閉じる"')}</header>` : '<h2 id="editor-title">お名前とおへやの設定</h2>'}
       <form data-form="names" data-step="settings">${mascotInput}${ownerInput}${avatarEditor()}
       <label>おへやの名前<input name="room-name" maxlength="24" value="${escape(state.settings.room)}" placeholder="${escape(roomNameFor(state.settings.mascot))}"></label>
       <label>おへやの色<select name="room-theme">${Object.entries(roomThemes).map(([id, label]) =>
@@ -2605,9 +2784,9 @@ function editAction(action, id, index) {
     case "guide-step": showGuide(index, id === "intro"); break;
     case "finish-guide": finishGuide(id === "intro"); break;
     case "add-preset": presetEditor(); break;
-    case "edit-preset": presetEditor(state.presets.find(item => item.id === id)); break;
+    case "edit-preset": { const preset=activePresets().find(item=>item.id===id); if (preset) presetEditor(preset); break; }
     case "add-routine": routineEditor({ id: uid(), name: "", time: "07:00", days: [], scheduled: false, steps: [] }); break;
-    case "edit-routine": routineEditor(state.routines.find(item => item.id === id)); break;
+    case "edit-routine": { const routine=selectedRoutine(id); if (routine) routineEditor(routine); break; }
     case "close-editor": byId("editor").close(); break;
     default: changeSteps(action, index);
   }
@@ -2655,6 +2834,7 @@ document.addEventListener("click", event => {
   if (!target) return;
   const { action, id, index, page: destination } = target.dataset;
   if (byId("editor").dataset.routineBusy) return;
+  if (action.startsWith("catalog-")) { catalogAction(action, target); return; }
   if (action === "login-open") { loginBonusOffered = true; showLoginBonus(); return; }
   if (action === "login-close") { byId("login-bonus").close(); return; }
   if (action === "login-claim") {
@@ -2695,7 +2875,8 @@ document.addEventListener("click", event => {
     return;
   }
   if (action === "delete-routine") {
-    const routine = state.routines.find(item => item.id === id);
+    if (usaponRoom.archiveAvailable()) return;
+    const routine = selectedRoutine(id);
     if (!routine) return;
     state.routines = state.routines.filter(item => item !== routine);
     delete state.routineReminders?.[id];
@@ -2808,10 +2989,10 @@ document.addEventListener("click", event => {
       greeting = greeting === "きてくれて、うれしいな！" ? "きょうは、なにから始めよう？" : "きてくれて、うれしいな！";
       roomMessageUntil = now + roomTextDuration;
       break;
-    case "pick-timer": timerMode = id; break;
+    case "pick-timer": if (id === "watch" || activePresets().some(p => p.id === id)) timerMode = id; break;
     case "start-timer":
       if (id === "watch" && !state.presetRun && !state.stopwatch) state.stopwatch = { id: uid(), since: now, elapsed: 0 };
-      else if (id !== "watch") startPreset(state.presets.find(preset => preset.id === id), now);
+      else if (id !== "watch") startPreset(activePresets().find(preset => preset.id === id), now);
       syncSessionBgm({ retry: true });
       break;
     case "toggle-timer": toggleTimer(now); break;
@@ -2831,10 +3012,11 @@ document.addEventListener("click", event => {
     }
     case "start-routine": {
       if (state.routineRun) break;
-      const routine = state.routines.find(item => item.id === id);
+      const routine = selectedRoutine(id);
+      if (!routine) return;
       const step = routine.steps[0];
       const begin = () => {
-        if (state.routineRun) return;
+        if (state.routineRun || selectedRoutine(id) !== routine) return;
         startRoutine(routine, Date.now());
         navigate("routine");
         commitAndRender();
@@ -2916,7 +3098,7 @@ document.addEventListener("click", event => {
       const offset = action === "toggle-stamp" ? Number(index) : 0;
       const date = new Date(now);
       const dayDate = offset ? new Date(date.getFullYear(), date.getMonth(), date.getDate() - offset, 12) : date;
-      const routine = state.routines.find(item => item.id === id);
+      const routine = selectedRoutine(id);
       let done;
       let label;
       if (action === "routine-done-today" || target.dataset.kind === "routine") {
@@ -3088,7 +3270,8 @@ document.addEventListener("submit", async event => {
     return;
   }
   if (kind === "preset") {
-    const preset = state.presets.find(item => item.id === form.dataset.id);
+    const preset = activePresets().find(item => item.id === form.dataset.id);
+    if (form.dataset.id && !preset) return;
     const work = Number(data.get("work"));
     const pomodoro = data.get("preset-type") === "pomodoro";
     const rest = pomodoro ? Number(data.get("rest")) : 0;
@@ -3102,6 +3285,7 @@ document.addEventListener("submit", async event => {
   }
   if (kind === "routine") {
     const draft = readDraft();
+    if (state.routines.some(item=>item.id===draft.id&&isArchived(item))) return;
     if (draft.scheduled && !draft.days.length) {
       const day = form.querySelector('input[name="day"]');
       day.setCustomValidity("自動開始する曜日を選んでください。");
@@ -3199,9 +3383,11 @@ document.addEventListener("submit", async event => {
     }
     routineChoice = draft.id;
   }
+  const publish=usaponRoom.active()&&(kind==="preset"||kind==="routine");
+  if (publish&&usaponRoom.archiveAvailable()) state.clockCatalogDirty=true;
   byId("editor").close();
-  const saved = commitAndRender();
-  if (saved && (kind === "preset" || kind === "routine")) usaponRoom.save({routines: state.routines.map(r => ({id:r.id,name:r.name,steps:r.steps.map(x => ({name:x.name,minutes:x.minutes,auto:!!x.auto,video:!!x.video}))})), timers: state.presets.map(t=>({id:t.id,name:t.name,work:t.work,rest:t.rest}))});
+  const saved=commitAndRender();
+  if (saved&&publish) void publishClockCatalog(true);
 });
 document.addEventListener("invalid", event => {
   const field = event.target;

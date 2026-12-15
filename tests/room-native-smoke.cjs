@@ -25,7 +25,7 @@ assert.deepEqual(await page.evaluate(()=>window.sharedFiles),[{mime:"text/plain"
 await page.evaluate(()=>{
  window.asks=[]; window.acceptSchedule=false;
  localStorage.setItem("usapon-room-watch-profile-v1","aa11bb22-cc33-4dd4-8ee8-f11122334455");
- window.UsaponRoom={postMessage(raw){const q=JSON.parse(raw);asks.push(q); queueMicrotask(()=>dispatchEvent(new CustomEvent('usaponroommessage',{detail:{id:String(q.id),ok:true,result:q.method==='updateRoutineNotifications'?{scheduled:window.acceptSchedule}:q.method==='saveRoutine'?{phase:'pending',registered:true}:{registered:true}}})));}};
+ window.UsaponRoom={postMessage(raw){const q=JSON.parse(raw);asks.push(q); queueMicrotask(()=>dispatchEvent(new CustomEvent('usaponroommessage',{detail:{id:String(q.id),ok:true,result:q.method==='updateRoutineNotifications'?{scheduled:window.acceptSchedule}:q.method==='saveManagedCatalog'?{phase:'pending',pending:true,registered:true,managedCatalogPhase:'pending',managedCatalogSaveId:'test-first-save'}:{registered:true,phase:'connected',pending:false,managedCatalogAppVersion:1,managedCatalog:true,managedCatalogVersion:1,managedCatalogState:'ready',managedCatalogPhase:'idle'}}})));}};
   dispatchEvent(new CustomEvent("usaponroommessage",{detail:{event:"ready"}}));
 });
 await page.waitForFunction(()=>asks.some(x=>x.method==="status"));
@@ -37,14 +37,14 @@ await page.evaluate(()=>{dispatchEvent(new CustomEvent("usaponroommessage",{deta
 await page.locator('[data-action="edit-preset"]').first().click();
 await page.locator('input[name="work"]').fill('6');
 await page.locator('form[data-form="preset"] button[type="submit"]').click();
-await page.waitForFunction(()=>asks.some(x=>x.method==="saveRoutine"));
-assert(await page.evaluate(()=>asks.find(x=>x.method==="saveRoutine").params.timers.some(x=>x.work===6)));
-assert.equal(await page.evaluate(()=>asks.find(x=>x.method==='saveRoutine').params.profile),'aa11bb22-cc33-4dd4-8ee8-f11122334455');
+await page.waitForFunction(()=>asks.some(x=>x.method==="saveManagedCatalog"));
+assert(await page.evaluate(()=>asks.find(x=>x.method==="saveManagedCatalog").params.timers.some(x=>x.work===6)));
+assert.equal(await page.evaluate(()=>asks.find(x=>x.method==='saveManagedCatalog').params.profile),'aa11bb22-cc33-4dd4-8ee8-f11122334455');
 assert.equal(await page.locator('#room-sync-status').textContent(),'反映待ち');
-await page.evaluate(()=>dispatchEvent(new CustomEvent("usaponroommessage",{detail:{event:"status",data:{registered:true,phase:"applied"}}})));
+await page.evaluate(()=>dispatchEvent(new CustomEvent("usaponroommessage",{detail:{event:"status",data:{registered:true,managedCatalogPhase:"applied",managedCatalogSaveId:"test-first-save"}}})));
 assert.equal(await page.locator('#room-sync-status').textContent(),'反映済み');
-await page.evaluate(()=>dispatchEvent(new CustomEvent("usaponroommessage",{detail:{event:"status",data:{registered:true,phase:"error",pending:true,status:"別の利用者の時計です"}}})));
-assert.equal(await page.locator('#room-sync-status').textContent(),'時計の設定は未変更：別の利用者の時計です');
+await page.evaluate(()=>dispatchEvent(new CustomEvent("usaponroommessage",{detail:{event:"status",data:{registered:true,managedCatalogPhase:"error",managedCatalogSaveId:"test-first-save",managedCatalogMessage:"別の利用者の時計です"}}})));
+assert.equal(await page.locator('#room-sync-status').textContent(),'別の利用者の時計です');
 const profiles=await page.evaluate(()=>{
   const sample=id=>({id,type:"focus",name:"試験",at:Date.now()});
   state.records.push(sample("old-no-profile"));

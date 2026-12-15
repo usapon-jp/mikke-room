@@ -662,6 +662,8 @@ dialog {
 }
 dialog::backdrop { background: #322b2466; backdrop-filter: blur(2px); }
 dialog h2 { font-size: 18px; }
+.room-settings-head { position: sticky; top: 0; z-index: 2; background: var(--paper); }
+.room-settings-close { flex: 0 0 44px; width: 44px; height: 44px; padding: 0; font-size: 23px; line-height: 1; }
 .name-intro { margin-top: 8px; color: var(--sub); font-size: 14px; }
 dialog form { display: grid; gap: 11px; margin-top: 12px; }
 .guide { display: grid; gap: 13px; }
@@ -818,6 +820,17 @@ legend { font-size: 12px; font-weight: 500; }
 .list:has(+ .timer-add-row) .row:last-child { padding-bottom: 7px; border-bottom: 1px solid var(--line); }
 .timer-add-row { display: flex; justify-content: center; margin-top: 8px; }
 .timer-add-row > .icon-button { background: transparent; }
+.catalog-bar { margin-top: 10px; }
+.catalog-bar > .actions { justify-content: flex-end; }
+.catalog-bar > .actions > button { flex: 0 1 auto; }
+.catalog-actions { margin: 6px 0 0; padding-top: 10px; border-top: 1px solid var(--line); }
+.catalog-confirm > .actions { margin-top: 6px; }
+.catalog-choices[hidden] { display: none; }
+.catalog-help, .catalog-local-status, .catalog-error { margin: 6px 0; }
+.catalog-list { padding: 0; margin: 8px 0; list-style: none; }
+.catalog-list > li { display: grid; gap: 4px; padding: 8px 0; }
+.catalog-list > li > strong { overflow-wrap: anywhere; }
+.catalog-list > li .catalog-actions { border: none; margin: 0; padding: 0; }
 
 
 .routine-time-field {

@@ -25,7 +25,28 @@ window.usaponRoom = (() => {
   }
   function nativeSchedules(routine){return !!(active()&&validRoutine(routine)&&acceptedSchedule?.get(routine.id)===JSON.stringify(routineShape(routine)));}
   let seq=0,phase="",prepared,transfer,offered=false,initialized=false,registered=null,confirmedProfile=null;
+  let managedFlow=false, managedSaveId=null, catalogApp="unknown";
+  const managedProgress=new Map();
   const active=()=>typeof window.UsaponRoom?.postMessage==="function";
+  const archiveAvailable=()=>active()&&catalogApp==="managed";
+  function appContract(v){
+    if(!v||typeof v.registered!=="boolean"||typeof v.phase!=="string"||typeof v.pending!=="boolean")return "unknown";
+    if(Object.hasOwn(v,"managedCatalogAppVersion"))return v.managedCatalogAppVersion===1?"managed":"unknown";
+    // A reply with a managed-watch field but no native App contract isn't a proven legacy reply.
+    if(Object.keys(v).some(k=>k.startsWith("managedCatalog")))return "unknown";
+    return "legacy";
+  }
+  async function readStatus(){
+    const v=await send("status",{managedCatalogAppVersion:1});
+    const observed=appContract(v);
+    // Never downgrade a page once the installed app has negotiated the new contract.
+    if(observed==="managed"&&catalogApp!==observed){
+      catalogApp=observed;
+      window.usaponRoomCatalogChanged?.();
+    }else if(observed==="legacy"&&catalogApp==="unknown")catalogApp=observed;
+    status(v);
+    return {raw:v,observed};
+  }
   function send(method,params={}){
     return new Promise((ok,no)=>{
       if(!active()){no(Error("アプリで開いてね"));return;}
@@ -46,7 +67,32 @@ window.usaponRoom = (() => {
     if(registered===false)confirmedProfile=null;
     else if(roomMigration.validProfile(v.profile))confirmedProfile=v.profile;
     const t=v.phase||v.state||v.status;
-    if(t==="error") {
+    const managed=v.managedCatalogPhase;
+    if(managedFlow||catalogApp==="managed"||v.managedCatalogVersion===1||["pending","applied","error"].includes(managed)){
+      const id=v.managedCatalogSaveId;
+      if(v.registered===false){
+        managedSaveId=null;
+        managedProgress.clear();
+        phase="";
+        const el=document.getElementById("room-sync-status");
+        if(el)el.textContent="";
+      }
+      if(registered!==false&&typeof id==="string"&&id.length>0&&id.length<=80&&["pending","applied","error"].includes(managed)){
+        const terminal=managedProgress.get(id);
+        if(!terminal||terminal.phase==="pending"||managed!=="pending"){
+          const reason=typeof v.managedCatalogMessage==="string"?v.managedCatalogMessage.replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,180):"";
+          managedProgress.set(id,{phase:managed,reason});
+          if(managedProgress.size>8)managedProgress.delete(managedProgress.keys().next().value);
+        }
+        if(!managedSaveId)managedSaveId=id;
+        if(managedSaveId===id){
+          const saved=managedProgress.get(id);
+          if(saved?.phase==="pending")phase="反映待ち";
+          else if(saved?.phase==="applied")phase="反映済み";
+          else if(saved?.phase==="error")phase=saved.reason||"時計の一覧に反映できませんでした。";
+        }
+      }
+    } else if(t==="error") {
       const reason=typeof v.status==="string"&&v.status!=="error"?v.status.replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,180):"";
       phase=reason?"時計の設定は未変更："+reason:"時計の設定は変更されませんでした。";
     } else if(v.applied===true||["applied","反映済み"].includes(t))phase="反映済み";
@@ -130,7 +176,7 @@ window.usaponRoom = (() => {
     if(!m||typeof m!=="object")return;
     if(m.id){const p=pending.get(m.id); if(!p)return;pending.delete(m.id);clearTimeout(p.timer);
       m.ok?p.ok(m.result):p.no(Error(typeof m.error==="string"?m.error:"操作できませんでした"));return;}
-    if(m.event==="ready"){boot();refreshSettings();window.usaponRoomRefresh?.();window.usaponRoomSchedule?.();send("status").then(status).catch(()=>{});}
+    if(m.event==="ready"){boot();refreshSettings();window.usaponRoomRefresh?.();window.usaponRoomSchedule?.();readStatus().catch(()=>{});}
     else if(m.event==="status")status(m.data);
     else if(m.event==="migrationChunk")receive(m.data);
     else if(m.event==="noticePermission"){ if(m.data?.granted===true)window.usaponRoomSchedule?.(true);else acceptedSchedule=null; }
@@ -145,17 +191,51 @@ window.usaponRoom = (() => {
     initialized=true;refreshSettings();window.usaponRoomSchedule?.();
     let last;
     new MutationObserver(()=>{const open=!!document.querySelector("dialog[open]")||!!window.usaponRoomBackAvailable?.();if(open!==last){last=open;send("setOverlay",{open}).catch(()=>{});}}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:["open"]});
-    send("status").then(status).catch(()=>{});
+    readStatus().catch(()=>{});
     const saved=sessionStorage.getItem("usapon-room-migration-result");
     if(saved!==null){sessionStorage.removeItem("usapon-room-migration-result");const missing=JSON.parse(saved);show(missing.length?"引っ越したよ。移せなかった動画・BGM："+missing.join("、")+"。あとで選び直せます。":"引っ越したよ。Chromeのデータはそのままだよ。");}
   }
   document.addEventListener("DOMContentLoaded",boot);
   function profile(){return active()?(roomMigration.profile()||confirmedProfile):null;}
-  function save(data){
-    if(!active())return;
-    show("反映待ち","room-sync-status");
-    const owner=profile();
-    send("saveRoutine",owner?{...data,profile:owner}:data).then(status).catch(e=>show(e.message,"room-sync-status"));
+  async function saveCatalog(data,{allowLegacy=false}={}){
+    if(!active())return null;
+    const showSave=s=>{phase=s;show(s,"room-sync-status");};
+    try {
+      // Await a fresh native status before routing even the very first editor save.
+      const {raw:current,observed}=await readStatus();
+      const owner=profile();
+      const payload=owner?{...data,profile:owner}:data;
+      if(observed==="legacy"&&catalogApp==="legacy"&&allowLegacy){
+        showSave("反映待ち");
+        status(await send("saveRoutine",payload));
+        return "legacy";
+      }
+      if(observed!=="managed"||!archiveAvailable()){
+        showSave("時計への保存は、アプリで接続を確認してからもう一度試してね。");
+        return null;
+      }
+      managedFlow=true;
+      if(registered===false){
+        showSave("時計に保存するときは、先に時計を登録してね。");
+        return null;
+      }
+      if(current?.managedCatalog!==true||current?.managedCatalogVersion!==1){
+        showSave(current?.managedCatalogState==="checking"?"時計を近くに置くと、保存に対応しているか確認できます。":
+          current?.managedCatalogState==="unsupported"?"いまの時計には一覧を保存できません。時計は変更していません。":
+          "時計への保存には、対応したアプリと時計が必要です。");
+        return null;
+      }
+      const result=await send("saveManagedCatalog",payload);
+      if(result?.pending!==true||result?.managedCatalogPhase!=="pending"||typeof result?.managedCatalogSaveId!=="string"||
+        !result.managedCatalogSaveId||result.managedCatalogSaveId.length>80)
+        throw Error("時計への順番待ちを確認できませんでした。");
+      managedSaveId=result.managedCatalogSaveId;
+      status(result);
+      return "managed";
+    } catch(e) {
+      showSave(e.message||"時計に送れませんでした。");
+      return null;
+    }
   }
-  return {active,settingsMarkup,save,send,updateNotifications,nativeSchedules,profile};
+  return {active,archiveAvailable,settingsMarkup,saveCatalog,send,updateNotifications,nativeSchedules,profile};
 })();
