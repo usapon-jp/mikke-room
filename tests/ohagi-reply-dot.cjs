@@ -5,7 +5,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
  try{
   const p=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
   p.setDefaultTimeout(5000);
-  const report=p.locator('#greeting'), errors=[];
+  const report=p.locator('#greeting'), dot=p.locator('.k-reply-dot'), errors=[];
   p.on('pageerror',e=>errors.push(e.message));
   await p.route('**/*',r=>{
    const u=new URL(r.request().url());
@@ -20,39 +20,36 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    return r.fulfill({path:f});
   });
   await p.addInitScript(()=>{
-   const data={tasks:[{id:'r1',title:'台帳の引用表示の方針メモ',status:'振り分け済み',assignee:'banto'}],chat:[]};
+   const data={tasks:[{id:'r1',title:'台帳の引用表示の方針メモ',status:'振り分け済み',assignee:'banto',memo_only:true,ok:'不要'},{id:'r2',title:'普通の進行中の仕事',status:'実行中',assignee:'codex'}],chat:[]};
    window.reportData=data;
    window.requests=[];
    window.supabase={createClient:()=>({auth:{onAuthStateChange(){},getSession:async()=>({data:{session:{user:{id:'fixture'}}}})},rpc:async name=>{requests.push(name);return {data};}})};
   });
   await p.goto('https://test.invalid/');
-  await report.getByText('台帳の引用表示の方針メモ',{exact:false}).waitFor();
-  await p.evaluate(()=>document.querySelectorAll('dialog[open]').forEach(d=>d.close()));
-  await report.getByRole('button',{name:'読んだので閉じる'}).tap();
-  await report.waitFor({state:'hidden'});
-  assert(await p.locator('#k-sheet-handle').isVisible());
-  assert((await p.evaluate(()=>requests)).every(x=>x==='kinako_board'));
-  await p.reload();
   await p.waitForFunction(()=>requests.includes('kinako_board'));
+  await p.evaluate(()=>document.querySelectorAll('dialog[open]').forEach(d=>d.close()));
   await report.waitFor({state:'hidden'});
+  assert.equal(await dot.count(),0);
+  assert.equal(await p.locator('#k-sheet-title').innerText(),'仕事（1）');
+  await p.locator('#k-sheet-handle').tap();
+  await p.locator('.k-saved-notices summary').tap();
+  assert(await p.locator('.k-saved-notices').getByText('台帳の引用表示の方針メモ').isVisible());
+  assert(await p.locator('#k-panel').getByText('普通の進行中の仕事').isVisible());
+  await p.locator('#k-sheet-handle').tap();
   const status=(value)=>p.evaluate(value=>{reportData.tasks[0].status=value;document.dispatchEvent(new Event('visibilitychange'));},value);
   await status('確認待ち');
-  await report.locator('.k-ok').waitFor();
-  await p.evaluate(()=>document.querySelectorAll('dialog[open]').forEach(d=>d.close()));
-  await report.getByText('つづきを見る').tap();
+  await dot.waitFor();
+  assert.equal(await dot.getAttribute('data-urgent'),null);
+  await dot.tap();
   await p.waitForFunction(()=>document.querySelector('#k-chat-title')?.textContent==='台帳の引用表示の方針メモ');
-  assert(await p.locator('#k-chat .k-chat-action, #k-chat [data-action], #k-chat button').count()>0);
+  assert(await p.locator('#k-chat').getByRole('button',{name:'完了にする'}).isVisible());
   assert((await p.evaluate(()=>requests)).every(x=>x==='kinako_board'));
-  await p.evaluate(()=>{document.querySelector('[data-k=close-talk]')?.click();navigate('home');});
-  await report.waitFor({state:'hidden'});
-  await status('返事待ち');
-  await report.getByText('聞きたいことがあるよ',{exact:false}).waitFor();
-  await p.clock.install();
-  await status('実行中');
-  await report.getByText('をやってるよ',{exact:false}).waitFor();
-  await p.clock.fastForward(11100);
-  await report.waitFor({state:'hidden'});
+  await p.evaluate(()=>{document.querySelector('[data-k=close-talk]')?.click();});
+  await status('助けて');
+  await p.waitForFunction(()=>document.querySelector('.k-reply-dot')?.hasAttribute('data-urgent'));
+  await status('完了');
+  await dot.waitFor({state:'detached'});
   assert.deepEqual(errors,[]);
-  console.log('PASS dismiss, reload, new approval visible, report opens exact chat without approving, new help visible');
+  console.log('PASS quiet room, no dot for memo/work, memo saved, work retained, yellow routes to exact confirmation, red help, completed dot gone');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
