@@ -93,6 +93,31 @@
   let lastTalk = "";
   let built = false;
   const sentOk = new Set();
+  // 読んだ報告だけ端末内にしまう。台帳や会話に既読・承認を送らない。
+  const REPORT_SEEN_KEY = "mikke.ohagi.report-seen.v1";
+  const seenReports = new Set();
+  try {
+    const items = JSON.parse(localStorage.getItem(REPORT_SEEN_KEY) || "[]");
+    if (Array.isArray(items)) for (const key of items.slice(-80)) if (typeof key === "string") seenReports.add(key);
+  } catch {}
+  const reportKey = talk => {
+    let hash = 2166136261;
+    for (const ch of talk.text) hash = Math.imul(hash ^ ch.codePointAt(0), 16777619);
+    return JSON.stringify([ohagiSignedInUID, talk.task, talk.state, talk.ask?.status || "", hash >>> 0]);
+  };
+  function tuckReport(bubble, key) {
+    if (!key || bubble.dataset.kinako !== key) return;
+    const restoreFocus = bubble.contains(document.activeElement);
+    seenReports.delete(key);
+    seenReports.add(key);
+    if (seenReports.size > 80) seenReports.delete(seenReports.values().next().value);
+    try { localStorage.setItem(REPORT_SEEN_KEY, JSON.stringify([...seenReports])); } catch {}
+    bubble.hidden = true;
+    const tag = document.querySelector(".k-banto-tag");
+    if (tag) tag.textContent = "おはぎ・見守り中";
+    if (restoreFocus) $("k-sheet-handle")?.focus({preventScroll:true});
+  }
+
 
   const isOn = () => typeof state !== "undefined" && Boolean(state.settings?.kinakoUnlocked && state.settings.kinakoMode);
   const limitOf = id => { const all = board.limits || {}; const l = all[id]; return l?.same_as ? (all[l.same_as] && { ...all[l.same_as], shared: l.same_as }) : l; };
@@ -276,20 +301,25 @@
     globalThis.roomDepth?.();
     if (mascot && !mascot.querySelector(".k-tag")) mascot.insertAdjacentHTML("beforeend", `<span class="k-tag k-banto-tag"></span>`);
     const bantoTag = mascot?.querySelector(".k-tag");
-    if (bantoTag) bantoTag.textContent = "おはぎ・報告中";
-
-    // 吹き出し：いつもの吹き出しを、きなこモードの報告に使う
+    // 報告だけ閉じる。新しい報告や確認依頼と、台帳・チャットへの入口は残す。
     const bubble = $("greeting");
     if (bubble) {
-      const key = talk.who + talk.text + (talk.ask?.id || "");
-      if (bubble.dataset.kinako !== key) {
+      const key = reportKey(talk);
+      const hidden = !talk.task || seenReports.has(key);
+      bubble.hidden = hidden;
+      if (bantoTag) bantoTag.textContent = hidden ? "おはぎ・見守り中" : "おはぎ・報告中";
+      if (!hidden && bubble.dataset.kinako !== key) {
         bubble.dataset.kinako = key;
         bubble.classList.toggle("k-help", talk.state === "help");
-        bubble.dataset.task = talk.task || "";
-        bubble.innerHTML = `<span class="k-who">${esc(nameOf(talk.who))}</span>${talk.text}${talk.task ? `<span class="k-more">つづきを見る ›</span>` : ""}` +
+        bubble.dataset.task = talk.task;
+        bubble.innerHTML = `<button class="k-report-close" type="button" aria-label="読んだので閉じる">×</button><span class="k-who">${esc(nameOf(talk.who))}</span>${talk.text}<span class="k-more">つづきを見る ›</span>` +
           (talk.ask ? `<br><button class="k-ok" type="button" data-ok="${esc(talk.ask.id)}" data-act="${ASK[talk.ask.status].action}">${ASK[talk.ask.status].label}</button>` : "");
+        bubble.querySelector(".k-report-close").addEventListener("click", e => { e.stopPropagation(); tuckReport(bubble, key); });
         bubble.querySelector(".k-ok")?.addEventListener("click", e => sendOk(e.currentTarget.dataset.ok, e.currentTarget.dataset.act));
-        if (typeof placeBubble === "function") requestAnimationFrame(placeBubble);   // 中身が変わったら、頭の上に置き直す
+        if (!talk.ask && talk.state !== "help") setTimeout(() => {
+          if (bubble.isConnected && document.visibilityState === "visible" && !bubble.matches(":focus-within")) tuckReport(bubble, key);
+        }, 10000);
+        if (typeof placeBubble === "function") requestAnimationFrame(placeBubble);
       }
     }
     drawPanel();
@@ -1302,8 +1332,7 @@
     document.addEventListener("click", e => {
       if (!isOn() || e.target.closest(".k-ok, a")) return;
       const b = e.target.closest("#greeting");
-      if (b?.dataset.task) { chat.open(b.dataset.task); return; }
-      if (b && b.dataset.kinako) { chat.open(null); return; }
+      if (b?.dataset.task && !b.hidden) { tuckReport(b, b.dataset.kinako); chat.open(b.dataset.task); return; }
       const t = e.target.closest("#k-panel .k-task");
       if (t) chat.open(t.dataset.task);
     });

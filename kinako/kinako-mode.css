@@ -23,7 +23,7 @@
 .app:not(.kinako-on) .k-banto-tag { display: none; }
 .k-zzz { position: absolute; right: -6px; top: -4px; font-size: 13px; opacity: .8; animation: k-float 2.4s ease-in-out infinite; }
 
-/* 吹き出し：きなこモードでは消さずに出しておく */
+/* おはぎモードの報告。閉じたものは吹き出しだけ非表示。 */
 .kinako-on .bubble { opacity: 1 !important; pointer-events: auto; max-width: 88%; text-align: left; font-size: 12.5px; line-height: 1.5; }
 .kinako-on .bubble.k-help { border-color: var(--k-help); }
 .bubble .k-who { display: block; font-size: 10.5px; opacity: .65; }
@@ -293,3 +293,7 @@ body.k-chat-open .k-chat-sheet{height:min(calc(100dvh - env(safe-area-inset-top)
 .k-watch-draft:not([hidden]) { padding:.65rem .85rem; margin:.3rem .85rem; background:#fff7ed; border-radius:1rem; }
 .k-watch-draft p { margin:.3rem 0; max-height:25vh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
 .k-watch-draft button { margin-inline-end:.35rem; }
+
+.kinako-on #greeting[hidden] { display: none !important; }
+.kinako-on #greeting:has(.k-report-close) { padding-inline-end: 48px; }
+.k-report-close { position: absolute; inset: 0 2px auto auto; min-width: 44px; min-height: 44px; border: 0; border-radius: 50%; background: transparent; color: inherit; font: 24px/1 system-ui; cursor: pointer; }
