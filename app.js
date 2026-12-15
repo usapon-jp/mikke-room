@@ -249,6 +249,7 @@ function save() {
     localStorage.setItem(key, JSON.stringify(state));
     syncRevision=state.watch?.stamp;
     storageAvailable = true;
+    usaponRoom.updateNotifications(state.routines);
     return true;
   }
   catch {
@@ -382,7 +383,9 @@ const timerLeft = (run, now) => run?.paused ?? Math.max(0, (run?.end ?? now) - n
 const watchTime = (watch, now) => (watch?.elapsed ?? 0) + (watch?.since == null ? 0 : Math.max(0, now - watch.since));
 
 function record(entry) {
-  if (!state.records.some(item => item.id === entry.id)) state.records.push(entry);
+  if (state.records.some(item => item.id === entry.id)) return;
+  const profile = ["routine", "focus", "watch"].includes(entry.type) ? usaponRoom.profile() : null;
+  state.records.push(profile ? { ...entry, profile } : entry);
 }
 const loginId = at => `login-bonus:${dateKey(at)}`;
 const loginClaimed = (at, records = state.records) => records.some(item => item.id === loginId(at));
@@ -693,7 +696,10 @@ function routineVideoUrl(value) {
 function openRoutineVideoLink(video) {
   const url = routineVideoUrl(video.url);
   if (!url) return false;
-  window.open(url.href, "_blank", "noopener,noreferrer");
+  if (usaponRoom.active()) {
+    if (url.protocol !== "https:") return false;
+    usaponRoom.send("openVideo", {url:url.href}).catch(() => { byId("announcer").textContent = "動画のリンクを開けませんでした。"; });
+  } else window.open(url.href, "_blank", "noopener,noreferrer");
   return true;
 }
 
@@ -777,17 +783,26 @@ async function playRoutineVideo(step, onPlaying) {
 }
 
 async function showRoutineNotification(body, tag) {
+  if (usaponRoom.active()) return usaponRoom.send("notify", { title: "ミッケのおへや", body, route: "routine" });
   await navigator.serviceWorker.register("./routine-notifications.js");
   const registration = await navigator.serviceWorker.ready;
   await registration.showNotification("ミッケのおへや", { body, tag });
 }
 
+window.usaponRoomSchedule = (force=false) => usaponRoom.updateNotifications(state.routines,force);
+
 function notifyScheduledRoutine(routine, day) {
-  if (globalThis.Notification?.permission !== "granted" || !navigator.serviceWorker) return;
+  if (usaponRoom.nativeSchedules(routine)) return;
+  if (!usaponRoom.active() && (globalThis.Notification?.permission !== "granted" || !navigator.serviceWorker)) return;
   showRoutineNotification(`${routine.name}の時間です。`, `routine-${routine.id}-${day}`).catch(() => {});
 }
 
 async function testRoutineNotification(status, trigger) {
+  if (usaponRoom.active()) {
+    try { await showRoutineNotification("ルーティンのテスト通知だよ。","routine-test"); status.textContent = "アプリにテスト通知を出しました。"; usaponRoom.updateNotifications(state.routines,true); }
+    catch { status.textContent = "スマホの通知の許可を確認してね。"; }
+    return;
+  }
   if (!globalThis.Notification || !navigator.serviceWorker) {
     status.textContent = "通知に対応したブラウザで公開版を開いてください。";
     return;
@@ -846,7 +861,8 @@ function reconcile(now) {
         state.routineReminders[routine.id] = day;
         state.startedDays[routine.id] = day;
       }
-      navigator.vibrate?.([250, 120, 250]);
+      if (usaponRoom.active()) usaponRoom.send("vibrate", {pattern:[250,120,250]}).catch(() => {});
+      else navigator.vibrate?.([250, 120, 250]);
       byId("announcer").textContent = `${videoRoutines[0].name}の時間です。`;
       for (const routine of videoRoutines) notifyScheduledRoutine(routine, day);
       changed = true;
@@ -876,6 +892,10 @@ function navigate(destination) {
   page = destination;
   window.scrollTo(0, 0);
 }
+window.usaponRoomBackAvailable = () => page !== "home" || decorating;
+window.usaponRoomBack = () => { if (decorating) { decorating = false; render(); } else if (page !== "home") { navigate(page === "shop" ? shopReturn : "home"); render(); } };
+window.usaponRoomRefresh = () => render();
+window.usaponRoomRoute = route => { if (route === "routine") { navigate("routine");render(); } };
 function revealRoomIntro() {
   roomIntroUntil = Date.now() + roomTextDuration;
   roomMessageUntil = roomIntroUntil;
@@ -1765,7 +1785,7 @@ function renderRoutineAgenda(run, upcoming) {
   </details>`;
 }
 
-function watchEntry(){return globalThis.isSecureContext && navigator.bluetooth?.requestDevice && navigator.locks?.request && crypto.randomUUID
+function watchEntry(){return !usaponRoom.active() && globalThis.isSecureContext && navigator.bluetooth?.requestDevice && navigator.locks?.request && crypto.randomUUID
       ? '<button id="watch-open" type="button" class="secondary">おはぎ時計に入れる</button>' : "";}
 function renderRoutine() {
   const run = state.routineRun;
@@ -2478,7 +2498,7 @@ function nameSettings(step = "settings") {
       <fieldset><legend>おへやに置くもの</legend>${roomLayers.map(layer =>
         `<label class="inline-check"><input type="checkbox" name="room-layer" value="${layer.id}" ${state.settings.layers.includes(layer.id) ? "checked" : ""}>${layer.title}</label>`).join("")}</fieldset>
       <div class="actions">${button("close-editor", "戻る")}<button type="submit" class="primary">保存</button></div>
-      ${button("guide-step", "使い方を見直す", "plain", "", 'data-index="0"')}</form>`;
+      ${button("guide-step", "使い方を見直す", "plain", "", 'data-index="0"')}${usaponRoom.settingsMarkup()}</form>`;
   }
   if (!editor.open) editor.showModal();
 }
@@ -2547,9 +2567,10 @@ function editAction(action, id, index) {
 }
 const editActions = new Set(["open-settings", "guide-step", "finish-guide", "add-preset", "edit-preset", "add-routine", "edit-routine", "close-editor", "add-step", "remove-step", "move-step-up", "move-step-down"]);
 function commitAndRender() {
-  save();
+  const saved = save();
   render();
   showReward();
+  return saved;
 }
 document.addEventListener("toggle", event => {
   const agenda = event.target;
@@ -3131,7 +3152,8 @@ document.addEventListener("submit", async event => {
     routineChoice = draft.id;
   }
   byId("editor").close();
-  commitAndRender();
+  const saved = commitAndRender();
+  if (saved && (kind === "preset" || kind === "routine")) usaponRoom.save({routines: state.routines.map(r => ({id:r.id,name:r.name,steps:r.steps.map(x => ({name:x.name,minutes:x.minutes,auto:!!x.auto,video:!!x.video}))})), timers: state.presets.map(t=>({id:t.id,name:t.name,work:t.work,rest:t.rest}))});
 });
 document.addEventListener("invalid", event => {
   const field = event.target;
