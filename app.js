@@ -384,7 +384,57 @@ const dial = (id, valueId, label, companion = "") =>
   `<div class="clock-dial" id="${id}"><div class="clock-inner">${companion}<strong id="${valueId}" role="timer"></strong><span id="${id}-label">${label}</span></div></div>`;
 const restLabel = preset => `${preset.work}分${preset.rest ? ` ＋ 休憩 ${preset.rest}分` : ""}`;
 const lastFocus = () => state.records.filter(record => record.type === "focus" && !record.manualRecovered).at(-1);
-const timerLeft = (run, now) => run?.paused ?? Math.max(0, (run?.end ?? now) - now);
+const timerLeft = (run, now) => run?.paused ?? ((run?.end ?? now) - now);
+const focusBonus = extra => Math.floor(Math.max(0, extra) / (5 * minute));
+let timerTone;
+function unlockPomodoroSound() {
+  try {
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (Audio) {
+      timerTone ??= new Audio();
+      timerTone.resume().catch(() => {});
+    }
+  } catch {}
+}
+function playPomodoroTone(restEnded) {
+  if (timerTone?.state !== "running" || document.visibilityState !== "visible") return;
+  const start = timerTone.currentTime;
+  (restEnded ? [659, 523] : [523, 659, 784]).forEach((frequency, i) => {
+    const t = start + i * 0.15;
+    const tone = timerTone.createOscillator(), volume = timerTone.createGain();
+    tone.frequency.value = frequency;
+    volume.gain.setValueAtTime(0.001, t);
+    volume.gain.linearRampToValueAtTime(0.12, t + 0.02);
+    volume.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+    tone.connect(volume);
+    volume.connect(timerTone.destination);
+    tone.start(t);
+    tone.stop(t + 0.22);
+    tone.onended = () => { tone.disconnect(); volume.disconnect(); };
+  });
+}
+function pomodoroAlert(restEnded, late) {
+  const message = restEnded ? "休憩おしまい。" : "集中時間になったよ。続けても、休憩に入っても大丈夫。";
+  byId("announcer").textContent = message;
+  if (late > 15000) return;
+  if (usaponRoom.active()) usaponRoom.send("notify", {title:"ポモドーロ", body:message, route:"timer"})
+    .catch(() => playPomodoroTone(restEnded));
+  else playPomodoroTone(restEnded);
+}
+function finishFocus(now) {
+  const run = state.presetRun;
+  if (run?.phase !== "work" || timerLeft(run, now) > 0) return false;
+  const extra = Math.max(0, -timerLeft(run, now)), bonus = focusBonus(extra);
+  if (run.preset.rest && !run.targetReached) pomodoroAlert(false, extra);
+  record({ id: run.id, type:"focus", name:run.preset.name, at:now,
+    duration:run.span + extra, points:activityPoints + bonus, bonus });
+  if (run.preset.rest) {
+    const span = run.preset.rest * minute;
+    state.presetRun = { ...run, phase:"rest", end:now + span, span, paused:null };
+  } else state.presetRun = null;
+  syncSessionBgm();
+  return true;
+}
 const watchTime = (watch, now) => (watch?.elapsed ?? 0) + (watch?.since == null ? 0 : Math.max(0, now - watch.since));
 
 function record(entry) {
@@ -573,6 +623,7 @@ function startPreset(preset, now) {
   if (!preset || isArchived(preset) || state.presetRun || state.stopwatch) return;
   const span = preset.work * minute;
   state.presetRun = { id: uid(), preset: { ...preset }, phase: "work", span, end: now + span, paused: null };
+  if (preset.rest) unlockPomodoroSound();
   navigate("timer");
 }
 function startRoutine(routine, now) {
@@ -832,16 +883,15 @@ function reconcile(now) {
   let changed = false;
   const run = state.presetRun;
   if (run && run.paused == null && now >= run.end) {
-    if (run.phase === "work") {
-      record({ id: run.id, type: "focus", name: run.preset.name, at: run.end, duration: run.span, points: activityPoints });
-      if (run.preset.rest) {
-        run.phase = "rest";
-        run.span = run.preset.rest * minute;
-        run.end += run.span;
-      } else state.presetRun = null;
+    if (run.phase === "work" && !run.targetReached) {
+      run.targetReached = true;
+      if (run.preset.rest) pomodoroAlert(false, now - run.end);
+      changed = true;
+    } else if (run.phase === "rest") {
+      state.presetRun = null;
+      pomodoroAlert(true, now - run.end);
+      changed = true;
     }
-    if (run.phase === "rest" && now >= run.end) state.presetRun = null;
-    changed = true;
   }
   while (state.routineRun?.end != null && now >= state.routineRun.end && stepAuto(state.routineRun)) {
     advanceStep(state.routineRun.end);
@@ -1379,17 +1429,18 @@ function renderTimer() {
     const running = run ? run.paused == null : watch.since != null;
     const resting = run?.phase === "rest";
     const title = watch ? "ストップウォッチ" : escape(run.preset.name);
-    const status = !running ? "一時停止中" : watch ? "ストップウォッチ計測中" : resting ? "休憩中" : "タイマー実行中";
-    const label = watch ? "経過時間" : resting ? "休憩の残り時間" : "集中の残り時間";
+    const reached = run?.phase === "work" && Boolean(run.targetReached || timerLeft(run, Date.now()) <= 0);
+    const status = !running ? "一時停止中" : watch ? "ストップウォッチ計測中" : resting ? "休憩中" : reached ? "集中を続けています" : "タイマー実行中";
+    const label = watch ? "経過時間" : resting ? "休憩の残り時間" : reached ? "延長した時間" : "集中の残り時間";
     const controls = button("toggle-timer", running ? "一時停止" : "再開", "primary", running ? "pause" : "play") +
-      (watch ? button("finish-watch", "終えて記録") : button("cancel-timer", resting ? "休憩を終える" : "中止"));
+      (watch ? button("finish-watch", "終えて記録") : reached ? button("finish-focus", run.preset.rest ? "記録して休憩へ" : "終えて記録", "primary") : button("cancel-timer", resting ? "休憩を終える" : "中止"));
     const next = run?.preset.rest && !resting
       ? `<div class="session-next">${icon("moon")}<span>このあと休憩</span><small>${run.preset.rest}分</small></div>`
       : "";
     return `<section class="card session-view" aria-labelledby="session-title">
       <header class="session-heading"><p class="session-status">${icon(resting ? "moon" : "timer")}${status}</p><h1 id="session-title">${title}</h1></header>
       <div class="session-clock">${dial("dial", "timer-value", label)}</div>
-      <div class="session-footer"><div class="actions">${controls}</div>${next}${resting ? "" : timerBgmStrip()}</div>
+      <div class="session-footer"><div class="actions">${controls}</div>${reached ? '<small id="focus-bonus" class="hint"></small>' : ""}${next}${resting ? "" : timerBgmStrip()}</div>
     </section>`;
   }
   const active = activePresets();
@@ -2112,7 +2163,7 @@ function renderRecords() {
         const type = types[entry.type];
         const detail = entry.type === "routine" && entry.duration != null
           ? ` · ${entry.completedSteps?.length < entry.steps ? "計測分" : "合計"} ${routineDurationLabel(entry.duration)}`
-          : entry.duration != null ? (entry.type === "focus" ? ` · ${entry.duration / minute}分` : ` · ${clock(entry.duration, true)}`)
+          : entry.duration != null ? (entry.type === "focus" && entry.duration % minute === 0 ? ` · ${entry.duration / minute}分` : ` · ${clock(entry.duration, true)}`)
           : entry.manual ? " · できたをチェック" : entry.steps ? ` · ${entry.steps}ステップ完了` : "";
         return `<div class="row"><div class="item-main">${tile(type.icon, type.style)}
         <div><strong>${escape(entry.name)}</strong><small>${dateLabel(entry.at)} · ${type.label}${detail}${entry.manualRecovered ? " · 手入力" : ""}</small>${routineRecordDetails(entry)}</div></div>
@@ -2195,9 +2246,16 @@ function updateClocks(now) {
     const selected = activePresets().find(item => item.id === timerMode);
     const remaining = run ? timerLeft(run, now) : (selected?.work ?? 0) * minute;
     const up = !run && (Boolean(watch) || timerMode === "watch");
-    const value = clock(up ? watchTime(watch, now) : remaining, up);
+    const overtime = run?.phase === "work" && (remaining < 0 || run.targetReached);
+    const value = overtime ? `+${clock(-remaining, true)}` : clock(up ? watchTime(watch, now) : remaining, up);
+    const bonus = byId("focus-bonus");
+    if (bonus) {
+      const points = focusBonus(-remaining);
+      const message = points ? `延長ボーナス ＋${points} pt` : "延長5分ごとに ＋1 pt";
+      if (bonus.textContent !== message) bonus.textContent = message;
+    }
     if (timer.textContent !== value) timer.textContent = value;
-    byId("dial").style.setProperty("--progress", run ? `${100 * (1 - remaining / run.span)}%` : "0%");
+    byId("dial").style.setProperty("--progress", run ? `${100 * Math.max(0, Math.min(1, 1 - remaining / run.span))}%` : "0%");
   }
   const routine = byId("routine-value");
   if (routine && state.routineRun) {
@@ -2225,7 +2283,7 @@ function showReward() {
   reward.dataset.record = latest.id;
   reward.innerHTML = `<div class="reward-points">${icon("star")} ＋${latest.points} pt</div>
     <div class="reward-mascot">${mikke(`にっこりして跳ねる${escape(mascotName())}`)}</div>
-    <h2 id="reward-title">やったね！</h2><p>${escape(latest.name)}、おつかれさま！</p>
+    <h2 id="reward-title">やったね！</h2><p>${escape(latest.name)}、おつかれさま！</p>${latest.bonus ? `<p class="hint">延長ボーナス ＋${latest.bonus} pt を含みます</p>` : ""}
     <div class="actions">${button("reward-nav", "おへやへ", "primary", "home", 'data-page="home"')}
     ${button("reward-nav", "記録を見る", "secondary", "records", 'data-page="records"')}</div>
     ${state.presetRun?.phase === "rest" ? button("reward-nav", "休憩タイマーへ", "plain reward-return", "timer", 'data-page="timer"') : ""}`;
@@ -2618,6 +2676,7 @@ function toggleTimer(now) {
   if (run) {
     if (run.paused == null) run.paused = timerLeft(run, now);
     else {
+      if (run.preset.rest) unlockPomodoroSound();
       run.end = now + run.paused;
       run.paused = null;
     }
@@ -2996,7 +3055,10 @@ document.addEventListener("click", event => {
       syncSessionBgm({ retry: true });
       break;
     case "toggle-timer": toggleTimer(now); break;
-    case "cancel-timer": state.presetRun = null; syncSessionBgm(); break;
+    case "finish-focus": finishFocus(now); break;
+    case "cancel-timer":
+      if (!finishFocus(now)) { state.presetRun = null; syncSessionBgm(); }
+      break;
     case "finish-watch": {
       const watch = state.stopwatch;
       if (!watch) break;
