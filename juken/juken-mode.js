@@ -41,6 +41,7 @@
       <div class="juken-head"><h2>きょうのセット</h2><span>${new Date().getMonth() + 1}月${new Date().getDate()}日（${days[new Date().getDay()]}）</span></div>
       <ol class="juken-steps">
         <li class="${done.kesa ? "is-done" : ""}"><a class="juken-step" href="${esc(goUrl("kesa"))}"><strong>けさの40分</strong><span>漢字・計算・社会・理科 10分ずつ</span>${done.kesa ? `<em>できた ${done.correct ?? 0}/${done.answered ?? 0}問</em>` : '<b class="juken-play">はじめる ›</b>'}</a></li>
+        <li><a class="juken-step" href="${esc(goUrl("car"))}"><strong>🚗 車モード</strong><span>社会・理科・漢字の読みを、書かずに続きから</span><b class="juken-play">ひらく ›</b></a></li>
         ${work.length ? workRows(work, done) : '<li class="is-empty"><strong>ワーク</strong><span>予定はまだ入っていません</span></li>'}
       </ol>
       ${optional.length ? `<details class="juken-optional"><summary>余裕があれば（${optional.length}つ）</summary><ol class="juken-steps">${workRows(optional, done)}</ol></details>` : ""}
