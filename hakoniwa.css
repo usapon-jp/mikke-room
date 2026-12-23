@@ -96,3 +96,8 @@
 @keyframes hk-drag { 0%, 25% { translate: -22px 22px; } 70%, 90% { translate: 6px 2px; } 100% { translate: -22px 22px; } }
 @media (max-height: 560px) { .hk-guide-pic, .hk-guide-in { height: 170px; } .hk-leaf p { min-height: 0; } }
 @media (prefers-reduced-motion: reduce) { .hk-f, .hk-f::before { animation: none; } }
+.hk-z { position: absolute; left: 41%; top: 58%; width: 34px; height: 34px; margin: -17px; border-radius: 50%; background: #ff9f8acc; border: 3px solid #fff; box-shadow: 0 2px 6px #392b1950; translate: 46px -40px; animation: hk-z 2.8s ease-in-out infinite; } .hk-z2 { translate: -46px 40px; animation-name: hk-z2; }
+@keyframes hk-z { 0%, 15%, 90%, 100% { translate: 17px -15px; } 50%, 65% { translate: 62px -54px; } }
+@keyframes hk-z2 { 0%, 15%, 90%, 100% { translate: -17px 15px; } 50%, 65% { translate: -62px 54px; } }
+.room.hk-on > .mascot, .hk-tag button { touch-action: none; }
+@media (prefers-reduced-motion: reduce) { .hk-z { animation: none; } }

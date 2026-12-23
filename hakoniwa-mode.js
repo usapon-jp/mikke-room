@@ -138,7 +138,7 @@ window.hakoniwaMode = (() => {
 
   /* ---------- 3D の用意と後片付け ---------- */
   function newCanvas() {
-    canvas = el("canvas", "hk-canvas"); canvas.setAttribute("aria-label", "箱庭のお部屋。ころんをつつく、つまんでのばす、まわりをなぞって回す"); canvas.setAttribute("role", "img");
+    canvas = el("canvas", "hk-canvas"); canvas.setAttribute("aria-label", "箱庭のお部屋。ころんをつつく、つまんでのばす、まわりをなぞって回す、二本の指で寄る・引く"); canvas.setAttribute("role", "img");
     const xy = e => { const r = canvas.getBoundingClientRect(); return [e.pointerId, e.clientX - r.left, e.clientY - r.top]; };
     canvas.addEventListener("pointerdown", e => { e.stopPropagation(); if (panel) { panel = ""; drawUi(); } try { canvas.setPointerCapture(e.pointerId); } catch {} engine?.down(...xy(e)); });
     canvas.addEventListener("pointermove", e => { e.stopPropagation(); if (e.buttons || e.pointerType !== "mouse") engine?.drag(...xy(e)); });
@@ -152,7 +152,7 @@ window.hakoniwaMode = (() => {
     write({ trying: true }); newCanvas(); const mine = canvas;
     const base = new URL("hakoniwa/", document.baseURI);
     const load = host.load ?? (async name => { const r = await fetch(new URL(name, base)); if (!r.ok) throw Error(name); return r.blob(); });
-    const work = (host.engine ? host.engine() : import(new URL("hakoniwa.mjs", base).href)).then(m => m.createEngine({ canvas: mine, load, reduced: reduced(), onFrame: apply, onLost: lost, onPoke: () => host.poke?.(), onTap: id => { if (phase !== "in") return; if (id === "door" || id === "home") travel("genkan"); else if (id === "exit") travel("soto"); else if (id === "in") travel("room"); else if (id.startsWith("enter:")) { write({ at: id.slice(6) }); house = false; drawUi(); } else if (id === "rod") openPond(); }, onLift: () => { if (!prefs.moved) write({ moved: true }); toast.classList.remove("is-on"); navigator.vibrate?.(12); }, onSwipe: d => { const to = beside(d); if (to) travel(to); else engine?.nudge(-d); }, onHouse: g => { write({ grid: g, puzzled: true }); }, onPlace: spots => { write({ place: { ...prefs.place, [slot()]: spots } }); } }));
+    const work = (host.engine ? host.engine() : import(new URL("hakoniwa.mjs", base).href)).then(m => m.createEngine({ canvas: mine, load, reduced: reduced(), onFrame: apply, onLost: lost, onPoke: () => host.poke?.(), onTap: id => { if (phase !== "in") return; if (id === "door" || id === "home") travel("genkan"); else if (id === "exit") travel("soto"); else if (id === "in") travel("room"); else if (id.startsWith("enter:")) { write({ at: id.slice(6) }); house = false; drawUi(); } else if (id === "rod") openPond(); }, onLift: () => { if (!prefs.moved) write({ moved: true }); toast.classList.remove("is-on"); navigator.vibrate?.(12); }, onSwipe: d => { const to = beside(d); if (to) travel(to); else engine?.nudge(-d); }, onWide: () => { setHouse(true); }, onHouse: g => { write({ grid: g, puzzled: true }); }, onPlace: spots => { write({ place: { ...prefs.place, [slot()]: spots } }); } }));
     let timer; const late = new Promise((_, no) => { timer = setTimeout(() => no(Error("時間切れ")), LOAD_MS); });
     making = Promise.race([work, late]).then(async e => { decorSent = JSON.stringify(decorNow()); await e.setDecor(decorNow()); e.setGrid(prefs.grid); if (prefs.at !== "room") try { await e.travel(prefs.at, true); } catch { write({ at: "room" }); } return e; }).then(e => { clearTimeout(timer); making = null; engine = e; feed(); e.ready(); write({ trying: false }); return e; },
       err => { clearTimeout(timer); making = null; write({ trying: false }); work.then(e => e.dispose(), () => {}); throw err; });
@@ -275,6 +275,7 @@ window.hakoniwaMode = (() => {
   const GUIDE = [
     ["room", "tap", "さわってみよう", "キャラを <b>ポン</b> とおすと、よろこぶよ。<br>ころんは、ひっぱると <b>びよーん</b> とのびるよ。"],
     ["room", "turn", "ぐるっと見よう", "なにもないところを <b>ゆっくり</b> なぞると、<br>おへやが回って見えるよ。"],
+    ["room", "zoom", "近くで見よう", "<b>二本のゆび</b> をひろげると、近くで見えるよ。<br>とじると、もとの大きさになるよ。<br>もっと <b>ぎゅっ</b> ととじると、おうちぜんぶ！"],
     ["room", "hold", "ものをうごかそう", "<b>ながーくおす</b> と、ふわっと もちあがるよ。<br>すきな場所で、ゆびをはなしてね。<br><b>ポン</b> とおすと、むきが変わるよ。"],
     ["soto", "swipe", "おでかけしよう", "よこに <b>シュッ</b> で、となりへ行けるよ。<br>下の ＜ ＞ のボタンでも行けるよ。"],
     ["soto", "rod", "つりをしよう", "おそとの <b>つりざお</b> をポンとおしてね。<br>つった子は、<b>ぬいぐるみ</b> にして かざれるよ。"],
@@ -296,7 +297,7 @@ window.hakoniwaMode = (() => {
   function drawGuide() {
     const [pic, move, title, text] = GUIDE[leaf], focus = guide.contains(document.activeElement);
     guide.innerHTML = `<div class="hk-leaf"><button type="button" class="hk-guide-x" data-g="close" aria-label="とじる">×</button><h2>${title}</h2>
-      <div class="hk-guide-pic">${pic ? `<div class="hk-guide-in" style="background-image:url('hakoniwa/guide-${pic}.webp')"><i class="hk-f hk-f-${move}">${HAND}</i></div>` : `<div class="hk-guide-decor"><span class="hk-round">${svg("decor")}</span><div>${Object.keys(EXTRAS).slice(0, 6).map((_, i) => `<i style="background-position:${-i * 66}px 0"></i>`).join("")}</div></div>`}</div>
+      <div class="hk-guide-pic">${pic ? `<div class="hk-guide-in" style="background-image:url('hakoniwa/guide-${pic}.webp')">${move === "zoom" ? '<i class="hk-z"></i><i class="hk-z hk-z2"></i>' : `<i class="hk-f hk-f-${move}">${HAND}</i>`}</div>` : `<div class="hk-guide-decor"><span class="hk-round">${svg("decor")}</span><div>${Object.keys(EXTRAS).slice(0, 6).map((_, i) => `<i style="background-position:${-i * 66}px 0"></i>`).join("")}</div></div>`}</div>
       <p aria-live="polite">${text}</p><div class="hk-dots" aria-label="${GUIDE.length}まいのうち ${leaf + 1}まいめ" role="img">${GUIDE.map((_, i) => `<i${i === leaf ? ' class="on"' : ""}></i>`).join("")}</div>
       <div class="hk-guide-go"><button type="button" data-g="prev"${leaf ? "" : ' style="visibility:hidden"'}>もどる</button><button type="button" class="hk-next" data-g="next">${leaf === GUIDE.length - 1 ? "あそぶ" : "つぎへ"}</button></div></div>`;
     if (focus) guide.querySelector(".hk-next").focus({ preventScroll: true });
@@ -322,7 +323,21 @@ window.hakoniwaMode = (() => {
   document.addEventListener("pointermove", e => { if (!hold || e.pointerId !== hold.id) return; if (hold.live) { e.preventDefault(); engine?.carryActor("move", ...hold.at(e)); } else if (Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 9) { clearTimeout(hold.timer); hold = null; } }, true);
   for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, e => { if (!hold || e.pointerId !== hold.id) return; clearTimeout(hold.timer); if (hold.live) { engine?.carryActor(type === "pointerup" ? "end" : "cancel"); quiet = Date.now() + 350; } hold = null; }, true);
   for (const type of ["dragstart", "contextmenu"]) document.addEventListener(type, e => { if (active() && e.target.closest?.(".room.hk-on > .mascot, .hk-canvas")) e.preventDefault(); }, true);      // 画像の保存やドラッグに横取りされないように
-  let quiet = 0; document.addEventListener("click", e => { if (Date.now() < quiet && e.target.closest?.(".mascot")) { e.stopPropagation(); e.preventDefault(); } }, true);
+  let quiet = 0; document.addEventListener("click", e => { if (Date.now() < quiet && e.target.closest?.(".mascot, .hk-tag")) { e.stopPropagation(); e.preventDefault(); } }, true);
+
+  // 二本の指で寄る・引く。絵の子や名前札の上から始めても効くように、ここでまとめて見る
+  const fingers = new Map(); let two = false, wheelTimer = 0, wheelD = 0;
+  const spread = () => { const [a, b] = [...fingers.values()], r = room.getBoundingClientRect(); return [(a.x + b.x) / 2 - r.left - room.clientLeft, (a.y + b.y) / 2 - r.top - room.clientTop, Math.hypot(a.x - b.x, a.y - b.y)]; };
+  document.addEventListener("pointerdown", e => {
+    if (phase !== "in" || !engine || !room || e.pointerType === "mouse" || !e.target.closest?.(".hk-canvas, .room.hk-on > .mascot, .hk-tag")) return; if (e.isPrimary) fingers.clear(); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.size !== 2 || hold?.live) return; if (hold) { clearTimeout(hold.timer); hold = null; } two = engine.pinch?.("start", ...spread()); if (two) { toast.classList.remove("is-on"); quiet = Date.now() + 1e5; }
+  }, true);
+  document.addEventListener("pointermove", e => { const f = fingers.get(e.pointerId); if (!f) return; f.x = e.clientX; f.y = e.clientY; if (two && fingers.size === 2) { e.preventDefault(); engine?.pinch("move", ...spread()); } }, true);
+  for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, e => { if (!fingers.delete(e.pointerId)) return; if (two) { two = false; engine?.pinch(type === "pointerup" ? "end" : "cancel"); } if (quiet > Date.now() + 1000) quiet = Date.now() + 350; }, true);
+  document.addEventListener("wheel", e => {                                      // パソコン：トラックパッドの二本指、または Ctrl を押しながらホイール
+    if (!e.ctrlKey || phase !== "in" || !engine || !room || !e.target.closest?.(".hk-canvas, .room.hk-on > .mascot, .hk-tag")) return; e.preventDefault(); const r = room.getBoundingClientRect(), x = e.clientX - r.left - room.clientLeft, y = e.clientY - r.top - room.clientTop;
+    if (!wheelTimer) { wheelD = 200; if (!engine.pinch?.("start", x, y, wheelD)) return; } clearTimeout(wheelTimer); wheelD *= Math.exp(-Math.max(-40, Math.min(40, e.deltaY)) * .01); engine.pinch("move", x, y, wheelD); wheelTimer = setTimeout(() => { wheelTimer = 0; engine?.pinch("end"); }, 220);
+  }, { capture: true, passive: false });
 
   /** render() のたびに呼ぶ。おへや画面でなければ描画を止め、しばらくして後片付けする */
   function sync() {
