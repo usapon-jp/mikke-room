@@ -191,6 +191,7 @@ window.hakoniwaMode = (() => {
     room.classList.toggle("hk-on", active());
     if (ui.parentElement !== room) room.append(ui); if (toast.parentElement !== room) room.append(toast);
     if (!active()) { bg.remove(); canvasBox.remove(); clean(); return; }
+    if (helpBtn.parentElement !== room) room.append(helpBtn);
     if (bg.parentElement !== room) room.prepend(bg);
     if (canvasBox.parentElement !== room) art.after(canvasBox);
     if (m && m.parentElement !== room) canvasBox.after(m);
@@ -200,7 +201,7 @@ window.hakoniwaMode = (() => {
     if (!room) return; room.classList.remove("hk-on"); const art = room.querySelector(".room-art"), m = mascot();
     if (art) for (const p of ["opacity", "scale", "translate", "visibility", "clipPath"]) art.style[p] = "";
     if (m) { for (const p of ["translate", "scale", "rotate", "visibility", "filter", "pointerEvents", "transformOrigin"]) m.style[p] = ""; if (art && m.parentElement !== art) { const t = art.querySelector(".room-decoration"); t ? t.before(m) : art.append(m); } }
-    bg.remove(); canvasBox.remove();
+    bg.remove(); canvasBox.remove(); helpBtn.remove();
   }
   function apply(o) {
     last = o; if (!room || !active()) return;
@@ -269,6 +270,38 @@ window.hakoniwaMode = (() => {
     if (phase !== "in" || !engine || engine.traveling || on === house) return; panel = ""; house = on; toast.classList.remove("is-on"); drawUi(); const slow = setTimeout(() => say("おうちを、くみたてているよ…"), 350);
     try { await engine.house(on); if (on && engine && engine.at !== prefs.at) write({ at: engine.at }); } catch (err) { console.warn("おうち:", err?.message || err); house = false; if (engine) say("おうちを開けなかったよ。もう一度ためしてみてね。"); } clearTimeout(slow); drawUi(); if (house && on && engine?.inHouse) say(prefs.puzzled ? "お部屋を押すと、中へ入れるよ。" : "お部屋を指で動かして、くっつけられるよ。名前を押すと向きが変わって、お部屋を押すと中へ入れるよ。", 5200);
   }
+  /* ---------- あそびかた ---------- */
+  // 絵は本物の箱庭から撮ったもの（tools/shot-guide.cjs）。指の動きは hakoniwa.css の hk-f-…
+  const GUIDE = [
+    ["room", "tap", "さわってみよう", "キャラを <b>ポン</b> とおすと、よろこぶよ。<br>ころんは、ひっぱると <b>びよーん</b> とのびるよ。"],
+    ["room", "turn", "ぐるっと見よう", "なにもないところを <b>ゆっくり</b> なぞると、<br>おへやが回って見えるよ。"],
+    ["room", "hold", "ものをうごかそう", "<b>ながーくおす</b> と、ふわっと もちあがるよ。<br>すきな場所で、ゆびをはなしてね。<br><b>ポン</b> とおすと、むきが変わるよ。"],
+    ["soto", "swipe", "おでかけしよう", "よこに <b>シュッ</b> で、となりへ行けるよ。<br>下の ＜ ＞ のボタンでも行けるよ。"],
+    ["soto", "rod", "つりをしよう", "おそとの <b>つりざお</b> をポンとおしてね。<br>つった子は、<b>ぬいぐるみ</b> にして かざれるよ。"],
+    ["house", "drag", "おうちをくみたてよう", "<b>「おうち」</b> をおすと、パズルになるよ。<br>ゆびで動かして、くっつけてね。<br>名前をおすと、むきが変わるよ。"],
+    ["", "", "もようがえをしよう", "<b>ローラー</b> のボタンで、かべやゆかが変わるよ。<br><b>こもの</b> は、ポイントでこうかんしてね。<br>タイマーや ルーティンで、たまるよ。"],
+  ];
+  const helpBtn = el("button", "hk-help", "？"); helpBtn.type = "button"; helpBtn.setAttribute("aria-label", "箱庭のあそびかた");
+  const HAND = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6 12.6V4.4a1.7 1.7 0 0 1 3.4 0v5.4l5.6 1.1a2.4 2.4 0 0 1 1.9 2.7l-.7 4.6a3.6 3.6 0 0 1-3.6 3.1h-3.4a4 4 0 0 1-3.2-1.6L4.7 15a1.6 1.6 0 0 1 2.4-2.1Z" fill="#fff" stroke="#5b4636" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+  let guide = null, leaf = 0;
+  function openGuide() {
+    if (guide || !room) return; leaf = 0; panel = ""; toast.classList.remove("is-on"); drawUi();
+    guide = el("dialog", "hk-guide"); guide.setAttribute("aria-label", "箱庭のあそびかた"); document.body.append(guide);
+    guide.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) { if (e.target === guide) closeGuide(); return; } if (b.dataset.g === "close" || (b.dataset.g === "next" && leaf === GUIDE.length - 1)) { closeGuide(); return; } leaf += b.dataset.g === "next" ? 1 : -1; drawGuide(); });
+    let x = null; guide.addEventListener("pointerdown", e => { x = e.clientX; }); guide.addEventListener("pointerup", e => { const d = x === null ? 0 : e.clientX - x, to = leaf + (d < 0 ? 1 : -1); x = null; if (Math.abs(d) > 50 && GUIDE[to]) { leaf = to; drawGuide(); } });
+    guide.addEventListener("close", closeGuide);
+    engine?.pause(true); drawGuide(); guide.showModal(); guide.querySelector(".hk-next").focus({ preventScroll: true });
+  }
+  function closeGuide() { if (!guide) return; const g = guide; guide = null; g.remove(); if (active() && !document.hidden && !pond) engine?.pause(false); }
+  function drawGuide() {
+    const [pic, move, title, text] = GUIDE[leaf], focus = guide.contains(document.activeElement);
+    guide.innerHTML = `<div class="hk-leaf"><button type="button" class="hk-guide-x" data-g="close" aria-label="とじる">×</button><h2>${title}</h2>
+      <div class="hk-guide-pic">${pic ? `<div class="hk-guide-in" style="background-image:url('hakoniwa/guide-${pic}.webp')"><i class="hk-f hk-f-${move}">${HAND}</i></div>` : `<div class="hk-guide-decor"><span class="hk-round">${svg("decor")}</span><div>${Object.keys(EXTRAS).slice(0, 6).map((_, i) => `<i style="background-position:${-i * 66}px 0"></i>`).join("")}</div></div>`}</div>
+      <p aria-live="polite">${text}</p><div class="hk-dots" aria-label="${GUIDE.length}まいのうち ${leaf + 1}まいめ" role="img">${GUIDE.map((_, i) => `<i${i === leaf ? ' class="on"' : ""}></i>`).join("")}</div>
+      <div class="hk-guide-go"><button type="button" data-g="prev"${leaf ? "" : ' style="visibility:hidden"'}>もどる</button><button type="button" class="hk-next" data-g="next">${leaf === GUIDE.length - 1 ? "あそぶ" : "つぎへ"}</button></div></div>`;
+    if (focus) guide.querySelector(".hk-next").focus({ preventScroll: true });
+  }
+  helpBtn.addEventListener("click", e => { e.stopPropagation(); openGuide(); }); for (const type of ["pointerdown", "pointerup"]) helpBtn.addEventListener(type, e => e.stopPropagation());
   let pond = null;
   function openPond() {
     if (pond || !room) return; toast.classList.remove("is-on"); drawUi(); engine?.pause(true); const c = config(); pond = el("div", "hk-pond"); const f = document.createElement("iframe"); f.title = "こもれびの池 つりあそび"; f.src = `pond/index.html?c=${color()}&who=${c.who === "deer" ? "deer" : "koron"}`; pond.append(f); document.body.append(pond); f.focus();
@@ -295,7 +328,7 @@ window.hakoniwaMode = (() => {
   function sync() {
     if (!host) return; const c = config(), next = c.home ? document.getElementById("room") : null;
     if (!next) {
-      if (pond) { pond.remove(); pond = null; }
+      if (pond) { pond.remove(); pond = null; } closeGuide();
       if (room) { ro?.disconnect(); clearTimeout(toastTimer); toast.classList.remove("is-on"); if (phase === "loading") { ticket++; } if (active() || phase === "loading") { ticket++; phase = "flat"; } room = null; engine?.pause(true); scheduleDrop(); }
       return;
     }
@@ -314,7 +347,7 @@ window.hakoniwaMode = (() => {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) { engine?.pause(true); if (prefs.trying) write({ trying: false }); return; }
     if (lostWhileHidden) { lostWhileHidden = false; if (active()) { phase = "flat"; clean(); } sync(); return; }
-    if (active() && !pond) engine?.pause(false);
+    if (active() && !pond && !guide) engine?.pause(false);
   });
   window.addEventListener("pagehide", () => { ticket++; drop(); if (phase !== "flat") phase = "flat"; });
   window.addEventListener("pageshow", e => { if (e.persisted) sync(); });
@@ -326,7 +359,7 @@ window.hakoniwaMode = (() => {
     poked() { if (phase === "in") engine?.pokeTop(); },
     head() { if (!active() || !engine?.head || !room) return null; const r = room.getBoundingClientRect(), c = config(), m = mascot(); if (!c.koron && m) return null; return { left: r.left + engine.head.x, top: r.top + engine.head.y }; },
     has, toggleExtra, shows: id => extra().includes(id), extras: EXTRAS,
-    travel, setHouse, openPond, closePond, bringPlush, canBack: () => Boolean(pond) || (phase === "in" && (house || prefs.at !== "room")), back() { if (closePond()) return; if (house) setHouse(false); else if (prefs.at !== "room") travel(prefs.at === "soto" ? "genkan" : "room"); },
+    travel, setHouse, openPond, closePond, bringPlush, openGuide, canBack: () => Boolean(pond || guide) || (phase === "in" && (house || prefs.at !== "room")), back() { if (guide) { closeGuide(); return; } if (closePond()) return; if (house) setHouse(false); else if (prefs.at !== "room") travel(prefs.at === "soto" ? "genkan" : "room"); },
     color, toHako, toFlat, prefs: () => ({ ...prefs }), phase: () => phase, engine: () => engine, KEY,
   };
 })();

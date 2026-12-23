@@ -63,3 +63,36 @@
 .hk-buy { display: grid; gap: 6px; margin: 4px; padding: 8px 10px; border-radius: 14px; background: var(--selected); }
 .hk-buy p { margin: 0; font-size: 13px; color: var(--ink); }
 .hk-sheet .hk-side .hk-yes { border-color: transparent; background: var(--ink); color: var(--paper); }
+/* あそびかた */
+.hk-help { position: absolute; z-index: 6; left: 13px; top: 66px; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--paper) 93%, transparent); color: var(--accent-ink); box-shadow: 0 3px 12px #392b1926; font: 600 20px/1 var(--rounded-font); }
+.hk-guide { width: min(350px, calc(100vw - 28px)); max-width: none; max-height: calc(100dvh - 24px); margin: auto; padding: 0; border: 0; border-radius: 26px; overflow: auto; background: var(--paper); color: var(--ink); box-shadow: 0 12px 40px #392b1950; font-family: var(--rounded-font); touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.hk-guide::backdrop { background: #2b211866; }
+.hk-leaf { position: relative; display: grid; gap: 10px; padding: 18px 16px 16px; text-align: center; }
+.hk-leaf h2 { margin: 0 40px; font-size: 19px; font-weight: 600; }
+.hk-guide-x { position: absolute; right: 8px; top: 8px; width: 44px; height: 44px; border: 0; background: none; color: var(--sub); font: inherit; font-size: 24px; }
+.hk-guide-pic { height: 250px; display: grid; place-items: center; overflow: hidden; border-radius: 18px; background: #faf6ea; }
+.hk-guide-in { position: relative; height: 250px; aspect-ratio: 555 / 600; background: center / 100% 100% no-repeat; }
+.hk-guide-pic { box-shadow: inset 0 0 0 1px #6b513a14; }
+.hk-leaf p { min-height: 5.4em; margin: 0 -8px; font-size: 14px; line-height: 1.9; text-wrap: balance; word-break: auto-phrase; } .hk-leaf p b { padding: 0 3px; color: var(--accent-ink); font-weight: 700; background: linear-gradient(transparent 62%, #ffc9bd99 0); }
+.hk-dots { display: flex; justify-content: center; gap: 7px; } .hk-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--selected); } .hk-dots .on { background: var(--accent-ink); }
+.hk-guide-go { display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px; }
+.hk-guide-go button { min-height: 48px; border: 0; border-radius: 999px; background: var(--selected); color: var(--accent-ink); font: inherit; font-size: 15px; } .hk-guide-go .hk-next { background: var(--ink); color: var(--paper); font-weight: 600; }
+.hk-guide button:focus-visible, .hk-help:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.hk-guide-decor { display: grid; justify-items: center; gap: 16px; } .hk-guide-decor .hk-round { width: 64px; height: 64px; background: #fff; color: #5b4636; } .hk-guide-decor .hk-round svg { width: 34px; height: 34px; }
+.hk-guide-decor div { display: grid; grid-template-columns: repeat(3, 66px); gap: 8px 18px; } .hk-guide-decor i { width: 66px; height: 60px; background: url("hakoniwa/extras.webp") 0 0 / 462px 60px no-repeat; }
+.hk-f { position: absolute; left: var(--x); top: var(--y); width: 46px; height: 46px; margin: -6px 0 0 -19px; filter: drop-shadow(0 2px 3px #392b1950); animation: 2.4s ease-in-out infinite; } .hk-f svg { position: relative; display: block; width: 100%; height: 100%; }
+.hk-f::before { content: ""; position: absolute; left: 19px; top: 6px; width: 34px; height: 34px; margin: -17px; border-radius: 50%; background: #ff9f8a88; opacity: 0; animation: hk-ring 2.4s ease-out infinite; }
+.hk-f-tap { --x: 41%; --y: 56%; animation-name: hk-tap; } .hk-f-rod { --x: 58%; --y: 60%; animation-name: hk-tap; }
+.hk-f-turn { --x: 38%; --y: 28%; animation-name: hk-turn; animation-duration: 3.4s; } .hk-f-turn::before, .hk-f-swipe::before { animation: none; }
+.hk-f-swipe { --x: 72%; --y: 82%; animation-name: hk-swipe; animation-duration: 1.9s; }
+.hk-f-hold { --x: 74%; --y: 60%; animation-name: hk-hold; animation-duration: 3.4s; } .hk-f-hold::before { animation: hk-press 3.4s ease-out infinite; }
+.hk-f-drag { --x: 28%; --y: 52%; animation-name: hk-drag; animation-duration: 3s; } .hk-f-drag::before { animation: hk-press 3s ease-out infinite; }
+@keyframes hk-tap { 0%, 30%, 60%, 100% { translate: 5px 9px; } 42% { translate: 0 0; scale: .92; } }
+@keyframes hk-ring { 0%, 40% { opacity: 0; scale: .3; } 46% { opacity: 1; } 78%, 100% { opacity: 0; scale: 1.7; } }
+@keyframes hk-turn { 0%, 100% { translate: -34px 0; } 50% { translate: 62px 0; } }
+@keyframes hk-swipe { 0%, 25% { translate: 0 0; opacity: 0; } 35% { translate: 0 0; opacity: 1; } 65% { translate: -118px 0; opacity: 1; } 80%, 100% { translate: -128px 0; opacity: 0; } }
+@keyframes hk-hold { 0%, 45% { translate: 0 0; } 55% { translate: 0 -12px; } 80%, 92% { translate: -46px 26px; } 100% { translate: 0 0; } }
+@keyframes hk-press { 0% { opacity: 0; scale: .3; } 12% { opacity: 1; } 42%, 88% { opacity: 1; scale: 1.5; } 96%, 100% { opacity: 0; scale: 1.7; } }
+@keyframes hk-drag { 0%, 25% { translate: -22px 22px; } 70%, 90% { translate: 6px 2px; } 100% { translate: -22px 22px; } }
+@media (max-height: 560px) { .hk-guide-pic, .hk-guide-in { height: 170px; } .hk-leaf p { min-height: 0; } }
+@media (prefers-reduced-motion: reduce) { .hk-f, .hk-f::before { animation: none; } }
