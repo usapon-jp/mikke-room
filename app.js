@@ -341,7 +341,7 @@ const button = (action, text, style = "secondary", symbol = "", args = "") =>
 const iconButton = (action, label, symbol, args = "") =>
   button(action, "", "icon-button", symbol, `aria-label="${label}" ${args}`);
 const banner = (title, label, mood) =>
-  `<div class="page-banner"><h1>${title}</h1><p>${label}</p>${mood || selectedCharacter() !== "mikke" ? mikkeButton(mood || "ready") : '<img class="banner-art" src="assets/mikke.png" alt="">'}</div>`;
+  `<div class="page-banner"><h1>${title}</h1><p>${label}</p>${mood || selectedCharacter() !== "mikke" || hakoniwaMode.color() !== "white" ? mikkeButton(mood || "ready") : '<img class="banner-art" src="assets/mikke.png" alt="">'}</div>`;
 function mikke(alt, resting = false, seated = false) {
   const character = selectedCharacter();
   if (character === "mocchan") {
@@ -366,12 +366,13 @@ function mikke(alt, resting = false, seated = false) {
     </span>`;
   }
   const daikon = character === "daikon";
+  const tint = character === "mikke" ? hakoniwaMode.color() : "white";   // 箱庭でえらんだ色と、おそろいにする
   return `<span class="mikke-sprite">
-  <img class="mikke-body${daikon ? " daikon-body" : ""}" src="assets/${character}-body.png" alt="${alt}" width="500" height="${daikon ? 425 : 418}">
+  <img class="mikke-body${daikon ? " daikon-body" : ""}" src="assets/${tint === "white" ? character : `mochi-${tint}`}-body.png" alt="${alt}" width="500" height="${daikon ? 425 : 418}">
   ${daikon ? '<img class="daikon-hand" src="assets/daikon-hand.png" alt="">' : ""}
   <img class="mikke-expression mikke-neutral" src="assets/${character}-${resting ? daikon ? "blink" : "sleepy" : "neutral"}.png" alt="">
   ${resting ? "" : `<img class="mikke-expression mikke-blink" src="assets/${character}-blink.png" alt="">`}
-  ${resting && !daikon
+  ${resting && !daikon && tint === "white"
     ? '<img class="mikke-expression mikke-reaction mikke-side-eye" src="assets/mikke-side-eye.png" alt="">'
     : `<img class="mikke-expression mikke-reaction" src="assets/${character}-happy.png" alt="">`}
   ${outfit}
@@ -839,10 +840,10 @@ async function playRoutineVideo(step, onPlaying) {
 }
 
 async function showRoutineNotification(body, tag) {
-  if (usaponRoom.active()) return usaponRoom.send("notify", { title: "ミッケのおへや", body, route: "routine" });
+  if (usaponRoom.active()) return usaponRoom.send("notify", { title: "うさぽんルーム", body, route: "routine" });
   await navigator.serviceWorker.register("./routine-notifications.js");
   const registration = await navigator.serviceWorker.ready;
-  await registration.showNotification("ミッケのおへや", { body, tag });
+  await registration.showNotification("うさぽんルーム", { body, tag });
 }
 
 window.usaponRoomSchedule = (force=false) => usaponRoom.updateNotifications(activeRoutines(),force);
@@ -947,8 +948,8 @@ function navigate(destination) {
   page = destination;
   window.scrollTo(0, 0);
 }
-window.usaponRoomBackAvailable = () => page !== "home" || decorating;
-window.usaponRoomBack = () => { if (decorating) { decorating = false; render(); } else if (page !== "home") { navigate(page === "shop" ? shopReturn : "home"); render(); } };
+window.usaponRoomBackAvailable = () => page !== "home" || decorating || hakoniwaMode.canBack();
+window.usaponRoomBack = () => { if (page === "home" && !decorating && hakoniwaMode.canBack()) { hakoniwaMode.back(); return; } if (decorating) { decorating = false; render(); } else if (page !== "home") { navigate(page === "shop" ? shopReturn : "home"); render(); } };
 window.usaponRoomRefresh = () => render();
 window.usaponRoomRoute = route => { if (route === "routine") { navigate("routine");render(); } };
 function revealRoomIntro() {
@@ -968,6 +969,7 @@ function updateRoom(now) {
   if (!room) return;
   const light = roomLight(now);
   if (room.dataset.light !== light) room.dataset.light = light;
+  hakoniwaMode.light();
   room.querySelector(".scene-title").classList.toggle("tucked", now >= roomIntroUntil);
   room.querySelector(".bubble").classList.toggle("tucked", now >= roomMessageUntil);
 }
@@ -978,10 +980,11 @@ function placeBubble() {
   if (!bubble || !mascot || !box) return;
   const shown = mascot.classList.contains("deer-awake") ? mascot.querySelector(".deer-standing") : null;
   const area = box.getBoundingClientRect(), head = (shown || mascot).getBoundingClientRect();
-  if (!area.height || !head.height) return;
-  const half = bubble.offsetWidth / 2, x = head.left + head.width / 2 - area.left;
+  if (!area.height || (!head.height && !hakoniwaMode.active())) return;
+  const tiny = hakoniwaMode.head();   // 箱庭では、3Dのころんの頭の上
+  const half = bubble.offsetWidth / 2, x = (tiny ? tiny.left : head.left + head.width / 2) - area.left;
   bubble.style.left = `${Math.max(half + 6, Math.min(area.width - half - 6, x))}px`;
-  bubble.style.top = `${Math.max(6, head.top - area.top - bubble.offsetHeight - 10)}px`;
+  bubble.style.top = `${Math.max(6, (tiny ? tiny.top : head.top) - area.top - bubble.offsetHeight - 10)}px`;
   bubble.style.bottom = "auto";
 }
 addEventListener("resize", () => requestAnimationFrame(placeBubble));
@@ -1152,7 +1155,7 @@ document.addEventListener("keydown", event => {
 });
 document.addEventListener("pointerdown", event => {
   const room = event.target.closest("#room");
-  if (!room) return;
+  if (!room || hakoniwaMode.active()) return;
   if (event.pointerType !== "mouse") roomPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   if (roomPointers.size === 2 && !roomGesture) {
     if (furnitureDrag) {
@@ -1263,7 +1266,7 @@ document.addEventListener("pointercancel", () => { ribbonSwipe = null; }, true);
 document.addEventListener("pointerdown", event => {
   const mascot = event.target.closest?.("#room .mascot");
   if (!mascotDrag) {
-    if (!mascot || decorating || mascot.classList.contains("is-seated") || document.querySelector(".k-member.is-dragging")) return;
+    if (!mascot || decorating || hakoniwaMode.active() || mascot.classList.contains("is-seated") || document.querySelector(".k-member.is-dragging")) return;
     const place = mascotPlace() || mikkePosition;
     mascotDrag = { el: mascot, pts: new Map(), moved: false, rect: mascot.parentElement.getBoundingClientRect(), x: place.x, y: place.y, s: place.s || 1 };
   } else if (mascotDrag.pts.size >= 2) return;
@@ -1387,11 +1390,12 @@ function render() {
   globalThis.kinakoMode?.afterRender(page);
   requestAnimationFrame(placeBubble);
   roomDepth();
+  hakoniwaMode.sync();
 }
 function renderHome() {
   const active = state.presetRun || state.stopwatch;
   const furniture = displayedGoods("room");
-  const seated = selectedCharacter() === "girl" && furniture.some(item => item.id === "star-cushion");
+  const seated = !hakoniwaMode.active() && selectedCharacter() === "girl" && furniture.some(item => item.id === "star-cushion");
   const message = greeting || (active ? "いっしょに、もうひとがんばり。" :
     lastFocus() ? "おかえり。今日のがんばり、見てたよ！" :
       state.settings.name ? `${escape(state.settings.name)}さん、いっしょにやってみる？` : "いっしょに、ちょっとだけやってみる？");
@@ -3045,6 +3049,7 @@ document.addEventListener("click", event => {
     case "greet":
       if (decorating || now < ignoreGreetUntil) return;
       cheer();
+      hakoniwaMode.poked();
       greeting = greeting === "きてくれて、うれしいな！" ? "きょうは、なにから始めよう？" : "きてくれて、うれしいな！";
       roomMessageUntil = now + roomTextDuration;
       break;
@@ -3621,6 +3626,37 @@ window.addEventListener("storage", event => {
 document.addEventListener("visibilitychange", tick);
 window.addEventListener("pageshow", tick);
 window.addEventListener("resize", () => { positionGuide(); applyRoomView(); });
+
+// 箱庭：今のお部屋で「持っていて、飾っている物」だけを、同じように箱庭へ出す
+const hakoniwaGoods = { "bunny-lamp": "bunny", "dome-lamp": "dome", "rose-dresser": "dresser", "shelf-books": "shelf_books", "trailing-plant": "plant", "star-cushion": "star", "wall-prints": "prints", candle: "candle", diffuser: "diffuser", garland: "garland", "hanging-vine": "vine", "gingham-curtain": "curtain", "pillow-set": "pillows", "bow-pillow": "bow" };
+hakoniwaMode.init({
+  config() {
+    const shown = displayedGoods("room").filter(item => state.shop.owned.includes(item.id));
+    const items = [...state.settings.layers, ...shown.map(item => hakoniwaGoods[item.id]).filter(Boolean)];
+    const mochi = selectedCharacter() === "mikke", dressed = mochi && displayedGoods("outfit").length > 0;
+    return {
+      home: page === "home" && !decorating && !agentMenu(), slot: "koron", who: selectedCharacter(), koron: mochi && !dressed, dressed, color: "white",
+      wall: roomTheme(), light: roomLight(Date.now()), items, insets: { top: 84, bottom: 76 },
+      missing: shown.filter(item => !hakoniwaGoods[item.id]).map(item => item.title),
+      goods: [...roomLayers.filter(layer => state.settings.layers.includes(layer.id)), ...shown].map(item => ({ key: hakoniwaGoods[item.id] ?? item.id, title: item.title, asset: item.asset })),
+    };
+  },
+  beforeEnter() {
+    Object.assign(roomView, { scale: 1, x: 0, y: 0 });
+    roomPointers.clear(); roomGesture = undefined; mascotDrag = null;
+    clearTimeout(followTimeout);
+  },
+  rerender: () => { if (page === "home") render(); },
+  recolor: () => { if (page === "home") render(); },
+  moved: () => { if (Date.now() < roomMessageUntil) placeBubble(); },
+  poke() {
+    cheer();
+    greeting = greeting === "きてくれて、うれしいな！" ? "きょうは、なにから始めよう？" : "きてくれて、うれしいな！";
+    roomMessageUntil = Date.now() + roomTextDuration;
+    const bubble = byId("greeting"); if (bubble) bubble.textContent = greeting;
+    updateRoom(Date.now()); placeBubble();
+  },
+});
 
 reconcile(Date.now());
 timerBgm.onError(message => {
