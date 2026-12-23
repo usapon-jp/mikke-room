@@ -54,6 +54,7 @@ const initialShop = () => ({ owned: [], displayed: [] });
 const shopGroups = {
   room: { label: "おへや", categories: [["small", "小物"], ["curtain", "カーテン"], ["furniture", "家具"]] },
   outfit: { label: "着せ替え", categories: [["ribbon", "リボン"], ["hat", "帽子"], ["neck", "首もと"]] },
+  hako: { label: "箱庭", categories: [["wa", "和室とお正月"]] },
 };
 const goods = [
   { id: "trailing-plant", title: "つるの観葉植物", group: "room", category: "small", placement: "shelf", position: { x: 83, y: 26 }, price: 5, asset: "assets/shop-plant.png" },
@@ -74,7 +75,9 @@ const goods = [
   { id: "nightcap", title: "ラベンダーのナイトキャップ", group: "outfit", category: "hat", price: 10, asset: "assets/shop-hat.png" },
   { id: "gingham-scarf", title: "いちご色のマフラー", group: "outfit", category: "neck", price: 10, asset: "assets/shop-scarf.png" },
 ];
-const goodById = id => goods.find(item => item.id === id);
+// 箱庭の小物。ポイントも持ち物も、おへやの物と同じところで数える
+const hakoGoods = [["zabuton", 5], ["andon", 10], ["kakejiku", 10], ["wagashi", 5], ["kagami", 10], ["kadomatsu", 10], ["shimenawa", 5]].map(([part, price], index) => ({ id: "hako-" + part, part, price, index, title: hakoniwaMode.extras[part], group: "hako", category: "wa" }));
+const goodById = id => goods.find(item => item.id === id) ?? hakoGoods.find(item => item.id === id);
 const initial = () => ({
   presets: [
     { id: "five", name: "5分だけ", work: 5, rest: 0 },
@@ -206,7 +209,7 @@ const askedPage = new URLSearchParams(location.search).get("page");
 if (page === "home" && menus.some(([id]) => id === askedPage)) page = askedPage;
 let shopReturn = "home";
 let shopGroup = "room";
-const shopCategories = { room: "small", outfit: "ribbon" };
+const shopCategories = { room: "small", outfit: "ribbon", hako: "wa" };
 let routineChoice = state.routineRun?.routine.id ?? activeRoutines()[0]?.id;
 let cheering = false;
 let deerAwakeUntil = 0, deerAwakeTimeout;
@@ -291,7 +294,7 @@ const roomAccent = () => {
 const roomNameFor = mascot => mascot ? `${mascot}のおへや` : defaultRoomName;
 const roomName = () => state.settings.room || roomNameFor(state.settings.mascot);
 const pointTotal = () => state.records.reduce((sum, record) => sum + (record.points || 0), 0);
-const pointBalance = () => pointTotal() - goods.reduce((used, item) => used + (state.shop.owned.includes(item.id) ? item.price : 0), 0);
+const pointBalance = () => pointTotal() - [...goods, ...hakoGoods].reduce((used, item) => used + (state.shop.owned.includes(item.id) ? item.price : 0), 0);
 const displayedGoods = group => goods.filter(item => item.group === group && state.shop.displayed.includes(item.id));
 const limit = (number, min, max) => Math.max(min, Math.min(number, max));
 function layerPosition(id, room) {
@@ -2192,7 +2195,7 @@ function renderShop() {
     </header>
     <div class="shop-tabs shop-mode-tabs" role="tablist" aria-label="交換の種類">
       ${Object.entries(shopGroups).map(([id, item]) =>
-        shopTab("group", id, item.label, shopGroup === id, "shop-mode-panel", id === "room" ? "home" : "ribbon")).join("")}
+        shopTab("group", id, item.label, shopGroup === id, "shop-mode-panel", id === "outfit" ? "ribbon" : "home")).join("")}
     </div>
     <section id="shop-mode-panel" class="shop-mode-panel" role="tabpanel" aria-labelledby="shop-group-${shopGroup}">
     <div class="shop-tabs shop-category-tabs" role="tablist" aria-label="${group.label}の分類">
@@ -2200,16 +2203,16 @@ function renderShop() {
         shopTab("category", id, label, category === id, "shop-category-panel")).join("")}
     </div>
     <section class="shop-grid" id="shop-category-panel" role="tabpanel" aria-labelledby="shop-category-${category}">
-      ${goods.filter(item => item.group === shopGroup && item.category === category).map(item => {
-        const owned = state.shop.owned.includes(item.id);
-        const equipped = state.shop.displayed.includes(item.id);
-        const control = owned ? button("toggle-good", item.group === "room" ? (equipped ? "しまう" : "飾る") : (equipped ? "はずす" : "つける"), "secondary", "", `data-id="${item.id}"`) :
+      ${[...goods, ...hakoGoods].filter(item => item.group === shopGroup && item.category === category).map(item => {
+        const hako = item.group === "hako", owned = hako ? hakoniwaMode.has(item.part) : state.shop.owned.includes(item.id);
+        const equipped = hako ? hakoniwaMode.shows(item.part) : state.shop.displayed.includes(item.id);
+        const control = owned ? button("toggle-good", item.group !== "outfit" ? (equipped ? "しまう" : "飾る") : (equipped ? "はずす" : "つける"), "secondary", "", `data-id="${item.id}"`) :
           button("redeem-good", balance >= item.price ? "交換する" : `あと ${item.price - balance} pt`, "primary shop-buy", "",
             `data-id="${item.id}" aria-label="${item.title}を交換する" ${balance < item.price ? "disabled" : ""}`);
         return `<article class="card shop-good">
-          <div class="shop-art"><img src="${item.asset}" alt=""${item.group === "room" ? ` data-shop-color="${item.id}"` : ""}></div>
+          <div class="shop-art">${hako ? `<i class="shop-hako" style="background-position:${-item.index * 88}px 0"></i>` : `<img src="${item.asset}" alt=""${item.group === "room" ? ` data-shop-color="${item.id}"` : ""}>`}</div>
           <h2>${item.title}</h2>
-          ${owned ? `<p class="shop-owned">${equipped ? (item.group === "room" ? "飾っています" : "着用中") : "交換済み"}</p>` :
+          ${owned ? `<p class="shop-owned">${equipped ? (item.group !== "outfit" ? "飾っています" : "着用中") : "交換済み"}</p>` :
             `<p class="reward-points">${icon("star")} ${item.price} pt</p>`}
           ${control}
         </article>`;
@@ -2231,7 +2234,8 @@ function changeGood(id, redeem) {
     if (owned || pointBalance() < item.price) return;
     state.shop.owned.push(id);
     byId("announcer").textContent = `${item.title}と交換しました。`;
-  } else if (!owned) return;
+  } else if (!owned && item.group !== "hako") return;
+  if (item.group === "hako") { hakoniwaMode.toggleExtra(item.part, redeem || undefined); return; }
   if (!redeem && state.shop.displayed.includes(id)) {
     state.shop.displayed = state.shop.displayed.filter(displayed => displayed !== id);
   } else {
@@ -3630,15 +3634,23 @@ window.addEventListener("resize", () => { positionGuide(); applyRoomView(); });
 // 箱庭：今のお部屋で「持っていて、飾っている物」だけを、同じように箱庭へ出す
 const hakoniwaGoods = { "bunny-lamp": "bunny", "dome-lamp": "dome", "rose-dresser": "dresser", "shelf-books": "shelf_books", "trailing-plant": "plant", "star-cushion": "star", "wall-prints": "prints", candle: "candle", diffuser: "diffuser", garland: "garland", "hanging-vine": "vine", "gingham-curtain": "curtain", "pillow-set": "pillows", "bow-pillow": "bow" };
 hakoniwaMode.init({
+  shop: {
+    price: part => goodById("hako-" + part)?.price ?? 0,
+    owned: part => state.shop.owned.includes("hako-" + part),
+    balance: () => pointBalance(),
+    buy(part) { changeGood("hako-" + part, true); save(); render(); return state.shop.owned.includes("hako-" + part); },
+    show(key) { const id = Object.keys(hakoniwaGoods).find(id => hakoniwaGoods[id] === key); if (!id) return; changeGood(id, false); save(); render(); },
+  },
   config() {
     const shown = displayedGoods("room").filter(item => state.shop.owned.includes(item.id));
     const items = [...state.settings.layers, ...shown.map(item => hakoniwaGoods[item.id]).filter(Boolean)];
     const mochi = selectedCharacter() === "mikke", dressed = mochi && displayedGoods("outfit").length > 0;
+    const stored = goods.filter(item => item.group === "room" && hakoniwaGoods[item.id] && state.shop.owned.includes(item.id) && !shown.includes(item));
     return {
       home: page === "home" && !decorating && !agentMenu(), slot: "koron", who: selectedCharacter(), koron: mochi && !dressed, dressed, color: "white",
       wall: roomTheme(), light: roomLight(Date.now()), items, insets: { top: 84, bottom: 76 },
       missing: shown.filter(item => !hakoniwaGoods[item.id]).map(item => item.title),
-      goods: [...roomLayers.filter(layer => state.settings.layers.includes(layer.id)), ...shown].map(item => ({ key: hakoniwaGoods[item.id] ?? item.id, title: item.title, asset: item.asset })),
+      goods: [...roomLayers.filter(layer => state.settings.layers.includes(layer.id)), ...shown].map(item => ({ key: hakoniwaGoods[item.id] ?? item.id, title: item.title, asset: item.asset })).concat(stored.map(item => ({ key: hakoniwaGoods[item.id], title: item.title, asset: item.asset, stored: true }))),
     };
   },
   beforeEnter() {
