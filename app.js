@@ -25,18 +25,182 @@ const paths = {
   up: '<path d="m6 14 6-6 6 6"/>',
   down: '<path d="m6 10 6 6 6-6"/>',
   minus: '<path d="M6 12h12"/>',
+  bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
 };
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]}</svg>`;
-const menus = [["home", "おへや", "home"], ["timer", "タイマー", "timer"], ["routine", "ルーティン", "routine"], ["sleep", "おやすみ", "moon"], ["records", "記録", "records"]];
+const menus = [["home", "おへや", "home"], ["timer", "タイマー", "timer"], ["routine", "ルーティン", "routine"], ["play", "あそぶ", "play"], ["records", "記録", "records"]];
 const weekdays = ["月", "火", "水", "木", "金", "土", "日"];
 const minute = 60000;
 const activityPoints = 1, watchRewardMinimum = 5 * minute;
-const loginPoints = activityPoints, loginCardDays = 7;
+const loginPoints = activityPoints, loginCardDays = 7, loginWeekPoints = 3;
+const loginPointsForDay = day => day === loginCardDays ? loginWeekPoints : loginPoints;
+const NOTICE_SEEN_KEY = "mikke.notice.seen";
+const ROOM_NOTICES = [
+  {
+    id: "2026-12-24-my-character",
+    only: "web",
+    date: "12/24",
+    title: "マイキャラが作れるよ 🎀",
+    body: "左上のリボン →「キャラクター」から、好きな絵で自分だけの子を作れます。ふたり目の子をえらぶと、お部屋もふたつになって、リボンを下にスライドすると行き来できるよ。今までのお部屋とポイントは、そのまま残っています。",
+  },
+  {
+    id: "2026-12-23-asobu",
+    date: "12/23",
+    title: "「あそぶ」ができたよ 🧸",
+    body: "下の「あそぶ」から、もようがえ・おかいもの・ミニゲームへ行けます。釣った子のぬいぐるみは、いつものお部屋にも並べられるよ。寝る・起きるの記録は、「記録」の一番上にお引っ越ししました。今までの記録は、そのまま残っています。",
+  },
+  {
+    id: "2026-12-23-hakoniwa-zoom",
+    date: "12/23",
+    title: "二本の指で、近くで見られるよ 🔍",
+    body: "箱庭で二本の指をひろげると、お部屋を近くで見られます。とじると元の大きさに戻って、もっととじると、おうち全体が見えるよ。",
+  },
+  {
+    id: "2026-12-23-hakoniwa-guide",
+    date: "12/23",
+    title: "箱庭の「あそびかた」ができたよ 🔰",
+    body: "箱庭の左上の「？」をおすと、さわりかたや、おでかけ、つりのしかたを、絵で見られるよ。",
+  },
+  {
+    id: "2026-12-23-hakoniwa-point",
+    date: "12/23",
+    title: "箱庭の小物も、ポイントで交換できるよ ⭐",
+    body: "ざぶとんや、あんどん、かがみもちなど、箱庭の小物はポイントで少しずつ増やせるようになりました。ポイントと持ち物は、いつものお部屋といっしょです。もう飾っている物は、そのまま使えるよ。",
+  },
+  {
+    id: "2026-12-23-hakoniwa-swipe",
+    date: "12/23",
+    title: "指でシュッと、となりのお部屋へ 👉",
+    body: "箱庭を横にシュッとなぞると、キッチン・おへや・玄関・おそとを行き来できます。下の矢印でも行けるよ。お部屋の戸は、掛け軸や引き出しと重ならないようによけます。戸を「なし」にすることもできます。",
+  },
+  {
+    id: "2026-12-23-hakoniwa-ouchi",
+    date: "12/23",
+    title: "おうちを、パズルみたいに並べられるよ 🧩🍳",
+    body: "箱庭の「おうち」を押すと、おうち全体が見えます。お部屋を指で動かすと、好きな場所にくっつくよ。名前を押すと向きが変わって、お部屋を押すと中へ入れます。あたらしく、キッチンもできました。",
+  },
+  {
+    id: "2026-12-23-hakoniwa-genkan",
+    date: "12/23",
+    title: "箱庭に、玄関ができたよ 🚪",
+    body: "お部屋の戸をポンと押すと、となりの玄関へ。みどりのドアを押すと、おそとへ出られます。和室の戸は、シュッと開く引き戸になりました。戸の種類は、ローラーのボタン →「おでかけ」でえらべるよ。",
+  },
+  {
+    id: "2026-12-23-hakoniwa-osoto",
+    date: "12/23",
+    title: "箱庭から、おそとへ行けるよ 🌸🎣",
+    body: "箱庭のドアをポンと押すと、桜と池のおそとへお出かけできます。釣り竿を押すと、つりあそび。釣れた子は、ぬいぐるみにしておへやに飾れるよ。おうちを押すと、お部屋に帰れます。",
+  },
+  {
+    id: "2026-12-23-hakoniwa-washitsu",
+    date: "12/23",
+    title: "箱庭に、和室とお正月の小物がきたよ 🎍",
+    body: "箱庭の左下のローラーのボタン →「こもの」から、ざぶとん・あんどん・かけじく・お茶と和菓子・かがみもち・かどまつ・しめかざりを出せます。夜にすると、あんどんが灯るよ。",
+  },
+  {
+    id: "2026-12-23-hakoniwa-move",
+    date: "12/23",
+    title: "箱庭の小物を、動かせるよ 🪴",
+    body: "箱庭で小物を長押しすると、ふわっと持ち上がって好きな場所に置けます。ポンと押すと向きが変わるよ。ころんも長押しで動かせます。キャンドルやカーテンなど、7つの小物も箱庭に出るようになりました。",
+  },
+  {
+    id: "2026-12-23-hakoniwa-decor",
+    date: "12/23",
+    title: "箱庭の壁紙と床を、張り替えられるよ 🎨",
+    body: "箱庭の左下のローラーのボタンから、壁紙と床をえらべます。左のかべと右のかべを、ちがう柄や色にもできるよ。えらんだ色は「今のお部屋」でもおそろいになります。",
+  },
+  {
+    id: "2026-12-23-hakoniwa",
+    date: "12/23",
+    title: "お部屋が、箱庭になるよ 🏡",
+    body: "おへやの下の「箱庭」を押すと、白いミッケがピカーンと光って、ぷるぷるになって飛び込みます。つついたり、つまんでのばしたりしてみてね。「今のお部屋」を押すと、いつでも元に戻れます。",
+  },
+  {
+    id: "2026-12-21-notices-and-bonus",
+    date: "12/21",
+    title: "おしらせ＆7日めごほうびができたよ 🎁",
+    body: "右上のベルからいつでもおしらせを読み返せるようになったよ！ログインボーナスは「★ pt」交換所にお引っ越しして、7日めは＋3 ptのごほうびになりました✨",
+    action: { label: "ポイント交換所を見る", page: "shop" },
+  },
+  {
+    id: "2026-12-21-cute-notify",
+    only: "app",
+    date: "12/21",
+    title: "スマホの通知がかわいくなったよ 🔔",
+    body: "時計の待ち受け中は丸いバッジが付かないように整理したよ。時計がスマホを呼んだとき・タイマー・ルーティン・新しいおしらせのときだけバッジが付きます。",
+  },
+];
+let nativeNotice = null;
+function noticeTimeText(at) {
+  if (!at || !Number.isFinite(at)) return "";
+  const d = new Date(at);
+  return `${dateLabel(at)} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+function noticeItems() {
+  const list = ROOM_NOTICES.filter(item => !item.only || item.only === (globalThis.usaponWeb ? "web" : "app"));
+  if (nativeNotice?.id && (nativeNotice.title || nativeNotice.body)) {
+    list.unshift({
+      id: nativeNotice.id,
+      date: noticeTimeText(nativeNotice.at),
+      title: nativeNotice.title || "おしらせ",
+      body: nativeNotice.body || "",
+    });
+  }
+  return list;
+}
+function latestNoticeKey() {
+  return noticeItems()[0]?.id || "";
+}
+function hasUnreadNotice() {
+  const latest = latestNoticeKey();
+  if (!latest) return false;
+  try { return localStorage.getItem(NOTICE_SEEN_KEY) !== latest; }
+  catch { return false; }
+}
+window.usaponRoomNativeNotice = info => {
+  if (!info || typeof info.id !== "string" || !info.id) return;
+  if (nativeNotice?.id === info.id && nativeNotice?.at === info.at) return;
+  nativeNotice = {
+    id: info.id,
+    title: String(info.title || ""),
+    body: String(info.body || ""),
+    at: Number(info.at || 0),
+  };
+  if (byId("header")) {
+    const trigger = byId("header").querySelector(".notice-trigger");
+    if (trigger) {
+      const existing = trigger.querySelector(".notice-dot");
+      if (hasUnreadNotice() && !existing) trigger.insertAdjacentHTML("beforeend", '<i class="notice-dot" aria-hidden="true"></i>');
+      else if (!hasUnreadNotice() && existing) existing.remove();
+    }
+  }
+};
+function showNoticeBox() {
+  const dialog = byId("notice-box");
+  if (!dialog) return;
+  const latest = latestNoticeKey();
+  if (latest) {
+    try { localStorage.setItem(NOTICE_SEEN_KEY, latest); } catch {}
+  }
+  byId("header")?.querySelector(".notice-trigger .notice-dot")?.remove();
+  const itemsHtml = noticeItems().map(item => `<article class="notice-item">
+      <div class="notice-meta"><strong>${escape(item.title)}</strong>${item.date ? `<small>${escape(item.date)}</small>` : ""}</div>
+      <p class="notice-body">${escape(item.body)}</p>
+      ${item.action ? button("notice-goto", item.action.label, "plain", "", `data-page="${item.action.page}"`) : ""}
+    </article>`).join("");
+  dialog.innerHTML = `<h2 id="notice-title">おしらせ</h2>
+    <div class="notice-list">${itemsHtml || '<p class="hint">いまおしらせはないよ。</p>'}</div>
+    <div class="actions">${button("notice-close", "とじる", "primary")}</div>`;
+  if (!dialog.open) dialog.showModal();
+}
 const byId = id => document.getElementById(id);
 const key = "mikke.prototype.v1";
 const defaultRoomName = "ミッケのおへや";
 const roomTextDuration = 3000;
 const characterNames = { mikke: "白いミッケ", bunny: "ピンクのうさぎ", daikon: "大根", girl: "リボンの女の子", deer: "しか", mocchan: "もっちゃん" };
+const myCharacters = () => state.settings.myCharacters;
+const myCharacterById = id => myCharacters().find(item => item.id === id);
+const characterName = id => myCharacterById(id)?.name ?? characterNames[id] ?? characterNames.mikke;
 const roomPalettes = { beige: "ベージュ", blue: "ブルー", green: "グリーン" };
 const roomThemes = { ...roomPalettes, lavender: "ラベンダー（元の色）" };
 const roomAccentChoices = { match: "おへやに合わせる", ...roomPalettes, original: "元の色" };
@@ -49,7 +213,34 @@ const layerDefaults = {
   table: { x: 26, y: 87 },
   "star-cushion": { x: 76, y: 90.5 },
 };
-const initialSettings = () => ({ mascot: "", name: "", room: "", introduced: false, daikonUnlocked: false, deerUnlocked: false, mocchanUnlocked: false, character: "mikke", roomTheme: "", layers: roomLayers.map(layer => layer.id), positions: {}, flipped: {} });
+const defaultRoomData = () => ({
+  room: "",
+  roomTheme: "",
+  roomAccent: "match",
+  layers: roomLayers.map(layer => layer.id),
+  displayed: [],
+  positions: {},
+  flipped: {},
+  mascotPlace: null,
+});
+function normalizeRoomData(raw) {
+  const base = defaultRoomData();
+  if (!raw || typeof raw !== "object") return base;
+  return {
+    room: typeof raw.room === "string" ? raw.room : "",
+    roomTheme: Object.hasOwn(roomThemes, raw.roomTheme) ? raw.roomTheme : "",
+    roomAccent: Object.hasOwn(roomAccentChoices, raw.roomAccent) ? raw.roomAccent : "match",
+    layers: Array.isArray(raw.layers) ? raw.layers.filter(id => roomLayers.some(layer => layer.id === id)) : base.layers,
+    displayed: Array.isArray(raw.displayed) ? raw.displayed.filter(id => goodById(id)?.group === "room") : [],
+    positions: raw.positions && typeof raw.positions === "object" ? { ...raw.positions } : {},
+    flipped: raw.flipped && typeof raw.flipped === "object" ? { ...raw.flipped } : {},
+    mascotPlace: raw.mascotPlace && typeof raw.mascotPlace === "object" ? { ...raw.mascotPlace } : null,
+  };
+}
+const initialSettings = () => ({ mascot: "", name: "", room: "", introduced: false, daikonUnlocked: false, deerUnlocked: false, mocchanUnlocked: false, ohagiPhone: false, character: "mikke", mainCharacter: "mikke", myCharacters: [], roomTheme: "", roomAccent: "match", layers: roomLayers.map(layer => layer.id), positions: {}, flipped: {}, rooms: { koron: defaultRoomData(), deer: defaultRoomData() } });
+// ふたり目のキャラクター。まだ選んでいない端末では、これまでどおり しか をふたり目にする
+const partnerOf = settings => settings.partner ?? (settings.deerUnlocked || settings.character === "deer" ? "deer" : "");
+const slotOf = settings => settings.character && settings.character === partnerOf(settings) ? "deer" : "koron";
 const initialShop = () => ({ owned: [], displayed: [] });
 const shopGroups = {
   room: { label: "おへや", categories: [["small", "小物"], ["curtain", "カーテン"], ["furniture", "家具"]] },
@@ -149,10 +340,70 @@ function ensureStamps(data) {
   }
 }
 
+function ensureRooms(data) {
+  const hadRooms = data.settings?.rooms && typeof data.settings.rooms === "object" && (data.settings.rooms.koron || data.settings.rooms.deer);
+  data.settings = { ...initialSettings(), ...data.settings };
+  data.settings.myCharacters = myCharacter.normalize(data.settings.myCharacters);
+  const known = id => Object.hasOwn(characterNames, id) || data.settings.myCharacters.some(item => item.id === id);
+  if (data.settings.partner && !known(data.settings.partner)) data.settings.partner = "";
+  const owned = Array.isArray(data.shop?.owned) ? data.shop.owned : [];
+  const rawDisplayed = Array.isArray(data.shop?.displayed) ? data.shop.displayed.filter(id => owned.includes(id)) : [];
+  const roomDisplayed = rawDisplayed.filter(id => goodById(id)?.group === "room");
+  const outfitDisplayed = rawDisplayed.filter(id => goodById(id)?.group === "outfit");
+  if (!hadRooms) {
+    // 公開版では、部屋がひとつだったころの子と部屋を、そのまま「ひとり目の部屋」にする（箱庭の飾りも、そのまま）
+    if (globalThis.usaponWeb && data.settings.partner === undefined) Object.assign(data.settings, { partner: "", mainCharacter: data.settings.character });
+    const initialSlot = slotOf(data.settings);
+    const migrated = normalizeRoomData({
+      room: data.settings.room,
+      roomTheme: data.settings.roomTheme,
+      roomAccent: data.settings.roomAccent,
+      layers: data.settings.layers,
+      displayed: roomDisplayed,
+      positions: data.settings.positions,
+      flipped: data.settings.flipped,
+      mascotPlace: data.settings.mascotPlace,
+    });
+    data.settings.rooms = {
+      koron: initialSlot === "koron" ? migrated : defaultRoomData(),
+      deer: initialSlot === "deer" ? migrated : defaultRoomData(),
+    };
+  } else {
+    data.settings.rooms = {
+      koron: normalizeRoomData(data.settings.rooms.koron),
+      deer: normalizeRoomData(data.settings.rooms.deer),
+    };
+  }
+  data.settings.rooms.koron.displayed = data.settings.rooms.koron.displayed.filter(id => owned.includes(id));
+  data.settings.rooms.deer.displayed = data.settings.rooms.deer.displayed.filter(id => owned.includes(id));
+  const partnerId = partnerOf(data.settings);
+  if (!data.settings.mainCharacter || !known(data.settings.mainCharacter) || data.settings.mainCharacter === partnerId) {
+    const fallback = partnerId === "mikke" ? "bunny" : "mikke";
+    const candidate = data.settings.character && slotOf(data.settings) !== "deer" && known(data.settings.character) && data.settings.character !== partnerId
+      ? data.settings.character
+      : fallback;
+    data.settings.mainCharacter = candidate === partnerId ? fallback : candidate;
+  }
+  if (!data.settings.character || !known(data.settings.character)) {
+    data.settings.character = data.settings.mainCharacter;
+  }
+  const slot = slotOf(data.settings);
+  const cur = data.settings.rooms[slot];
+  data.settings.room = cur.room;
+  data.settings.roomTheme = cur.roomTheme;
+  data.settings.roomAccent = cur.roomAccent;
+  data.settings.layers = [...cur.layers];
+  data.settings.positions = { ...cur.positions };
+  data.settings.flipped = { ...cur.flipped };
+  if (cur.mascotPlace) data.settings.mascotPlace = { ...cur.mascotPlace };
+  else delete data.settings.mascotPlace;
+  data.shop = { owned, displayed: [...outfitDisplayed, ...cur.displayed] };
+  return data;
+}
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(key));
-    if (!saved) return initial();
+    if (!saved) return ensureRooms(initial());
     saved.routines?.forEach(migrateRoutineVideo);
     migrateRoutineVideo(saved.routineRun?.routine);
     ensureVideoLibrary(saved);
@@ -165,42 +416,14 @@ function load() {
     }
     const owned = saved.shop?.owned ?? [];
     const displayed = (saved.shop?.displayed ?? [saved.shop?.furniture, saved.shop?.outfit]).filter(id => owned.includes(id));
-    return { ...saved, settings: { ...initialSettings(), ...saved.settings }, shop: { owned, displayed } };
+    const mergedSettings = { ...initialSettings(), ...saved.settings };
+    if (!saved.settings?.rooms) delete mergedSettings.rooms;
+    return ensureRooms({ ...saved, settings: mergedSettings, shop: { owned, displayed } });
   }
-  catch { return initial(); }
+  catch { return ensureRooms(initial()); }
 }
 let state = load();
 let syncRevision = state.watch?.stamp;
-const ohagiRoom = {
-  state:()=>state,
-  colors:(root,accent)=>shopColors.apply(root,accent),
-  decor(){
-    const accent=roomAccent(), theme=roomTheme();
-    const table=accent==='original'?undefined:'assets/room-table-'+accent+'.png';
-    const layers=roomLayers.filter(x=>state.settings.layers.includes(x.id)).map(x=>
-      furnitureLayer(x,'room-layer room-'+x.id,x.id==='table'?table:undefined)).join('')+
-      displayedGoods("room").filter(x=>state.shop.owned.includes(x.id)).map(x=>
-        furnitureLayer(x,'room-decoration room-good-'+x.id)).join('');
-    return {theme,accent,layers};
-  },
-  position(root){
-    const art=root.querySelector('.room-art'),fit=cafeCurtainFit(root);
-    art.style.setProperty('--curtain-width',fit.width+'%');
-    art.style.setProperty('--curtain-height',fit.height+'%');
-    for(const el of root.querySelectorAll('[data-furniture]')){
-      const id=el.dataset.furniture;
-      if(!el.dataset.placement)continue;
-      const point=layerPosition(id,root);
-      setLayerPosition(el,boundFurniture(el,point.x,point.y,root));
-    }
-  },
-  update(next) {
-    const old=state;
-    state={...state,watch:next.watch,records:next.records,stamps:next.stamps};
-    state.watch.stamp=crypto.randomUUID();
-    if(!save()){state=old;throw Error('記録を保存できません。別のタブを閉じて再読み込みしてください。');}
-  },refresh:()=>render()
-};
 const routineVideoDrafts = new Map();
 let timerMode = state.presetRun?.preset.id ?? (state.stopwatch ? "watch" : "five");
 let page = state.presetRun || state.stopwatch ? "timer" : state.routineRun ? "routine" : "home";
@@ -249,8 +472,29 @@ let furnitureDrag;
 const mikkePosition = { x: 52.5, y: 85 };
 let followTimeout;
 
+let roomSendPrompt = null;
+let roomSending = false;
+let ribbonDrag = null;
+let ignoreRibbonClickUntil = 0;
+
+function mirrorActiveRoom() {
+  const slot = activeRoomSlot();
+  const cur = activeRoom(slot);
+  state.settings.room = cur.room;
+  state.settings.roomTheme = cur.roomTheme;
+  state.settings.roomAccent = cur.roomAccent;
+  state.settings.layers = [...cur.layers];
+  state.settings.positions = { ...cur.positions };
+  state.settings.flipped = { ...cur.flipped };
+  if (cur.mascotPlace) state.settings.mascotPlace = { ...cur.mascotPlace };
+  else delete state.settings.mascotPlace;
+  const outfitDisplayed = (state.shop?.displayed ?? []).filter(id => goodById(id)?.group === "outfit" && state.shop.owned.includes(id));
+  const roomDisplayed = cur.displayed.filter(id => goodById(id)?.group === "room" && state.shop.owned.includes(id));
+  state.shop.displayed = [...outfitDisplayed, ...roomDisplayed];
+}
 function save() {
   try {
+    mirrorActiveRoom();
     const previous=localStorage.getItem(key);
     if ((syncRevision || previous?.includes('"watch":{')) && JSON.parse(previous)?.watch?.stamp!==syncRevision)
       throw Error("watch state changed");
@@ -268,37 +512,92 @@ function save() {
     return false;
   }
 }
-// きなこのおへやの合言葉（公開ページなので鍵ではなく「目隠し」。中身はGoogleログインで守る）
-const kinakoCodeHash = "4bda2af9";
-const codeHash = text => { let h = 0x811c9dc5; for (const c of text) { h ^= c.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16); };
-const isKinakoCode = code => Boolean(code) && codeHash(code) === kinakoCodeHash;
+// この本体は、公開版（ブラウザ）とアプリ版で同じ物。ブラウザだけの動きは usaponWeb、アプリだけの物は usaponOwn で分ける
+const onWeb = Boolean(globalThis.usaponWeb);
+const isOwnCode = code => Boolean(code && globalThis.usaponOwn?.isPhoneCode(code));
+let ohagiUnread = 0;
+const ohagiBadge = () => ohagiUnread ? `<b class="ohagi-count" aria-label="まだ聞いていないお知らせ${ohagiUnread}件">${ohagiUnread > 9 ? "9+" : ohagiUnread}</b>` : "";
+const phoneShown = () => Boolean(state.settings.ohagiPhone && window.usaponRoom?.active());
 const isJukenCode = code => code === "じゅけん" || code === "ジュケン" || code === "受験";
 // 受験生モードは合言葉「じゅけん」を入れた端末だけ選べる（前にオンにしていた端末はそのまま）
 const jukenUnlocked = () => Boolean(state.settings.jukenUnlocked || state.settings.jukenMode);
 const uid = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const escape = value => String(value).replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
-const mascotName = () => selectedCharacter() === "mocchan" ? "もっちゃん" : state.settings.mascot || "ミッケ";
-const availableCharacters = () => Object.keys(characterNames).filter(id =>
+const mascotName = () => selectedCharacter() === "mocchan" ? "もっちゃん" : myCharacterById(selectedCharacter())?.name || state.settings.mascot || "ミッケ";
+const availableCharacters = () => [...Object.keys(characterNames), ...myCharacters().map(item => item.id)].filter(id =>
   (id !== "daikon" || state.settings.daikonUnlocked) && (id !== "deer" || state.settings.deerUnlocked) &&
   (id !== "mocchan" || state.settings.mocchanUnlocked));
-const selectedCharacter = () => availableCharacters().includes(state.settings.character) ? state.settings.character : "mikke";
+let earActor = null;
+// ブラウザ版だけ：Bluetooth の使えるブラウザなら、時計にルーティンとお部屋を入れられる（watch-sync.js）
+const watchEntry = () => onWeb && !usaponRoom.active() && globalThis.isSecureContext && navigator.bluetooth?.requestDevice && navigator.locks?.request && crypto.randomUUID
+  ? '<button id="watch-open" type="button" class="secondary">おはぎ時計に入れる</button>' : "";
+const watchRoomApi = {
+  state: () => state,
+  colors: (root, accent) => shopColors.apply(root, accent),
+  decor() {
+    const theme = roomTheme(), accent = roomAccent(), table = accent === "original" ? undefined : `assets/room-table-${accent}.png`;
+    const layers = roomLayers.filter(item => activeRoom().layers.includes(item.id)).map(item => furnitureLayer(item, `room-layer room-${item.id}`, item.id === "table" ? table : undefined)).join("") +
+      displayedGoods("room").filter(item => state.shop.owned.includes(item.id)).map(item => furnitureLayer(item, `room-decoration room-good-${item.id}`)).join("");
+    return { theme, accent, layers };
+  },
+  position(root) {
+    const art = root.querySelector(".room-art"), fit = cafeCurtainFit(root);
+    art.style.setProperty("--curtain-width", `${fit.width}%`);
+    art.style.setProperty("--curtain-height", `${fit.height}%`);
+    for (const el of root.querySelectorAll("[data-furniture]")) {
+      if (!el.dataset.placement) continue;
+      const point = layerPosition(el.dataset.furniture, root);
+      setLayerPosition(el, boundFurniture(el, point.x, point.y, root));
+    }
+  },
+  update(next) {
+    const old = state;
+    state = { ...state, watch: next.watch, records: next.records, stamps: next.stamps };
+    state.watch.stamp = crypto.randomUUID();
+    if (!save()) { state = old; throw Error("記録を保存できません。別のタブを閉じて再読み込みしてください。"); }
+  },
+  refresh: () => render(),
+};
+const baseCharacter = () => availableCharacters().includes(state.settings.character) ? state.settings.character : "mikke";
+const selectedCharacter = () => earActor ?? baseCharacter();
+const partnerCharacter = () => availableCharacters().includes(partnerOf(state.settings)) ? partnerOf(state.settings) : "";
+// 部屋の保存先は「ひとり目＝koron・ふたり目＝deer」。ふたり目が しか 以外でも名前はそのまま使う
+const activeRoomSlot = () => baseCharacter() === partnerCharacter() ? "deer" : "koron";
+const activeRoomIndex = (slot = activeRoomSlot()) => slot === "deer" ? 1 : 0;
+const activeRoom = (slot = activeRoomSlot()) => {
+  state.settings.rooms ??= { koron: defaultRoomData(), deer: defaultRoomData() };
+  return (state.settings.rooms[slot] ??= defaultRoomData());
+};
+const canSwitchRoom = () => Boolean(partnerCharacter());
 const isDaikon = () => selectedCharacter() === "daikon";
-const roomTheme = () => Object.hasOwn(roomThemes, state.settings.roomTheme) ? state.settings.roomTheme : isDaikon() ? "green" : "beige";
-const roomAccentChoice = () => Object.hasOwn(roomAccentChoices, state.settings.roomAccent) ? state.settings.roomAccent : "match";
-const roomAccent = () => {
-  const choice = roomAccentChoice();
+const roomTheme = (slot = activeRoomSlot()) => {
+  const cur = activeRoom(slot);
+  return Object.hasOwn(roomThemes, cur.roomTheme) ? cur.roomTheme : (slot === "koron" && isDaikon()) ? "green" : "beige";
+};
+const roomAccentChoice = (slot = activeRoomSlot()) => {
+  const cur = activeRoom(slot);
+  return Object.hasOwn(roomAccentChoices, cur.roomAccent) ? cur.roomAccent : "match";
+};
+const roomAccent = (slot = activeRoomSlot()) => {
+  const choice = roomAccentChoice(slot);
   if (choice !== "match") return choice;
-  const theme = roomTheme();
+  const theme = roomTheme(slot);
   return Object.hasOwn(roomPalettes, theme) ? theme : "original";
 };
 const roomNameFor = mascot => mascot ? `${mascot}のおへや` : defaultRoomName;
-const roomName = () => state.settings.room || roomNameFor(state.settings.mascot);
+const defaultRoomNameFor = slot => {
+  if (slot === "deer") return roomNameFor(characterName(partnerCharacter() || "deer"));
+  const main = slot === activeRoomSlot() ? baseCharacter() : state.settings.mainCharacter;
+  return roomNameFor(myCharacterById(main)?.name || state.settings.mascot);
+};
+const roomName = (slot = activeRoomSlot()) => activeRoom(slot).room || defaultRoomNameFor(slot);
 const pointTotal = () => state.records.reduce((sum, record) => sum + (record.points || 0), 0);
 const pointBalance = () => pointTotal() - [...goods, ...hakoGoods].reduce((used, item) => used + (state.shop.owned.includes(item.id) ? item.price : 0), 0);
-const displayedGoods = group => goods.filter(item => item.group === group && state.shop.displayed.includes(item.id));
+const displayedGoods = (group, slot = activeRoomSlot()) => goods.filter(item =>
+  item.group === group && (group === "room" ? activeRoom(slot).displayed.includes(item.id) : state.shop.displayed.includes(item.id)));
 const limit = (number, min, max) => Math.max(min, Math.min(number, max));
 function layerPosition(id, room) {
-  const saved = state.settings.positions[id];
+  const saved = activeRoom().positions[id];
   const item = goodById(id);
   if (room && item?.placement === "window") return cafeCurtainFit(room).anchor;
   if (room && item?.placement === "dresser-top") {
@@ -312,7 +611,7 @@ function layerPosition(id, room) {
   if (room && ["shelf", "wall"].includes(item?.placement)) {
     return roomPicturePoint(room, item.position.x, item.position.y);
   }
-  return layerDefaults[id] ?? item.position;
+  return layerDefaults[id] ?? item?.position ?? playMode.spot(id);
 }
 function setLayerPosition(element, point) {
   element.style.setProperty("--layer-x", `${point.x}%`);
@@ -326,7 +625,7 @@ function furnitureLayer(item, className, asset = item.asset) {
   const position = layerPosition(item.id);
   const selected = decorating && selectedFurniture === item.id;
   return `<img class="${className}${selected ? " selected" : ""}" src="${asset}" alt="${item.title}" data-furniture="${item.id}"${item.group === "room" ? ` data-shop-color="${item.id}"` : ""}${item.placement ? ` data-placement="${item.placement}"` : ""}
-    style="--layer-x:${position.x}%;--layer-y:${position.y}%;--layer-flip:${state.settings.flipped[item.id] ? -1 : 1}" draggable="false" ${decorating ? 'tabindex="0"' : ""}>`;
+    style="--layer-x:${position.x}%;--layer-y:${position.y}%;--layer-flip:${activeRoom().flipped[item.id] ? -1 : 1}" draggable="false" ${decorating ? 'tabindex="0"' : ""}>`;
 }
 const clock = (ms, up = false) => {
   const seconds = Math.max(0, up ? Math.floor(ms / 1000) : Math.ceil(ms / 1000));
@@ -345,8 +644,13 @@ const iconButton = (action, label, symbol, args = "") =>
   button(action, "", "icon-button", symbol, `aria-label="${label}" ${args}`);
 const banner = (title, label, mood) =>
   `<div class="page-banner"><h1>${title}</h1><p>${label}</p>${mood || selectedCharacter() !== "mikke" || hakoniwaMode.color() !== "white" ? mikkeButton(mood || "ready") : '<img class="banner-art" src="assets/mikke.png" alt="">'}</div>`;
-function mikke(alt, resting = false, seated = false) {
+function mikke(alt, resting = false, seated = false, motion = "") {
   const character = selectedCharacter();
+  const mine = myCharacterById(character);
+  if (mine) {
+    const activeMotion = !resting && myMotion && myMotion.id === mine.id && Date.now() < myMotion.until ? myMotion.slot : "";
+    return myCharacter.sprite(mine, alt, { resting, motion: activeMotion });
+  }
   if (character === "mocchan") {
     return `<span class="mikke-sprite mocchan-sprite"><img class="mikke-body" src="assets/mocchan-room.svg?v=shine-1" alt="${alt}" width="160" height="160"></span>`;
   }
@@ -365,7 +669,7 @@ function mikke(alt, resting = false, seated = false) {
     // ふだんは寝そべり（GIFのコマを並べた絵を、ときどきだけ動かす）。つつくと立ち姿（deer-awake）に2秒だけ切り替わる
     return `<span class="mikke-sprite deer-sprite">
       <span class="deer-lying"><span class="deer-anim deer-anim-lying" role="img" aria-label="${alt}" style="background-position: ${deerLyingPos()}"></span>${outfit}</span>
-      <span class="deer-standing"><span class="deer-anim deer-anim-standing"></span>${outfit}</span>
+      <span class="deer-standing"><span class="deer-anim deer-anim-standing"></span>${outfit}</span>${motion?deerMotionMarkup(motion):""}
     </span>`;
   }
   const daikon = character === "daikon";
@@ -418,12 +722,27 @@ function playPomodoroTone(restEnded) {
   });
 }
 function pomodoroAlert(restEnded, late) {
-  const message = restEnded ? "休憩おしまい。" : "集中時間になったよ。続けても、休憩に入っても大丈夫。";
+  const title = restEnded ? "休憩おしまい ⏱️" : "タイマーおつかれさま ⏱️";
+  const message = restEnded ? "リフレッシュできた？つぎも応援してるよ！" : "集中時間になったよ！続けても、休憩に入っても大丈夫。";
   byId("announcer").textContent = message;
   if (late > 15000) return;
-  if (usaponRoom.active()) usaponRoom.send("notify", {title:"ポモドーロ", body:message, route:"timer"})
+  if (usaponRoom.active()) usaponRoom.send("notify", {title, body:message, route:"timer"})
     .catch(() => playPomodoroTone(restEnded));
   else playPomodoroTone(restEnded);
+}
+function syncNativeTimerNotice() {
+  if (!usaponRoom.active() || typeof usaponRoom.syncTimerNotice !== "function") return;
+  const run = state.presetRun;
+  if (run && run.paused == null) {
+    usaponRoom.syncTimerNotice(true, run.phase === "rest" ? "休憩" : run.preset.name, run.end);
+    return;
+  }
+  const watch = state.stopwatch;
+  if (watch && watch.since != null) {
+    usaponRoom.syncTimerNotice(true, "ストップウォッチ", 0);
+    return;
+  }
+  usaponRoom.syncTimerNotice(false, "", 0);
 }
 function finishFocus(now) {
   const run = state.presetRun;
@@ -448,7 +767,6 @@ function record(entry) {
 }
 const loginId = at => `login-bonus:${dateKey(at)}`;
 const loginClaimed = (at, records = state.records) => records.some(item => item.id === loginId(at));
-const agentMenu = () => Boolean(state.settings.kinakoUnlocked && state.settings.kinakoMode);
 let loginBonusOffered = false;
 function showLoginBonus({ automatic = false, stamped = false } = {}) {
   const dialog = byId("login-bonus");
@@ -462,19 +780,25 @@ function showLoginBonus({ automatic = false, stamped = false } = {}) {
   const count = state.records.filter(item => item.type === "login-bonus").length;
   const filled = claimed && count ? (count - 1) % loginCardDays + 1 : count % loginCardDays;
   const next = Math.min(loginCardDays, filled + (claimed ? 0 : 1));
+  const nextPts = loginPointsForDay(next);
   const days = Array.from({ length: loginCardDays }, (_, index) => {
     const day = index + 1;
-    return `<li class="${day <= filled ? "is-stamped" : ""}${day === next ? " is-today" : ""}${stamped && day === next ? " stamp-pop" : ""}">
-      <small>${day}日め</small><span aria-hidden="true">${day <= filled ? '<img src="assets/mikke-face-icon2-180.png" alt="">' : icon(day === loginCardDays ? "gift" : "star")}</span>
-      <span class="sr-only">${day <= filled ? "受け取り済み" : "まだ"}</span><b>＋${loginPoints} pt</b></li>`;
+    const isBonus = day === loginCardDays;
+    const pts = loginPointsForDay(day);
+    return `<li class="${day <= filled ? "is-stamped" : ""}${day === next ? " is-today" : ""}${isBonus ? " is-bonus" : ""}${stamped && day === next ? " stamp-pop" : ""}">
+      <small>${isBonus ? "7日め ごほうび" : `${day}日め`}</small><span aria-hidden="true">${day <= filled ? '<img src="assets/mikke-face-icon2-180.png" alt="">' : icon(isBonus ? "gift" : "star")}</span>
+      <span class="sr-only">${day <= filled ? "受け取り済み" : "まだ"}</span><b>＋${pts} pt</b></li>`;
   }).join("");
+  const message = stamped
+    ? (filled === loginCardDays ? `ぺたっ！ 7日めごほうび ＋${loginWeekPoints} pt もらったよ！` : `ぺたっ！ ＋${loginPoints} pt もらったよ`)
+    : claimed ? "きょうは受け取ったよ" : "きょうも来てくれてありがとう！";
   dialog.innerHTML = `<h2 id="login-title">ログインボーナス</h2>
-    <p>${stamped ? "ぺたっ！ ポイントをもらったよ" : claimed ? "きょうは受け取ったよ" : "きょうも来てくれてありがとう！"}</p>
+    <p>${message}</p>
     <ol class="login-stamps" aria-label="7日分のスタンプ">${days}</ol>
     <p class="login-balance">${icon("star")} 使えるポイント <strong>${pointBalance()} pt</strong></p>
     <div class="actions">${claimed
       ? button("login-close", "とじる", "primary")
-      : button("login-claim", `＋${loginPoints} pt うけとる`, "primary", "gift") + button("login-close", "あとで", "plain")}</div>`;
+      : button("login-claim", `＋${nextPts} pt うけとる`, "primary", "gift") + button("login-close", "あとで", "plain")}</div>`;
   if (!dialog.open) dialog.showModal();
 }
 async function claimLoginBonus() {
@@ -490,17 +814,27 @@ async function claimLoginBonus() {
     // One record stores both the stamp and its points, so neither can be awarded alone.
     state = stored;syncRevision=state.watch?.stamp;
     if (!Array.isArray(state.records)) return;
+    const count = state.records.filter(item => item.type === "login-bonus").length;
+    const day = (count % loginCardDays) + 1;
+    const pts = loginPointsForDay(day);
     const id = loginId(now);
-    record({ id, type: "login-bonus", name: "ログインボーナス", at: now, points: loginPoints });
+    record({
+      id,
+      type: "login-bonus",
+      name: day === loginCardDays ? "ログインボーナス（7日めごほうび）" : "ログインボーナス",
+      at: now,
+      points: pts,
+    });
     if (!save()) {
       state.records = state.records.filter(item => item.id !== id);
-      byId("login-bonus").querySelector("p").textContent = "端末に保存できません。もう一度お試しください。";
+      const p = byId("login-bonus")?.querySelector("p");
+      if (p) p.textContent = "端末に保存できません。もう一度お試しください。";
       return;
     }
     render();
     showLoginBonus({ stamped: true });
     byId("login-bonus").querySelector('[data-action="login-close"]')?.focus();
-    byId("announcer").textContent = `ログインボーナス、${loginPoints}ポイント！`;
+    byId("announcer").textContent = `ログインボーナス、${pts}ポイント！`;
   };
   if (navigator.locks?.request) await navigator.locks.request("mikke-room-login-bonus", claim);
   else claim();
@@ -843,7 +1177,8 @@ async function playRoutineVideo(step, onPlaying) {
 }
 
 async function showRoutineNotification(body, tag) {
-  if (usaponRoom.active()) return usaponRoom.send("notify", { title: "うさぽんルーム", body, route: "routine" });
+  if (usaponRoom.active()) return usaponRoom.send("notify", { title: "ミッケのおへや", body, route: "routine" });
+  if (!onWeb) throw new Error("ルームとの接続を確認してください");
   await navigator.serviceWorker.register("./routine-notifications.js");
   const registration = await navigator.serviceWorker.ready;
   await registration.showNotification("うさぽんルーム", { body, tag });
@@ -853,33 +1188,26 @@ window.usaponRoomSchedule = (force=false) => usaponRoom.updateNotifications(acti
 
 function notifyScheduledRoutine(routine, day) {
   if (usaponRoom.nativeSchedules(routine)) return;
-  if (!usaponRoom.active() && (globalThis.Notification?.permission !== "granted" || !navigator.serviceWorker)) return;
+  if (!usaponRoom.active() && !(onWeb && globalThis.Notification?.permission === "granted" && navigator.serviceWorker)) return;
   showRoutineNotification(`${routine.name}の時間です。`, `routine-${routine.id}-${day}`).catch(() => {});
 }
 
-async function testRoutineNotification(status, trigger) {
-  if (usaponRoom.active()) {
-    try { await showRoutineNotification("ルーティンのテスト通知だよ。","routine-test"); status.textContent = "アプリにテスト通知を出しました。"; usaponRoom.updateNotifications(activeRoutines(),true); }
-    catch { status.textContent = "スマホの通知の許可を確認してね。"; }
+async function testRoutineNotification(status) {
+  if (onWeb && !usaponRoom.active()) {
+    if (!globalThis.Notification || !navigator.serviceWorker) { status.textContent = "通知に対応したブラウザで開いてください。"; return; }
+    try {
+      if (Notification.permission !== "granted" && await Notification.requestPermission() !== "granted") { status.textContent = "ブラウザのサイト設定で通知を許可してください。"; return; }
+      await showRoutineNotification("腕時計への転送を確認するためのテスト通知です。", "routine-test");
+      status.textContent = "スマホにテスト通知を送りました。腕時計にも届くか確認してください。";
+    } catch { status.textContent = "通知を送れませんでした。スマホとブラウザの通知設定を確認してください。"; }
     return;
   }
-  if (!globalThis.Notification || !navigator.serviceWorker) {
-    status.textContent = "通知に対応したブラウザで公開版を開いてください。";
-    return;
-  }
-  trigger.disabled = true;
   try {
-    const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
-    if (permission !== "granted") {
-      status.textContent = "ブラウザのサイト設定で通知を許可してください。";
-      return;
-    }
-    await showRoutineNotification("腕時計への転送を確認するためのテスト通知です。", "routine-test");
-    status.textContent = "スマホにテスト通知を送りました。腕時計にも届くか確認してください。";
+    await showRoutineNotification("ルーティンのテスト通知だよ。");
+    status.textContent = "アプリにテスト通知を出しました。";
+    usaponRoom.updateNotifications(activeRoutines(),true);
   } catch {
-    status.textContent = "通知を送れませんでした。スマホとブラウザの通知設定を確認してください。";
-  } finally {
-    trigger.disabled = false;
+    status.textContent = "スマホの通知の許可を確認してね。";
   }
 }
 
@@ -890,6 +1218,9 @@ function reconcile(now) {
     if (run.phase === "work" && !run.targetReached) {
       run.targetReached = true;
       if (run.preset.rest) pomodoroAlert(false, now - run.end);
+      else if (now - run.end <= 15000 && usaponRoom.active()) {
+        usaponRoom.send("notify", {title:"タイマーが終わったよ ⏱️", body:`「${run.preset.name}」おつかれさま！`, route:"timer"}).catch(() => {});
+      }
       changed = true;
     } else if (run.phase === "rest") {
       state.presetRun = null;
@@ -944,7 +1275,7 @@ function reconcile(now) {
 function navigate(destination) {
   if (destination === "home" && page !== "home") revealRoomIntro();
   if (destination === "shop" && page !== "shop") shopReturn = page;
-  if (destination !== "home") decorating = false;
+  if (destination !== "home") { decorating = false; roomSendPrompt = null; }
   roomPointers.clear();
   roomGesture = undefined;
   furnitureDrag = undefined;
@@ -952,9 +1283,13 @@ function navigate(destination) {
   window.scrollTo(0, 0);
 }
 window.usaponRoomBackAvailable = () => page !== "home" || decorating || hakoniwaMode.canBack();
-window.usaponRoomBack = () => { if (page === "home" && !decorating && hakoniwaMode.canBack()) { hakoniwaMode.back(); return; } if (decorating) { decorating = false; render(); } else if (page !== "home") { navigate(page === "shop" ? shopReturn : "home"); render(); } };
+window.usaponRoomBack = () => { if (hakoniwaMode.closePond()) return; if (page === "home" && !decorating && hakoniwaMode.canBack()) { hakoniwaMode.back(); return; } if (decorating) { decorating = false; render(); } else if (page !== "home") { navigate(page === "shop" ? shopReturn : "home"); render(); } };
 window.usaponRoomRefresh = () => render();
-window.usaponRoomRoute = route => { if (route === "routine") { navigate("routine");render(); } };
+window.usaponRoomRoute = route => {
+  if (route === "notices") { navigate("home"); render(); showNoticeBox(); return; }
+  const dest = route === "room" ? "home" : ["routine", "timer", "shop", "records"].includes(route) ? route : "";
+  if (dest) { navigate(dest); render(); }
+};
 function revealRoomIntro() {
   roomIntroUntil = Date.now() + roomTextDuration;
   roomMessageUntil = roomIntroUntil;
@@ -1024,7 +1359,7 @@ function applyRoomView() {
   for (const element of room.querySelectorAll("[data-furniture].room-decoration")) {
     const id = element.dataset.furniture;
     const item = goodById(id);
-    if (!["shelf", "window", "wall", "dresser-top"].includes(item.placement)) continue;
+    if (!["shelf", "window", "wall", "dresser-top"].includes(item?.placement)) continue;
     const { x, y } = layerPosition(id, room);
     setLayerPosition(element, boundFurniture(element, x, y));
   }
@@ -1094,7 +1429,7 @@ function moveDresserContents(room) {
 function rememberLayerPosition(element, position) {
   const id = element.dataset.furniture;
   const surface = element.dataset.placement === "dresser-top" ? dresserSurface(element.closest("#room")) : null;
-  state.settings.positions[id] = surface
+  activeRoom().positions[id] = surface
     ? { surfaceX: limit((position.x - surface.left) / (surface.right - surface.left), 0, 1) }
     : position;
   save();
@@ -1114,6 +1449,7 @@ function boundFurniture(element, x, y, room=element.closest("#room")) {
     if (surface) return { x: limit(x, surface.left, surface.right), y: surface.y };
     return { x: limit(x, 15, 89), y: limit(y, 56, 94) };
   }
+  if (id.startsWith("plush-")) return { x: limit(x, 5, 95), y: limit(y, 20, 97) };
   const wall = id === "table" ? tableWallLimit(element) : 65;
   return {
     x: limit(x, 15, 85),
@@ -1128,6 +1464,7 @@ function selectFurniture(element) {
   const flip = byId("flip-furniture");
   flip.hidden = false;
   flip.setAttribute("aria-label", `${element.alt}を左右反転`);
+  playMode.picked();
 }
 document.addEventListener("focusin", event => {
   if (decorating && event.target.matches("#room [data-furniture]")) selectFurniture(event.target);
@@ -1233,8 +1570,7 @@ document.addEventListener("pointerup", endRoomPointer);
 // 部屋全体の2本指ズームより先に受け取るため capture で拾う。模様替え中と座っているときは動かさない
 let mascotDrag = null;
 // おはぎモードでの、おはぎの最初の場所と大きさ（🎀の「もとに戻す」でここへ）
-const ohagiPlace = { x: 51.6, y: 80.8, s: 1.55 };
-const mascotPlace = () => state.settings.mascotPlace || (state.settings.kinakoMode ? ohagiPlace : null);
+const mascotPlace = () => activeRoom().mascotPlace;
 // 奥行き：足元が下（手前）にあるものほど前に描く。机・いつもの子・おはぎ達で比べる
 function roomDepth() {
   const art = document.querySelector("#room .room-art");
@@ -1247,25 +1583,6 @@ function roomDepth() {
   }
 }
 globalThis.roomDepth = roomDepth;
-// リボンのボタンを下にスライド → ふつうのおへや ⇄ おはぎモード（合言葉を入れた端末だけ）
-let ribbonSwipe = null, ignoreRibbonClickUntil = 0;
-document.addEventListener("pointerdown", event => {
-  if (!event.target.closest?.(".brand-medallion") || !state.settings.kinakoUnlocked) return;
-  ribbonSwipe = { id: event.pointerId, x: event.clientX, y: event.clientY };
-}, true);
-document.addEventListener("pointerup", event => {
-  const swipe = ribbonSwipe;
-  if (!swipe || swipe.id !== event.pointerId) return;
-  ribbonSwipe = null;
-  const dx = event.clientX - swipe.x, dy = event.clientY - swipe.y;
-  if (dy < 30 || Math.abs(dx) > 45) return;
-  ignoreRibbonClickUntil = Date.now() + 500;
-  state.settings.kinakoMode = !state.settings.kinakoMode;
-  greeting = state.settings.kinakoMode ? "おはぎモードにしたよ。" : "いつものおへやに戻ったよ。";
-  roomMessageUntil = Date.now() + roomTextDuration;
-  commitAndRender();
-}, true);
-document.addEventListener("pointercancel", () => { ribbonSwipe = null; }, true);
 document.addEventListener("pointerdown", event => {
   const mascot = event.target.closest?.("#room .mascot");
   if (!mascotDrag) {
@@ -1316,8 +1633,9 @@ function endMascotPointer(event) {
   mascotDrag = null;
   if (!drag.moved) return;
   ignoreGreetUntil = Date.now() + 400;
-  state.settings.mascotPlace = { x: drag.nx ?? drag.x, y: drag.ny ?? drag.y, s: drag.s };
-  Object.assign(mikkePosition, { x: state.settings.mascotPlace.x, y: state.settings.mascotPlace.y });
+  const placed = { x: drag.nx ?? drag.x, y: drag.ny ?? drag.y, s: drag.s };
+  activeRoom().mascotPlace = placed;
+  Object.assign(mikkePosition, { x: placed.x, y: placed.y });
   save();
   placeBubble();
 }
@@ -1361,73 +1679,282 @@ function pokeMikke(button) {
     pokeTimers.delete(button);
   }, deer ? deerAwakeMs : 1300));
 }
+const deerMotionDurations=Object.freeze({"idle":3000,"roll":10000,"dance":10000,"wave":10000});
+let deerMotion="",deerMotionTimer=0,deerMotionRevision=0;
+function deerMotionMarkup(mode,alt="",inTimer=false){
+  if(!deerMotionDurations[mode])return "";
+  const stamp=(mode==="dance"||mode==="wave")?"?r="+deerMotionRevision:"";
+  return '<img class="deer-motion-frame'+(inTimer?' deer-timer-motion':'')+'" src="assets/deer-motion/'+mode+'.webp'+stamp+'" width="240" height="240" decoding="async" alt="'+escape(alt)+'" data-motion="'+mode+'">';
+}
+function startDeerMotion(mode){
+  clearTimeout(deerMotionTimer);clearTimeout(deerAwakeTimeout);
+  deerMotion=mode;deerMotionRevision++;deerAwakeUntil=0;earBubble="";
+  const revision=deerMotionRevision;
+  render();
+  deerMotionTimer=setTimeout(()=>{
+    if(revision!==deerMotionRevision)return;
+    deerMotion="";
+    if(page==="home")render();
+  },deerMotionDurations[mode]);
+}
+let earOn=false,earListening=false,earRoomShown=null,earAnimation=null,earTimer=0,earBubble="";
+let earMeter=0,earPreview="",earPreviewTimer;
+let watchPttOn=false,watchPttPhase="off",watchPttMeter=0,watchPttPreview="",watchPttPreviewTimer;
+function earShowFeedback(){
+  const box=document.querySelector(".ear-feedback");
+  if(!box)return;
+  const watchBubble=watchPttOn&&(watchPttPreview||watchPttPhase==="listening");
+  const preview=watchBubble?watchPttPreview:earPreview;
+  box.hidden=!(watchBubble||earListening);
+  box.dataset.level=String(watchBubble?watchPttMeter:earMeter);
+  box.querySelector(".ear-preview-text").textContent=preview;
+  box.querySelector(".ear-wave").hidden=Boolean(preview);
+}
+function earPageState(){
+  if(!window.usaponRoom?.active())return;
+  const room=page==="home"&&!decorating;
+  if(earRoomShown===room)return;
+  earRoomShown=room;
+  if(!room){
+    earMeter=0;earPreview="";clearTimeout(earPreviewTimer);clearTimeout(deerMotionTimer);deerMotion="";clearMyMotion(false);
+    watchPttOn=false;watchPttPhase="off";watchPttMeter=0;watchPttPreview="";clearTimeout(watchPttPreviewTimer);
+  }
+  window.usaponRoom.send("earPage",{room}).catch(()=>{if(earRoomShown===room)earRoomShown=null;});
+}
+function earMarkup(){
+  if(page!=="home"||!window.usaponRoom?.active()||decorating)return "";
+  const title=earListening?"マイクを切る":earOn?"マイクを準備中（押すと停止）":"マイクを入れる";
+  const mic='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v3m-3 0h6"/></svg>';
+  return '<button type="button" data-action="ear-toggle" class="usapon-ear" aria-pressed="'+earOn+
+      '" aria-label="'+title+'" title="'+title+'">'+mic+
+      (earListening?'<i aria-hidden="true"></i><span aria-hidden="true">きいてるよ</span>':earOn?'<span aria-hidden="true">じゅんび中</span>':"")+'</button>';
+}
+window.addEventListener("usaponroommessage",({detail})=>{
+  if(!detail||!window.usaponRoom?.active())return;
+  if(detail.event==="ready"){earRoomShown=null;if(page==="home")render();else earPageState();return;}
+  if(detail.event==="ohagiInbox"){
+    const n=detail.data?.unread; if(!Number.isInteger(n)||n<0||n===ohagiUnread)return;
+    ohagiUnread=n; const phone=document.querySelector('[data-action="ohagi-phone"]');
+    if(phone){phone.querySelector(".ohagi-count")?.remove(); phone.insertAdjacentHTML("beforeend",ohagiBadge());}
+    return;
+  }
+  if(detail.event==="watchPttState"){
+    watchPttOn=detail.data?.enabled===true;watchPttPhase=String(detail.data?.phase||"off");
+    if(!watchPttOn||watchPttPhase==="listening"){
+      watchPttMeter=0;watchPttPreview="";clearTimeout(watchPttPreviewTimer);
+    }
+earShowFeedback();return;
+  }
+  if(watchPttOn&&page==="home"&&!decorating){
+    if(detail.event==="watchPttMeter"&&watchPttPhase==="listening"){
+      const level=detail.data?.level;
+      if(Number.isInteger(level)&&level>=0&&level<=3)watchPttMeter=level;
+      earShowFeedback();return;
+    }
+    if(detail.event==="watchPttTranscript"&&(typeof detail.data?.text==="string"||typeof detail.data?.kana==="string")){
+      const rawText=typeof detail.data?.text==="string"?detail.data.text:"";
+      const rawKana=typeof detail.data?.kana==="string"?detail.data.kana:"";
+      watchPttPreview=rawText.slice(0,96);
+      clearTimeout(watchPttPreviewTimer);
+      watchPttPreviewTimer=setTimeout(()=>{watchPttPreview="";earShowFeedback();},3000);
+      earShowFeedback();hearMyCharacter(watchPttPreview,rawKana);return;
+    }
+    if(detail.event==="watchPttCommand"&&Date.now()>=myCallUntil&&watchPttPhase==="heard"&&!document.querySelector("dialog[open]")){
+      const code=detail.data?.code;
+      if(code===2||code===3)runEarReaction(code,0);
+      return;
+    }
+  }
+  if((detail.event==="earMeter"||detail.event==="earTranscript")&&earListening&&page==="home"&&!decorating){
+    let rawKana="";
+    if(detail.event==="earMeter"){
+      const level=detail.data?.level;
+      if(Number.isInteger(level)&&level>=0&&level<=3)earMeter=level;
+    }else if(typeof detail.data?.text==="string"||typeof detail.data?.kana==="string"){
+      const rawText=typeof detail.data?.text==="string"?detail.data.text:"";
+      rawKana=typeof detail.data?.kana==="string"?detail.data.kana:"";
+      earPreview=rawText.slice(0,96);
+      clearTimeout(earPreviewTimer);
+      if(earPreview)earPreviewTimer=setTimeout(()=>{earPreview="";earShowFeedback();},3500);
+    }
+    earShowFeedback();
+    if(detail.event==="earTranscript")hearMyCharacter(earPreview,rawKana);
+    return;
+  }
+  if(detail.event==="earState"){
+    earOn=detail.data?.enabled===true;earListening=detail.data?.listening===true;
+    if(!earListening){earMeter=0;earPreview="";clearTimeout(earPreviewTimer);}
+    if(page==="home"){
+      const ear=document.querySelector(".usapon-ear");
+      if(ear)ear.outerHTML=earMarkup();
+      earShowFeedback();
+    }
+    if(detail.data?.state==="unavailable"&&byId("announcer"))byId("announcer").textContent="マイクを使えなかったよ。";
+    return;
+  }
+  if(detail.event!=="earCommand"||!earListening||page!=="home"||decorating||document.querySelector("dialog[open]")||Date.now()<myCallUntil)return;
+  const code=detail.data?.code,actor=detail.data?.actor;
+  if(code===4){
+    if(actor===2)earActor="deer";
+    if(actor!==1&&selectedCharacter()==="deer")startDeerMotion("wave");
+    return;
+  }
+  if(![1,2,3].includes(code))return;
+  runEarReaction(code,actor);
+});
+// マイキャラの名前は聞き取った文字・読み仮名から探す。同じ声から届く別のキャラへの合図は、少しのあいだ受け取らない
+let myCallUntil=0,myCallAction="",myMotion=null,myMotionTimer=0;
+function clearMyMotion(rerender=true){
+  if(myMotionTimer){clearTimeout(myMotionTimer);myMotionTimer=0;}
+  const had=Boolean(myMotion);
+  myMotion=null;
+  if(rerender&&had&&page==="home")render();
+}
+function startMyMotion(id,slot,ms){
+  clearMyMotion(false);
+  clearTimeout(earTimer);earAnimation?.cancel();earAnimation=null;
+  clearTimeout(deerMotionTimer);deerMotion="";
+  earActor=id;
+  earBubble=slot==="wave"?"バイバ〜イ！":"";
+  myMotion={id,slot,until:Date.now()+ms};
+  render();
+  myMotionTimer=setTimeout(()=>{
+    if(!myMotion||myMotion.id!==id||myMotion.slot!==slot)return;
+    myMotion=null;earBubble="";myMotionTimer=0;
+    if(page==="home")render();
+  },ms);
+}
+function hearMyCharacter(words,kana=""){
+  if((!words&&!kana)||document.querySelector("dialog[open]"))return;
+  const residents=[baseCharacter(),canSwitchRoom()?partnerCharacter():"",state.settings.mainCharacter];
+  const call=myCharacter.heard(words,myCharacters().filter(item=>residents.includes(item.id)),kana);
+  if(!call)return;
+  const action=call.action||"greet";
+  if(Date.now()<myCallUntil&&(myCallAction==="dance"||(myCallAction==="wave"&&action!=="dance")||action==="greet"))return;
+  myCallUntil=Date.now()+2000;myCallAction=action;
+  earActor=call.id;
+  const mine=myCharacterById(call.id);
+  if(action==="dance"&&mine?.slots?.dance){
+    startMyMotion(call.id,"dance",3600);
+    return;
+  }
+  if(action==="wave"&&mine?.slots?.wave){
+    startMyMotion(call.id,"wave",2600);
+    return;
+  }
+  cheer();
+  runEarReaction(action==="dance"?3:0,0);
+}
+function runEarReaction(code,watchActor){
+  earAnimation?.cancel();earAnimation=null;
+  clearTimeout(earTimer);
+  clearTimeout(deerMotionTimer);deerMotion="";
+  clearMyMotion(false);
+  if(code===1||code===2)earActor=code===2?"deer":"mikke";
+  else if(watchActor===1||watchActor===2)earActor=watchActor===2?"deer":"mikke";
+  else if(!["mikke","deer"].includes(selectedCharacter())&&!myCharacterById(selectedCharacter()))earActor="mikke";
+  if(code===3&&selectedCharacter()==="deer"){startDeerMotion("dance");return;}
+  const replyMs=3000;
+  earBubble=code===3?"":"なあに？";
+  if(earActor==="deer"){
+    clearTimeout(deerAwakeTimeout);
+    deerAwakeUntil=Date.now()+(code===3?1600:replyMs);
+  }
+  render();
+  const sprite=byId("main").querySelector(".mascot .mikke-sprite");
+  if(sprite?.animate&&!matchMedia("(prefers-reduced-motion: reduce)").matches){
+    const k=code===3?[
+      {transform:"translateY(0) rotate(0)"},{transform:"translateY(3px) rotate(-9deg) scaleY(.96)"},
+      {transform:"translateY(3px) rotate(9deg) scaleY(.96)"},{transform:"translateY(3px) rotate(-9deg) scaleY(.96)"},
+      {transform:"translateY(3px) rotate(9deg) scaleY(.96)"},{transform:"translateY(0) rotate(0)"}
+    ]:[{transform:"translateY(0)"},{transform:"translateY(-12px)",offset:.4},{transform:"translateY(0)"}];
+    earAnimation=sprite.animate(k,{duration:code===3?1500:470,iterations:1,easing:"ease-in-out"});
+  }
+  if(code===3)window.hakoniwaMode?.dance();else window.hakoniwaMode?.poked();
+  earTimer=setTimeout(()=>{
+    earBubble="";earAnimation=null;
+    if(earActor==="deer")deerAwakeUntil=0;
+    if(page==="home")render();
+  },code===3?1560:replyMs);
+}
 function render() {
   const inSession = sessionActive(page);
   const app = document.querySelector(".app");
   app.classList.toggle("is-session", inSession);
   app.classList.toggle("is-home", page === "home");
+  const swipeClass = canSwitchRoom() ? " can-swipe" : "";
+  const ribbonLabel = canSwitchRoom()
+    ? "お名前とおへやの設定（下にスライドでおへや切り替え）"
+    : "お名前とおへやの設定";
   byId("header").hidden = inSession || page === "shop";
-  byId("header").innerHTML = page === "shop" ? "" : decorating ? decorToolbar() : `<div class="brand">${button("open-settings", mikkeProfileAvatar.image(state.settings.avatar), `brand-medallion${state.settings.kinakoUnlocked ? " can-swipe" : ""}`, mikkeProfileAvatar.valid(state.settings.avatar) ? "" : "ribbon", `aria-label="お名前とおへやの設定${state.settings.kinakoUnlocked ? "（下にスライドで、おはぎモードの切り替え）" : ""}"`)}${page === "home" ? "" : escape(roomName())}</div>
-    ${button("login-open", "", "login-trigger", "gift", 'aria-label="ログインボーナス" title="ログインボーナス"')}${button("navigate", `<strong id="total">${pointBalance()}</strong> pt`, "points", "star", 'data-page="shop" aria-label="ポイント交換所を開く"')}`;
+  byId("header").innerHTML = page === "shop" ? "" : decorating ? playMode.bar() : `<div class="brand">${button("open-settings", mikkeProfileAvatar.image(state.settings.avatar), `brand-medallion${swipeClass}`, mikkeProfileAvatar.valid(state.settings.avatar) ? "" : "ribbon", `aria-label="${ribbonLabel}"`)}${page === "home" ? "" : escape(roomName())}</div>
+    ${button("notice-open", hasUnreadNotice() ? '<i class="notice-dot" aria-hidden="true"></i>' : "", "notice-trigger", "bell", 'aria-label="おしらせ" title="おしらせ"')}${phoneShown() ? '<button type="button" data-action="ohagi-phone" class="usapon-ear" aria-label="おはぎに電話" title="おはぎに電話"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.5h3l1.5 4-2 1.6a12 12 0 0 0 5.9 5.9l1.6-2 4 1.5v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.5 5.7a2 2 0 0 1 2-2.2z"/></svg>' + ohagiBadge() + '</button>' : ""}${earMarkup()}${button("navigate", `<strong id="total">${pointBalance()}</strong> pt`, `points${loginClaimed(Date.now()) ? "" : " has-bonus"}`, "star", 'data-page="shop" aria-label="ポイント交換所を開く"')}`;
+  if(page==="home"&&!decorating&&window.usaponRoom?.active()){
+    byId("header").insertAdjacentHTML("beforeend",'<div class="ear-feedback" hidden><span class="ear-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="ear-preview-text" role="status"></span></div>');
+    earShowFeedback();
+  }
   const nav = byId("nav");
   document.documentElement.dataset.theme = roomTheme();
-  // 受験生モードの間は、下のメニューの「おやすみ」を「受験」に入れ替える（ねる・起きる時間は受験のページに入る）
+  // 受験生モードの間は、下のメニューの「あそぶ」を「受験」に入れ替える（ねる・起きる時間は、ふだんは記録、受験の間は受験のページに入る）
   const juken = Boolean(state.settings.jukenMode && globalThis.jukenMode);
-  if (juken && page === "sleep") page = "juken";
-  if (!juken && page === "juken") page = "sleep";
-  const tabs = agentMenu() ? [menus[0], menus[1], ["chat", "チャット", "chat"], menus[2], menus[4]]
-    : menus.map(item => juken && item[0] === "sleep" ? ["juken", "受験", "book"] : item);
+  if (page === "sleep") page = "records";      // 前の「おやすみ」ページは、記録へ
+  if (juken && page === "play") page = "juken";
+  if (!juken && page === "juken") page = "play";
+  const tabs = menus.map(item => juken && item[0] === "play" ? ["juken", "受験", "book"] : item);
   nav.innerHTML = tabs.map(([id, label, symbol]) => {
-    if (id === "chat") return `<button type="button" class="agent-chat-tab" data-k="talk" aria-haspopup="dialog">${icon(symbol)}<span>${label}</span></button>`;
     const current = id === page ? ' aria-current="page"' : "";
     const active = sessionActive(id) ? ' data-in-progress aria-description="実行中"' : "";
     return button("navigate", `<span>${label}</span>`, "", symbol, `data-page="${id}"${current}${active}`);
   }).join("");
   byId("main").innerHTML = `<p id="storage-warning" role="status" class="hint" ${storageAvailable ? "hidden" : ""}>端末に保存できません。この画面を閉じると記録が消えます。</p>` +
-    renderRoutineReminder(Date.now()) + ({ home: renderHome, timer: renderTimer, routine: renderRoutine, sleep: renderSleep, juken: () => globalThis.jukenMode.render(), records: renderRecords, shop: renderShop })[page]();
+    renderRoutineReminder(Date.now()) + ({ home: renderHome, timer: renderTimer, routine: renderRoutine, play: () => playMode.render(), juken: () => globalThis.jukenMode.render(), records: renderRecords, shop: renderShop })[page]();
   if (page === "home" || page === "shop") shopColors.apply(byId("main"), roomAccent());
   updateClocks(Date.now());
   updateRoom(Date.now());
   applyRoomView();
   positionGuide();
-  globalThis.kinakoMode?.afterRender(page);
   requestAnimationFrame(placeBubble);
   roomDepth();
+  earPageState();
+  syncNativeTimerNotice();
   hakoniwaMode.sync();
+  myCharacter.syncAnimations();
+}
+function roomSendBarMarkup() {
+  if (!roomSendPrompt || decorating || !window.usaponRoom?.active()) return "";
+  const slot = activeRoomSlot();
+  if (roomSendPrompt !== slot) return "";
+  const label = escape(roomName(slot));
+  return `<div class="room-send-bar" data-room-send-bar>
+    ${button("send-room-watch", roomSending ? "時計に送信中…" : `${label}を時計に送る`, "primary", "", roomSending ? "disabled" : "")}
+    ${iconButton("dismiss-room-send", "閉じる", "close")}
+  </div>`;
 }
 function renderHome() {
   const active = state.presetRun || state.stopwatch;
   const furniture = displayedGoods("room");
   const seated = !hakoniwaMode.active() && selectedCharacter() === "girl" && furniture.some(item => item.id === "star-cushion");
-  const message = greeting || (active ? "いっしょに、もうひとがんばり。" :
+  const message = earBubble || greeting || (active ? "いっしょに、もうひとがんばり。" :
     lastFocus() ? "おかえり。今日のがんばり、見てたよ！" :
       state.settings.name ? `${escape(state.settings.name)}さん、いっしょにやってみる？` : "いっしょに、ちょっとだけやってみる？");
   const theme = roomTheme();
   const accent = roomAccent();
   const tableAsset = accent === "original" ? undefined : "assets/room-table-" + accent + ".png";
+  const counting = state.presetRun ? state.presetRun.paused==null : state.stopwatch?.since!=null;
+  const motion = selectedCharacter()==="deer"&&!decorating ? (deerMotion || (counting?"roll":"idle")) : "";
   return `<section class="room" id="room" data-theme="${theme}" data-accent="${accent}" data-light="${roomLight(Date.now())}">
+    ${roomSendBarMarkup()}
     <div class="scene-title">${icon("ribbon")}<h1>${escape(roomName())}</h1><p>きょうも、いっしょに。</p></div>
     <div class="bubble" id="greeting">${message}</div>
     <div class="room-art ${decorating ? "is-decorating" : ""}">
-      ${roomLayers.filter(layer => state.settings.layers.includes(layer.id)).map(layer =>
+      ${roomLayers.filter(layer => activeRoom().layers.includes(layer.id)).map(layer =>
         furnitureLayer(layer, `room-layer room-${layer.id}`, layer.id === "table" ? tableAsset : undefined)).join("")}
-      <button type="button" class="mascot${cheering ? " celebrate" : ""}${Date.now() < deerAwakeUntil ? " deer-awake" : ""}${seated ? " is-seated" : ""}" data-action="greet" aria-label="${escape(mascotName())}に話しかける">${mikke(characterNames[selectedCharacter()], false, seated)}</button>
+      <button type="button" class="mascot${cheering ? " celebrate" : ""}${Date.now() < deerAwakeUntil ? " deer-awake" : ""}${seated ? " is-seated" : ""}" data-action="greet" aria-label="${escape(mascotName())}に話しかける">${mikke(escape(characterName(selectedCharacter())), false, seated, motion)}</button>
       ${furniture.map(item => furnitureLayer(item, `room-decoration room-good-${item.id}`)).join("")}
+      ${playMode.toys()}
     </div>
-    ${decorating ? iconButton("flip-furniture", "左右反転", "flip", `id="flip-furniture" title="左右反転"${selectedFurniture ? "" : " hidden"}`) : ""}
+    ${decorating ? iconButton("flip-furniture", "左右反転", "flip", `id="flip-furniture" title="左右反転"${selectedFurniture ? "" : " hidden"}`) : ""}${playMode.sheet()}
     </section>`;
-}
-function decorToolbar() {
-  const owned = goods.filter(item => item.group === "room" && state.shop.owned.includes(item.id));
-  return `<details class="decor-options">
-    <summary class="icon-button" aria-label="家具の表示" title="家具の表示">${icon("layers")}</summary>
-    <div class="card decor-items">
-      <div class="actions">${[...roomLayers, ...owned].map(item => {
-        const visible = item.group ? state.shop.displayed.includes(item.id) : state.settings.layers.includes(item.id);
-        return button("decor-item", item.title, "plain", "", `aria-pressed="${visible}" data-id="${item.id}"`);
-      }).join("")}</div>
-    </div></details>
-    ${iconButton("finish-decor", "模様替えを終了", "close", 'title="模様替えを終了"')}`;
 }
 function renderTimer() {
   const run = state.presetRun;
@@ -1446,7 +1973,7 @@ function renderTimer() {
       : "";
     return `<section class="card session-view" aria-labelledby="session-title">
       <header class="session-heading"><p class="session-status">${icon(resting ? "moon" : "timer")}${status}</p><h1 id="session-title">${title}</h1></header>
-      <div class="session-clock">${dial("dial", "timer-value", label)}</div>
+      <div class="session-clock">${dial("dial", "timer-value", label)}${running&&selectedCharacter()==="deer"?deerMotionMarkup("roll","鹿の子",true):""}</div>
       <div class="session-footer"><div class="actions">${controls}</div>${reached ? '<small id="focus-bonus" class="hint"></small>' : ""}${next}${resting ? "" : timerBgmStrip()}</div>
     </section>`;
   }
@@ -1511,6 +2038,7 @@ function setBgmChoice(changes) {
 }
 
 function syncSessionBgm({ retry = false } = {}) {
+  syncNativeTimerNotice();
   const playback = timerBgm.playback();
   if (playback?.kind === "preview") return;
   const run = state.routineRun;
@@ -1850,8 +2378,6 @@ function renderRoutineAgenda(run, upcoming) {
   </details>`;
 }
 
-function watchEntry(){return !usaponRoom.active() && globalThis.isSecureContext && navigator.bluetooth?.requestDevice && navigator.locks?.request && crypto.randomUUID
-      ? '<button id="watch-open" type="button" class="secondary">おはぎ時計に入れる</button>' : "";}
 function renderRoutine() {
   const run = state.routineRun;
   if (run) {
@@ -1923,23 +2449,21 @@ function renderRoutine() {
     <div class="actions routine-actions routine-start-row">${button("start-routine", firstVideo?.url ? "動画を開いて始める" : firstVideo ? "動画を見て始める" : "今すぐ始める", "primary", "play", `data-id="${escape(routine.id)}"`)}${routineMusicButton(routine)}</div></section>
     ${catalogBar("routine")}</div>`;
 }
-function renderSleep() {
-  const bed = state.records.filter(entry => entry.type === "bed").at(-1);
-  const wake = state.records.filter(entry => entry.type === "wake").at(-1);
-  return banner("おやすみ", "ねる時間と起きる時間", "sleepy") + `<div class="stack">${sleepCards()}</div>`;
-}
+// 「おやすみ」を押してから「おはよう」までは、記録のページで寝ている（押し忘れは14時間まで）
+const asleep = () => { const last = state.records.filter(entry => entry.type === "bed" || entry.type === "wake").at(-1); return last?.type === "bed" && Date.now() - last.at < 14 * 60 * minute; };
 function sleepCards() {
   const bed = state.records.filter(entry => entry.type === "bed").at(-1);
   const wake = state.records.filter(entry => entry.type === "wake").at(-1);
   return `
+    <section class="card"><h2>おやすみ・おはよう</h2>
+    <div class="actions">${button("sleep-log", "おやすみ", "primary", "moon", 'data-id="bed"')}${button("sleep-log", "おはよう", "secondary", "sun", 'data-id="wake"')}</div>
+    <div class="numbers sleep-numbers">
+    <div><small>最後のおやすみ</small><strong>${timeLabel(bed?.at)}</strong>${bed ? `<small>${dateLabel(bed.at).split(" ")[0]}</small>` : ""}</div>
+    <div><small>最後のおはよう</small><strong>${timeLabel(wake?.at)}</strong>${wake ? `<small>${dateLabel(wake.at).split(" ")[0]}</small>` : ""}</div></div></section>
     <section class="card"><h2>目標時刻</h2><form class="goal-form" data-form="sleep">
     <div class="numbers"><label>ねる時間<input type="time" name="bed" value="${escape(state.sleep.bed)}" required></label>
     <label>起きる時間<input type="time" name="wake" value="${escape(state.sleep.wake)}" required></label></div>
-    <button type="submit" class="secondary">目標を保存</button></form></section>
-    <section class="card"><h2>手動で記録</h2><div class="numbers sleep-numbers">
-    <div><small>最後のおやすみ</small><strong>${timeLabel(bed?.at)}</strong>${bed ? `<small>${dateLabel(bed.at).split(" ")[0]}</small>` : ""}</div>
-    <div><small>最後のおはよう</small><strong>${timeLabel(wake?.at)}</strong>${wake ? `<small>${dateLabel(wake.at).split(" ")[0]}</small>` : ""}</div></div>
-    <div class="actions">${button("sleep-log", "おやすみ", "primary", "moon", 'data-id="bed"')}${button("sleep-log", "おはよう", "secondary", "sun", 'data-id="wake"')}</div></section>`;
+    <button type="submit" class="secondary">目標を保存</button></form></section>`;
 }
 const types = {
   focus: { icon: "timer", style: "gold", label: "集中" },
@@ -2152,10 +2676,7 @@ function renderRecords() {
   const date = dateKey(Date.now());
   const todayMinutes = Math.floor(focus.filter(item => dateKey(item.at) === date).reduce((sum, item) => sum + item.duration, 0) / minute);
   const entries = state.records.slice().sort((a, b) => b.at - a.at);
-  return banner("記録", "ミッケと過ごした時間") + `<div class="stack">
-    ${agentMenu() ? `<section class="card records-extra"><div class="actions">${state.settings.jukenMode && globalThis.jukenMode
-      ? button("navigate", "受験", "secondary", "book", 'data-page="juken"')
-      : button("navigate", "寝る時間", "secondary", "moon", 'data-page="sleep"')}</div></section>` : ""}
+  return banner("記録", "ミッケと過ごした時間", asleep() ? "sleepy" : "") + `<div class="stack">${state.settings.jukenMode && globalThis.jukenMode ? "" : sleepCards()}
     <section class="card numbers">
       <div><small>集めたポイント</small><strong>${pointTotal()} <small>pt</small></strong></div>
       <div><small>今日の集中</small><strong>${todayMinutes} <small>分</small></strong></div>
@@ -2183,6 +2704,30 @@ function shopTab(type, id, label, selected, panel, symbol = "") {
   return button(`shop-${type}`, label, "shop-tab", symbol,
     `role="tab" id="shop-${type}-${id}" aria-selected="${selected}" aria-controls="${panel}" tabindex="${selected ? 0 : -1}" data-id="${id}"`);
 }
+function shopLoginBanner() {
+  const now = Date.now();
+  const claimed = loginClaimed(now);
+  const count = state.records.filter(item => item.type === "login-bonus").length;
+  const filled = claimed && count ? (count - 1) % loginCardDays + 1 : count % loginCardDays;
+  const next = Math.min(loginCardDays, filled + (claimed ? 0 : 1));
+  const nextPts = loginPointsForDay(next);
+  const sub = claimed
+    ? `${filled}/${loginCardDays}日め 受取済み · 7日めは＋${loginWeekPoints} pt`
+    : (next === loginCardDays
+      ? `7日めごほうび！ ＋${loginWeekPoints} pt もらえるよ`
+      : `${next}/${loginCardDays}日め · 7日めは＋${loginWeekPoints} pt ごほうび`);
+  return `<section class="card shop-login-banner${claimed ? "" : " is-claimable"}">
+    <div class="shop-login-copy">
+      <strong>${claimed ? "きょうのスタンプ済み ✨" : "きょうのスタンプ"}</strong>
+      <small>${sub}</small>
+    </div>
+    <div class="shop-login-actions">
+      ${claimed
+        ? button("login-open", "カード", "plain", "gift")
+        : button("login-claim", `＋${nextPts} pt`, "primary", "gift") + button("login-open", "カード", "plain")}
+    </div>
+  </section>`;
+}
 function renderShop() {
   const balance = pointBalance();
   const group = shopGroups[shopGroup];
@@ -2193,6 +2738,7 @@ function renderShop() {
       <h1>ポイント交換所</h1>
       <p class="shop-balance reward-points"><span class="sr-only">使えるポイント</span>${icon("star")} <strong id="total">${balance}</strong> pt</p>
     </header>
+    ${shopLoginBanner()}
     <div class="shop-tabs shop-mode-tabs" role="tablist" aria-label="交換の種類">
       ${Object.entries(shopGroups).map(([id, item]) =>
         shopTab("group", id, item.label, shopGroup === id, "shop-mode-panel", id === "outfit" ? "ribbon" : "home")).join("")}
@@ -2205,7 +2751,7 @@ function renderShop() {
     <section class="shop-grid" id="shop-category-panel" role="tabpanel" aria-labelledby="shop-category-${category}">
       ${[...goods, ...hakoGoods].filter(item => item.group === shopGroup && item.category === category).map(item => {
         const hako = item.group === "hako", owned = hako ? hakoniwaMode.has(item.part) : state.shop.owned.includes(item.id);
-        const equipped = hako ? hakoniwaMode.shows(item.part) : state.shop.displayed.includes(item.id);
+        const equipped = hako ? hakoniwaMode.shows(item.part) : item.group === "room" ? activeRoom().displayed.includes(item.id) : state.shop.displayed.includes(item.id);
         const control = owned ? button("toggle-good", item.group !== "outfit" ? (equipped ? "しまう" : "飾る") : (equipped ? "はずす" : "つける"), "secondary", "", `data-id="${item.id}"`) :
           button("redeem-good", balance >= item.price ? "交換する" : `あと ${item.price - balance} pt`, "primary shop-buy", "",
             `data-id="${item.id}" aria-label="${item.title}を交換する" ${balance < item.price ? "disabled" : ""}`);
@@ -2236,6 +2782,16 @@ function changeGood(id, redeem) {
     byId("announcer").textContent = `${item.title}と交換しました。`;
   } else if (!owned && item.group !== "hako") return;
   if (item.group === "hako") { hakoniwaMode.toggleExtra(item.part, redeem || undefined); return; }
+  if (item.group === "room") {
+    const cur = activeRoom();
+    if (!redeem && cur.displayed.includes(id)) {
+      cur.displayed = cur.displayed.filter(displayed => displayed !== id);
+    } else if (!cur.displayed.includes(id)) {
+      cur.displayed.push(id);
+    }
+    mirrorActiveRoom();
+    return;
+  }
   if (!redeem && state.shop.displayed.includes(id)) {
     state.shop.displayed = state.shop.displayed.filter(displayed => displayed !== id);
   } else {
@@ -2700,7 +3256,8 @@ const guideSteps = [
   ["home", "おへや", '#nav [data-page="home"]', "つつくと、にっこり跳ねます。部屋は時間帯で明るさが変わります。"],
   ["timer", "タイマー", '#nav [data-page="timer"]', `「5分だけ」を選んでスタート。集中が終わると${activityPoints}ポイント。長さの変更やストップウォッチも使えます。`],
   ["routine", "ルーティン", '#nav [data-page="routine"]', "行動を順番に登録できます。動画を1本登録すると、設定時刻のお知らせから動画を見て始められます。"],
-  ["moon", "おやすみ", '#nav [data-page="sleep"]', "寝る時間と起きる時間の目標を決め、「おやすみ」「おはよう」で実際の時刻を記録できます。"],
+  ["play", "あそぶ", '#nav :is([data-page="play"], [data-page="juken"])', "もようがえ・おかいもの・ミニゲームは、ここから。お部屋の左下の「もようがえ」からも、家具を並べられます。"],
+  ["moon", "おやすみ", '#nav [data-page="records"]', "記録のページの一番上の「おやすみ」「おはよう」で、時刻を記録できます。その下で、寝る時間と起きる時間の目標も決められます。"],
   ["records", "記録", '#nav [data-page="records"]', "集中・ルーティン・おやすみの記録を見返せます。"],
   ["star", "ポイント交換所", "#header .points", "ためたポイントで、部屋に飾る家具や着せ替えと交換できます。"],
 ];
@@ -2755,12 +3312,800 @@ document.addEventListener("click", event => {
   form.querySelector("[data-avatar-note]").hidden = true;
   setAvatarPreview(form, avatarChoice);
 });
+let settingsDraft = null;
+function captureSettingsDraft() {
+  const form = byId("editor").querySelector('[data-form="names"][data-step="settings"]');
+  if (!form) return;
+  const data = new FormData(form);
+  const themeEl = form.elements["room-theme"];
+  settingsDraft = {
+    slot: form.dataset.roomSlot === "deer" ? "deer" : "koron",
+    mascotName: data.has("mascot-name") ? String(data.get("mascot-name")) : state.settings.mascot,
+    profileName: data.has("profile-name") ? String(data.get("profile-name")) : state.settings.name,
+    avatar: avatarChoice ? avatarChoice.value : (mikkeProfileAvatar.valid(state.settings.avatar) ? state.settings.avatar : ""),
+    roomName: data.has("room-name") ? String(data.get("room-name")) : activeRoom().room,
+    roomTheme: data.has("room-theme") ? String(data.get("room-theme")) : roomTheme(),
+    roomThemeExplicit: themeEl?.dataset.explicit === "true",
+    roomAccent: data.has("room-accent") ? String(data.get("room-accent")) : roomAccentChoice(),
+    characterCount: data.get("character-count") === "2" ? "2" : "1",
+    character: data.has("character") ? String(data.get("character")) : state.settings.mainCharacter,
+    partner: data.has("partner") ? String(data.get("partner")) : partnerCharacter(),
+    layers: data.getAll("room-layer"),
+    jukenMode: form.elements["juken-mode"] ? form.elements["juken-mode"].checked : Boolean(state.settings.jukenMode),
+  };
+}
+function settingsIsUsingMyCharacter(slot, mainId, partnerId, count) {
+  const shownId = slot === "deer" && count === "2" && partnerId ? partnerId : mainId;
+  return Boolean(myCharacterById(shownId));
+}
+function updateMascotMyHint(form) {
+  const hint = form?.querySelector("[data-mascot-my-hint]");
+  if (!hint) return;
+  const slot = form.dataset.roomSlot === "deer" ? "deer" : "koron";
+  const count = form.elements["character-count"]?.value === "2" || form.querySelector('[name="character-count"]:checked')?.value === "2" ? "2" : "1";
+  const mainId = form.elements.character?.value || "";
+  const partnerId = form.elements.partner?.value || "";
+  hint.hidden = !settingsIsUsingMyCharacter(slot, mainId, partnerId, count);
+}
+function characterFields(draft = null) {
+  const partner = draft ? (draft.characterCount === "2" ? draft.partner : "") : partnerCharacter();
+  const main = draft ? draft.character : (activeRoomSlot() === "deer" ? state.settings.mainCharacter : baseCharacter());
+  const available = availableCharacters();
+  const chosenMain = available.includes(main) ? main : available[0] || "mikke";
+  const chosenPartner = available.includes(partner) ? partner : (available.find(id => id !== chosenMain) || chosenMain);
+  const options = chosen => available.map(id =>
+    `<option value="${id}" ${chosen === id ? "selected" : ""}>${escape(characterName(id))}${myCharacterById(id) ? "（マイキャラ）" : ""}</option>`).join("");
+  const isPair = draft ? draft.characterCount === "2" : Boolean(partnerCharacter());
+  const rows = myCharacters().map(item => {
+    const src = myCharacter.thumbUrl(item);
+    return `<div class="my-row">
+      <div class="my-thumb">${src ? `<img src="${escape(src)}" alt="">` : "<span>―</span>"}</div>
+      <div class="my-row-meta">
+        <strong>${escape(item.name)}</strong>
+        <span class="my-badge${item.mode === "pack" ? " pack" : ""}">${escape(myCharacter.badge(item))}</span>
+      </div>
+      ${button("my-character-edit", "なおす", "secondary sm", "", `data-id="${item.id}"`)}
+    </div>`;
+  }).join("");
+  return `<fieldset><legend>キャラクター</legend>
+    <div class="my-seg" role="group" aria-label="人数">
+      <label class="my-seg-item"><input type="radio" name="character-count" value="1" ${isPair ? "" : "checked"}><span>ひとり</span></label>
+      <label class="my-seg-item"><input type="radio" name="character-count" value="2" ${isPair ? "checked" : ""}><span>ふたり（2部屋）</span></label>
+    </div>
+    <label>ひとり目<select name="character">${options(chosenMain)}</select></label>
+    <label data-partner-field ${isPair ? "" : "hidden"}>ふたり目<select name="partner">${options(chosenPartner)}</select></label>
+    <div class="my-character-list">${rows}
+    ${myCharacters().length < myCharacter.limit ? button("my-character-add", "＋ マイキャラを追加", "primary") : ""}</div></fieldset>`;
+}
+
+let myDraft;
+function revokeMyDraftUrls() {
+  if (!myDraft?.urls) return;
+  for (const u of myDraft.urls.values()) {
+    if (typeof u === "string" && u.startsWith("blob:")) {
+      try { URL.revokeObjectURL(u); } catch {}
+    }
+  }
+  myDraft.urls.clear();
+  myCharacter.clearDraftUrls();
+}
+function clearMyDraft() {
+  revokeMyDraftUrls();
+  myDraft = undefined;
+}
+function rebuildDraftUrls() {
+  if (!myDraft) return;
+  for (const u of myDraft.urls.values()) {
+    if (typeof u === "string" && u.startsWith("blob:")) {
+      try { URL.revokeObjectURL(u); } catch {}
+    }
+  }
+  const map = new Map();
+  const a = myDraft.assets;
+  for (const slot of myCharacter.staticSlots) {
+    if (a[slot] instanceof Blob) map.set(slot, URL.createObjectURL(a[slot]));
+  }
+  for (const slot of myCharacter.animSlots) {
+    const val = a[slot];
+    if (!val) continue;
+    if (val.kind === "animated" && val.blob instanceof Blob) {
+      map.set(`${slot}/anim`, URL.createObjectURL(val.blob));
+    } else if (val.kind === "frames" && Array.isArray(val.blobs)) {
+      val.blobs.forEach((b, idx) => {
+        if (b instanceof Blob) map.set(`${slot}/${idx}`, URL.createObjectURL(b));
+      });
+    }
+  }
+  myDraft.urls = map;
+  myCharacter.setDraftUrls(map);
+}
+function draftMetaSlots(draft) {
+  const s = { still: Boolean(draft.assets.still), happy: Boolean(draft.assets.happy), blink: Boolean(draft.assets.blink), sleep: Boolean(draft.assets.sleep), idle: null, dance: null, wave: null };
+  for (const slot of myCharacter.animSlots) {
+    const val = draft.assets[slot];
+    if (!val) continue;
+    if (val.kind === "animated" && val.blob) s[slot] = { kind: "animated" };
+    else if (val.kind === "frames" && val.blobs?.length) s[slot] = { kind: "frames", count: val.blobs.length, ...(val.fps ? { fps: val.fps } : {}) };
+  }
+  return s;
+}
+function draftSpriteItem(draft) {
+  return {
+    id: draft.item.id || "",
+    name: draft.item.name,
+    call: draft.item.call,
+    mode: draft.tab,
+    move: draft.item.move,
+    scale: draft.item.scale,
+    fps: draft.item.fps,
+    ratio: draft.item.ratio,
+    frame: draft.item.frame,
+    thumb: draft.item.thumb,
+    slots: draftMetaSlots(draft),
+  };
+}
+function draftSlotStatus(draft, slot) {
+  if (myCharacter.staticSlots.includes(slot)) {
+    if (!draft.assets[slot]) return "";
+    if (draft.gridLabels?.[slot]) return draft.gridLabels[slot];
+    return "1枚";
+  }
+  const val = draft.assets[slot];
+  if (!val) return "";
+  if (val.kind === "animated") return "アニメ";
+  if (val.kind === "frames") {
+    if (draft.gridLabels?.[slot]) return draft.gridLabels[slot];
+    return val.blobs.length === 1 ? "1枚" : `${val.blobs.length}コマ`;
+  }
+  return "";
+}
+function hasMultipleDraftSlots(draft) {
+  const s = draftMetaSlots(draft);
+  let n = 0;
+  for (const k of [...myCharacter.staticSlots, ...myCharacter.animSlots]) if (s[k]) n++;
+  return n >= 2;
+}
+function applyGridExtra(draft, mode) {
+  if (!draft.gridExtraBlob) return;
+  draft.gridExtraMode = mode;
+  draft.gridLabels = { still: "左上", happy: "右上", blink: "左下" };
+  if (draft.assets.sleep === draft.gridExtraBlob) draft.assets.sleep = null;
+  if (draft.assets.dance?.fromGrid) draft.assets.dance = null;
+  if (mode === "sleep") {
+    draft.assets.sleep = draft.gridExtraBlob;
+    draft.gridLabels.sleep = "右下";
+  } else if (mode === "dance") {
+    draft.assets.dance = { kind: "frames", blobs: [draft.gridExtraBlob], fromGrid: true };
+    draft.gridLabels.dance = "右下";
+  }
+  rebuildDraftUrls();
+}
+async function myCharacterEditor(id = "") {
+  const token = Symbol("my-editor");
+  clearMyDraft();
+  const saved = myCharacterById(id);
+  const draft = {
+    token,
+    tab: saved ? (saved.mode === "pack" ? "pack" : "simple") : "simple",
+    item: saved
+      ? { id: saved.id, name: saved.name, call: saved.call || "", move: saved.move || "puni", scale: myCharacter.clampScale(saved.scale), fps: myCharacter.clampFps(saved.fps), ratio: saved.ratio || 1, frame: saved.frame || null, thumb: saved.thumb || "" }
+      : { id: "", name: "", call: "", move: "puni", scale: 1, fps: 6, ratio: 1, frame: null, thumb: "" },
+    assets: { still: null, happy: null, blink: null, sleep: null, idle: null, dance: null, wave: null },
+    simpleFiles: {},
+    baseInfo: null,
+    gridExtraBlob: null,
+    gridExtraMode: "sleep",
+    gridLabels: null,
+    activeSource: "",
+    previewAct: "still",
+    promptOpen: false,
+    clearBg: true,
+    urls: new Map(),
+    busy: Boolean(saved),
+    saved: Boolean(saved),
+  };
+  myDraft = draft;
+  if (saved) {
+    renderMyEditorShell();
+    const loaded = await myCharacter.loadAssetBlobs(saved);
+    if (myDraft !== draft) return;
+    draft.assets = loaded;
+    draft.baseInfo = loaded.still ? { blob: loaded.still, frame: saved.frame || null } : null;
+    draft.busy = false;
+    rebuildDraftUrls();
+    refreshMyEditor();
+    return;
+  }
+  renderMyEditorShell();
+}
+function renderMyEditorShell() {
+  const draft = myDraft, editor = byId("editor");
+  if (!draft) return;
+  const { item, saved } = draft;
+  editor.innerHTML = `<h2 id="editor-title">${saved ? "マイキャラをなおす" : "マイキャラを追加"}</h2>
+    <form data-form="my-character">
+      <div class="my-seg" role="tablist" aria-label="作り方">
+        <button type="button" role="tab" data-action="my-tab" data-id="simple" aria-selected="${draft.tab === "simple"}" aria-pressed="${draft.tab === "simple"}">かんたん（1〜3枚）</button>
+        <button type="button" role="tab" data-action="my-tab" data-id="pack" aria-selected="${draft.tab === "pack"}" aria-pressed="${draft.tab === "pack"}">こだわりパック</button>
+      </div>
+
+      <div class="my-preview-box">
+        <div class="my-preview" data-my-preview></div>
+        <div class="my-preview-pills" data-my-test-pills hidden></div>
+        <p class="hint" data-my-preview-hint>つつくとにっこり跳ねるよ</p>
+      </div>
+
+      <div class="my-tab-panel" data-my-tab-panel="simple" ${draft.tab === "simple" ? "" : "hidden"}>
+        <fieldset><legend>絵（1枚だけでも動くよ）</legend>
+          <div data-my-simple-poses></div>
+          <label class="inline-check"><input type="checkbox" data-my-clear ${draft.clearBg ? "checked" : ""}>まわりの背景を消す（白目は残る）</label>
+          <p class="hint">絵はこの端末の中だけに保存されます。</p>
+        </fieldset>
+      </div>
+
+      <div class="my-tab-panel" data-my-tab-panel="pack" ${draft.tab === "pack" ? "" : "hidden"}>
+        <div class="my-ai-card">
+          <div class="my-ai-card-title">
+            <span>① AIでこだわりセットを作る</span>
+            <button type="button" class="plain sm" data-action="my-toggle-prompt">${draft.promptOpen ? "閉じる" : "中身を見る"}</button>
+          </div>
+          <p class="hint">Geminiやチャッピーに貼ると、目の形や色など質問しながらセット画像を作ってくれます。</p>
+          <button type="button" class="primary sm" data-action="my-copy-prompt">📋 Gemini / チャッピー用プロンプトをコピー</button>
+          <pre class="my-prompt-preview" data-my-prompt-box ${draft.promptOpen ? "" : "hidden"}>${escape(myCharacter.prompt)}</pre>
+        </div>
+
+        <fieldset><legend>② 作った絵を取り込む</legend>
+          <div class="my-import-grid">
+            <label class="my-import-btn main span2${draft.activeSource === "zip" ? " active-src" : ""}">📦 ZIPパックを選ぶ<input type="file" data-my-import="zip" accept=".zip,application/zip,application/x-zip-compressed" aria-label="ZIPパックを選ぶ"></label>
+            <label class="my-import-btn${draft.activeSource === "multi" ? " active-src" : ""}">🖼️ 複数画像をまとめて<input type="file" data-my-import="multi" accept="image/*" multiple aria-label="複数画像をまとめて選ぶ"></label>
+            <label class="my-import-btn${draft.activeSource === "grid" ? " active-src" : ""}">⊞ 4マス画像（2×2）<input type="file" data-my-import="grid" accept="image/*" aria-label="4マス画像を選ぶ"></label>
+          </div>
+          <div class="my-grid-extra" data-my-grid-extra ${draft.gridExtraBlob ? "" : "hidden"}>
+            <small class="hint">右下のマスを使う枠：</small>
+            <div class="my-seg-3" role="group" aria-label="右下マスの割り当て">
+              ${[["sleep", "おやすみ"], ["dance", "ダンス"], ["none", "使わない"]].map(([m, label]) =>
+                `<button type="button" data-action="my-grid-extra" data-id="${m}" aria-pressed="${draft.gridExtraMode === m}">${label}</button>`).join("")}
+            </div>
+          </div>
+          <div class="my-slot-grid" data-my-slot-grid></div>
+          <label class="inline-check"><input type="checkbox" data-my-clear-pack ${draft.clearBg ? "checked" : ""}>まわりの背景を消す（アニメGIF/WebPはそのまま）</label>
+        </fieldset>
+      </div>
+
+      <div class="my-field-row">
+        <label>名前<input name="my-name" maxlength="14" required value="${escape(item.name)}"></label>
+        <label>呼びかけることば<input name="my-call" maxlength="14" value="${escape(item.call)}" placeholder="空なら名前で反応"></label>
+      </div>
+      <div class="my-move-field">
+        <span>動きかた</span>
+        <input type="hidden" name="my-move" value="${escape(item.move)}">
+        <div class="my-move-chips" role="group" aria-label="動きかた">
+          ${Object.entries(myCharacter.moves).map(([move, label]) =>
+            `<button type="button" class="my-move-chip" data-action="my-move-pick" data-id="${move}" aria-pressed="${item.move === move}">${label === "ぴょんぴょん" ? "ぴょん" : label}</button>`).join("")}
+        </div>
+      </div>
+      <label class="my-scale-label"><span>大きさ <strong data-my-scale-val>${Math.round(item.scale * 100)}%</strong></span><input type="range" name="my-scale" min="0.7" max="1.4" step="0.05" value="${item.scale}"></label>
+      <p data-my-note class="hint" role="status" hidden></p>
+      <div class="actions">${button("open-settings", "戻る")}<button type="submit" class="primary">保存</button></div>
+      ${saved ? `${button("my-character-ask-delete", "このキャラを消す", "plain")}
+      <div class="actions" data-my-delete hidden>${button("my-character-keep", "やめる")}${button("my-character-delete", "本当に消す", "danger", "", `data-id="${item.id}"`)}</div>` : ""}</form>`;
+  refreshMyEditor();
+  if (!editor.open) editor.showModal();
+}
+function refreshMyEditor() {
+  const draft = myDraft;
+  const form = byId("editor").querySelector('[data-form="my-character"]');
+  if (!draft || !form) return;
+
+  // タブ表示
+  for (const btn of form.querySelectorAll('[data-action="my-tab"]')) {
+    const active = btn.dataset.id === draft.tab;
+    btn.setAttribute("aria-selected", String(active));
+    btn.setAttribute("aria-pressed", String(active));
+  }
+  for (const panel of form.querySelectorAll("[data-my-tab-panel]")) {
+    panel.hidden = panel.dataset.myTabPanel !== draft.tab;
+  }
+
+  // チェックボックス同期
+  for (const cb of form.querySelectorAll("[data-my-clear], [data-my-clear-pack]")) cb.checked = draft.clearBg;
+
+  // プレビュー
+  const spriteItem = draftSpriteItem(draft);
+  const s = spriteItem.slots;
+  const act = draft.previewAct;
+  const validAct = act === "still" || Boolean(s[act]);
+  if (!validAct) draft.previewAct = "still";
+  const previewEl = form.querySelector("[data-my-preview]");
+  if (draft.assets.still) {
+    const opts = { draft: true };
+    if (draft.previewAct === "dance" || draft.previewAct === "wave") opts.motion = draft.previewAct;
+    else if (draft.previewAct === "blink" || draft.previewAct === "sleep" || draft.previewAct === "happy") opts.previewPose = draft.previewAct;
+    previewEl.innerHTML = button("poke-mikke", myCharacter.sprite(spriteItem, "", opts), "mikke-button", "", `data-mood="ready" aria-label="つついて動きを見る"`);
+  } else {
+    previewEl.innerHTML = `<p class="hint">${draft.busy ? "読み込み中…" : "ふつうの絵を選んでね。"}</p>`;
+  }
+
+  // 動作テストピル
+  const pillsEl = form.querySelector("[data-my-test-pills]");
+  const showPills = draft.tab === "pack" || hasMultipleDraftSlots(draft);
+  pillsEl.hidden = !showPills;
+  if (showPills) {
+    const acts = ["still", "happy", "blink", "sleep", "dance", "wave"];
+    pillsEl.innerHTML = acts.map(k => {
+      const has = k === "still" ? Boolean(s.still) : Boolean(s[k]);
+      return `<button type="button" class="my-preview-pill" data-action="my-preview-act" data-id="${k}" aria-pressed="${draft.previewAct === k}" ${has ? "" : "disabled"}>${myCharacter.slotLabels[k]}</button>`;
+    }).join("");
+  }
+
+  // かんたんパネルの3行
+  const simpleEl = form.querySelector("[data-my-simple-poses]");
+  if (simpleEl) {
+    simpleEl.innerHTML = Object.entries(myCharacter.poses).map(([pose, label]) => {
+      const u = draft.urls.get(pose) || "";
+      const has = Boolean(draft.assets[pose]);
+      const disabled = draft.busy || (pose !== "still" && !draft.assets.still);
+      return `<div class="my-pose-row">
+        <div class="my-pose-mini${has ? " filled" : ""}">${u ? `<img src="${escape(u)}" alt="">` : "―"}</div>
+        <div class="my-pose-name">${label}<small class="hint">${pose === "still" ? "必須" : "なくてもOK"}</small></div>
+        <label class="mikke-avatar-pick sm">選ぶ<input type="file" data-my-pose="${pose}" accept="image/*" aria-label="${label}を選ぶ" ${disabled ? "disabled" : ""}></label>
+        ${pose !== "still" && has ? button("my-pose-remove", "外す", "plain sm", "", `data-id="${pose}"`) : ""}
+      </div>`;
+    }).join("");
+  }
+
+  // 取り込み元アクティブ強調 & 4マス右下切替
+  for (const el of form.querySelectorAll("[data-my-import]")) {
+    el.closest(".my-import-btn")?.classList.toggle("active-src", el.dataset.myImport === draft.activeSource);
+    el.disabled = draft.busy;
+  }
+  const extraEl = form.querySelector("[data-my-grid-extra]");
+  if (extraEl) {
+    extraEl.hidden = !draft.gridExtraBlob;
+    for (const b of extraEl.querySelectorAll('[data-action="my-grid-extra"]')) {
+      b.setAttribute("aria-pressed", String(b.dataset.id === draft.gridExtraMode));
+    }
+  }
+
+  // パックスロット一覧
+  const gridEl = form.querySelector("[data-my-slot-grid]");
+  if (gridEl) {
+    const slotOrder = ["still", "happy", "blink", "sleep", "dance", "wave"];
+    if (draft.assets.idle) slotOrder.push("idle");
+    gridEl.innerHTML = slotOrder.map(slot => {
+      const statusText = draftSlotStatus(draft, slot);
+      const ok = Boolean(statusText);
+      const isAnim = myCharacter.animSlots.includes(slot);
+      return `<div class="my-slot-chip${ok ? " ok" : ""}">
+        <span class="my-slot-dot">${ok ? "✓" : "−"}</span>
+        <span class="my-slot-text"><strong>${myCharacter.slotLabels[slot]}</strong><small>${statusText || "未設定"}</small></span>
+        <span class="my-slot-btns">
+          <label class="my-chip-pick" title="${myCharacter.slotLabels[slot]}を差し替える">${ok ? "差替" : "選ぶ"}<input type="file" data-my-slot-pick="${slot}" accept="image/*" ${isAnim ? "multiple" : ""} aria-label="${myCharacter.slotLabels[slot]}を選ぶ" ${draft.busy || (slot !== "still" && !draft.assets.still) ? "disabled" : ""}></label>
+          ${slot !== "still" && ok ? `<button type="button" class="my-chip-del" data-action="my-pose-remove" data-id="${slot}" aria-label="${myCharacter.slotLabels[slot]}を外す">×</button>` : ""}
+        </span>
+      </div>`;
+    }).join("");
+  }
+
+  // 動きかた・大きさ・保存ボタン
+  form.elements["my-move"].value = draft.item.move;
+  for (const ch of form.querySelectorAll('[data-action="my-move-pick"]')) {
+    ch.setAttribute("aria-pressed", String(ch.dataset.id === draft.item.move));
+  }
+  const scaleLabel = form.querySelector("[data-my-scale-val]");
+  if (scaleLabel) scaleLabel.textContent = `${Math.round(draft.item.scale * 100)}%`;
+  form.querySelector('[type="submit"]').disabled = draft.busy || !draft.assets.still;
+  myCharacter.syncAnimations();
+}
+function myNote(message = "") {
+  const note = byId("editor").querySelector("[data-my-note]");
+  if (!note) return;
+  note.textContent = message;
+  note.hidden = !message;
+}
+function syncDraftNamesToForm(form, meta) {
+  if (!meta || !form) return;
+  if (meta.name) {
+    myDraft.item.name = meta.name;
+    form.elements["my-name"].value = meta.name;
+  }
+  if (typeof meta.call === "string") {
+    myDraft.item.call = meta.call;
+    form.elements["my-call"].value = meta.call;
+  }
+  if (meta.move) myDraft.item.move = meta.move;
+  if (meta.scale) {
+    myDraft.item.scale = meta.scale;
+    form.elements["my-scale"].value = String(meta.scale);
+  }
+  if (meta.fps) myDraft.item.fps = meta.fps;
+}
+async function readMyPoses(changed) {
+  const draft = myDraft, form = byId("editor").querySelector('[data-form="my-character"]');
+  if (!draft || !form) return;
+  const clear = draft.clearBg;
+  const files = { ...draft.simpleFiles, ...changed };
+  draft.busy = true;
+  myNote();
+  refreshMyEditor();
+  try {
+    let nextBase = draft.baseInfo;
+    if (files.still) {
+      const processed = await myCharacter.still(files.still, clear);
+      if (draft !== myDraft || !form.isConnected) return;
+      nextBase = processed;
+      draft.assets.still = processed.blob;
+      draft.item.ratio = processed.ratio;
+      draft.item.frame = processed.frame;
+      draft.item.thumb = processed.thumb;
+      if (changed.still) {
+        draft.gridExtraBlob = null;
+        draft.gridLabels = null;
+        for (const p of ["happy", "blink"]) if (!files[p]) draft.assets[p] = null;
+      }
+    }
+    for (const pose of ["happy", "blink"]) {
+      if (files[pose] && nextBase) {
+        const blob = await myCharacter.pose(files[pose], clear, nextBase);
+        if (draft !== myDraft || !form.isConnected) return;
+        draft.assets[pose] = blob;
+        if (draft.gridLabels) delete draft.gridLabels[pose];
+      }
+    }
+    draft.baseInfo = nextBase;
+    draft.simpleFiles = files;
+    rebuildDraftUrls();
+  } catch (error) {
+    if (draft !== myDraft || !form.isConnected) return;
+    myNote(/[ぁ-ん]/.test(error.message) ? error.message : "画像を開けなかったよ。別の写真やイラストを選んでね。");
+  } finally {
+    draft.busy = false;
+    if (draft === myDraft && form.isConnected) refreshMyEditor();
+  }
+}
+async function readMySlotPick(slot, fileList) {
+  const draft = myDraft, form = byId("editor").querySelector('[data-form="my-character"]');
+  if (!draft || !form || !fileList?.length) return;
+  const files = [...fileList];
+  draft.busy = true;
+  myNote();
+  refreshMyEditor();
+  try {
+    if (slot === "still") {
+      const processed = await myCharacter.still(files[0], draft.clearBg);
+      if (draft !== myDraft || !form.isConnected) return;
+      draft.baseInfo = processed;
+      draft.assets.still = processed.blob;
+      draft.item.ratio = processed.ratio;
+      draft.item.frame = processed.frame;
+      draft.item.thumb = processed.thumb;
+      draft.simpleFiles.still = files[0];
+      if (draft.gridLabels) delete draft.gridLabels.still;
+    } else if (myCharacter.staticSlots.includes(slot)) {
+      if (!draft.baseInfo) throw new Error("先にふつうの絵を選んでね。");
+      const blob = await myCharacter.pose(files[0], draft.clearBg, draft.baseInfo);
+      if (draft !== myDraft || !form.isConnected) return;
+      draft.assets[slot] = blob;
+      if (draft.gridLabels) delete draft.gridLabels[slot];
+      if (slot === "sleep" && draft.gridExtraBlob) draft.gridExtraMode = "none";
+    } else if (myCharacter.animSlots.includes(slot)) {
+      if (!draft.baseInfo) throw new Error("先にふつうの絵を選んでね。");
+      if (files.length === 1) {
+        const res = await myCharacter.animFile(files[0], draft.clearBg, draft.baseInfo);
+        if (draft !== myDraft || !form.isConnected) return;
+        draft.assets[slot] = res;
+      } else {
+        const blobs = [];
+        const ordered = files.sort((a, b) => a.name.localeCompare(b.name, "ja", { numeric: true })).slice(0, myCharacter.maxFrames);
+        for (const f of ordered) blobs.push(await myCharacter.pose(f, draft.clearBg, draft.baseInfo));
+        if (draft !== myDraft || !form.isConnected) return;
+        draft.assets[slot] = { kind: "frames", blobs };
+      }
+      if (draft.gridLabels) delete draft.gridLabels[slot];
+    }
+    rebuildDraftUrls();
+  } catch (error) {
+    if (draft !== myDraft || !form.isConnected) return;
+    myNote(/[ぁ-ん]/.test(error.message) ? error.message : "画像を開けなかったよ。別の画像を選んでね。");
+  } finally {
+    draft.busy = false;
+    if (draft === myDraft && form.isConnected) refreshMyEditor();
+  }
+}
+async function readMyImport(kind, fileList) {
+  const draft = myDraft, form = byId("editor").querySelector('[data-form="my-character"]');
+  if (!draft || !form || !fileList?.length) return;
+  draft.busy = true;
+  myNote("取り込み中…");
+  refreshMyEditor();
+  try {
+    if (kind === "zip") {
+      const res = await myCharacter.readZip(fileList[0], draft.clearBg);
+      if (draft !== myDraft || !form.isConnected) return;
+      draft.tab = "pack";
+      draft.activeSource = "zip";
+      draft.gridExtraBlob = null;
+      draft.gridLabels = null;
+      draft.simpleFiles = {};
+      draft.assets = { still: null, happy: null, blink: null, sleep: null, idle: null, dance: null, wave: null, ...res.assets };
+      if (res.base) {
+        draft.baseInfo = res.base;
+        draft.item.ratio = res.base.ratio;
+        draft.item.frame = res.base.frame;
+        draft.item.thumb = res.base.thumb;
+      }
+      syncDraftNamesToForm(form, res.meta);
+      draft.previewAct = "still";
+      rebuildDraftUrls();
+      myNote(res.note || "ZIPパックを取り込んだよ！");
+    } else if (kind === "multi") {
+      const res = await myCharacter.readMultiple(fileList, draft.clearBg, draft.baseInfo);
+      if (draft !== myDraft || !form.isConnected) return;
+      draft.tab = "pack";
+      draft.activeSource = "multi";
+      draft.gridExtraBlob = null;
+      draft.gridLabels = null;
+      draft.simpleFiles = {};
+      if (res.base) {
+        draft.assets = { still: null, happy: null, blink: null, sleep: null, idle: null, dance: null, wave: null, ...res.assets };
+        draft.baseInfo = res.base;
+        draft.item.ratio = res.base.ratio;
+        draft.item.frame = res.base.frame;
+        draft.item.thumb = res.base.thumb;
+      } else {
+        Object.assign(draft.assets, res.assets);
+      }
+      syncDraftNamesToForm(form, res.meta);
+      draft.previewAct = "still";
+      rebuildDraftUrls();
+      myNote(res.note || "画像を取り込んだよ！");
+    } else if (kind === "grid") {
+      const res = await myCharacter.readGrid2x2(fileList[0], draft.clearBg);
+      if (draft !== myDraft || !form.isConnected) return;
+      draft.tab = "pack";
+      draft.activeSource = "grid";
+      draft.simpleFiles = {};
+      draft.baseInfo = { width: res.width, height: res.height, frame: null };
+      draft.item.ratio = res.ratio;
+      draft.item.frame = null;
+      draft.item.thumb = res.thumb;
+      draft.assets = {
+        still: res.still,
+        happy: res.happy,
+        blink: res.blink,
+        sleep: null,
+        idle: null,
+        dance: null,
+        wave: null,
+      };
+      draft.gridExtraBlob = res.extra;
+      draft.gridExtraMode = res.extra ? "sleep" : "none";
+      if (res.extra) applyGridExtra(draft, "sleep");
+      else {
+        draft.gridLabels = { still: "左上", happy: "右上", blink: "左下" };
+        rebuildDraftUrls();
+      }
+      draft.previewAct = "still";
+      myNote("4マス画像を切り分けたよ！プレビューで確かめてね。");
+    }
+  } catch (error) {
+    if (draft !== myDraft || !form.isConnected) return;
+    myNote(/[ぁ-ん]/.test(error.message) ? error.message : "うまく読み込めなかったよ。別のファイルで試してね。");
+  } finally {
+    draft.busy = false;
+    if (draft === myDraft && form.isConnected) refreshMyEditor();
+  }
+}
+async function copyMyPrompt(btn) {
+  const text = myCharacter.prompt;
+  let copied = false;
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    } catch {}
+  }
+  if (!copied) {
+    // showModal() 中は document.body が inert のため dialog 内に一時 textarea を配置する
+    const host = byId("editor");
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    ta.style.left = "-9999px";
+    host.append(ta);
+    ta.select();
+    try {
+      copied = document.execCommand("copy");
+    } catch {}
+    ta.remove();
+  }
+  if (copied) {
+    const orig = "📋 Gemini / チャッピー用プロンプトをコピー";
+    btn.textContent = "コピーしたよ！Geminiやチャッピーに貼ってね";
+    setTimeout(() => { if (btn.isConnected) btn.textContent = orig; }, 2600);
+    myNote("コピーしたよ！Geminiやチャッピーに貼ってね");
+  } else {
+    myNote("コピーできなかったよ。「中身を見る」から選んでコピーしてね。");
+  }
+}
+document.addEventListener("input", event => {
+  const field = event.target;
+  if (field.name === "my-scale" && myDraft) {
+    myDraft.item.scale = myCharacter.clampScale(field.value);
+    const label = field.form?.querySelector("[data-my-scale-val]");
+    if (label) label.textContent = `${Math.round(myDraft.item.scale * 100)}%`;
+    const spriteEl = field.form?.querySelector("[data-my-preview] .my-sprite");
+    if (spriteEl) {
+      spriteEl.style.width = `${Math.min(125, Math.round(118 * myDraft.item.ratio * myDraft.item.scale))}%`;
+      spriteEl.style.setProperty("--my-scale", String(myDraft.item.scale));
+    }
+  }
+});
+document.addEventListener("change", event => {
+  const field = event.target;
+  if (field.name === "character-count") {
+    field.form.querySelector("[data-partner-field]").hidden = field.value !== "2";
+    field.form.elements.partner.setCustomValidity("");
+    updateMascotMyHint(field.form);
+  } else if (field.name === "character" || field.name === "partner") {
+    field.form.elements.partner.setCustomValidity("");
+    updateMascotMyHint(field.form);
+  } else if (field.matches("[data-my-pose]")) {
+    const file = field.files[0];
+    field.value = "";
+    if (file && myDraft && !myDraft.busy) readMyPoses({ [field.dataset.myPose]: file });
+  } else if (field.matches("[data-my-slot-pick]")) {
+    const files = [...field.files];
+    field.value = "";
+    if (files.length && myDraft && !myDraft.busy) readMySlotPick(field.dataset.mySlotPick, files);
+  } else if (field.matches("[data-my-import]")) {
+    const files = [...field.files];
+    field.value = "";
+    if (files.length && myDraft && !myDraft.busy) readMyImport(field.dataset.myImport, files);
+  } else if (field.matches("[data-my-clear], [data-my-clear-pack]")) {
+    if (!myDraft || myDraft.busy) return;
+    myDraft.clearBg = field.checked;
+    for (const cb of field.form.querySelectorAll("[data-my-clear], [data-my-clear-pack]")) cb.checked = myDraft.clearBg;
+    if (Object.keys(myDraft.simpleFiles).length && myDraft.tab === "simple") readMyPoses({});
+  }
+});
+async function saveMyCharacter(data) {
+  if (!myDraft?.assets.still || myDraft.busy) return;
+  const draft = myDraft;
+  const before = structuredClone(state.settings);
+  const adding = !draft.item.id;
+  const id = draft.item.id || myCharacter.newId();
+  draft.busy = true;
+  refreshMyEditor();
+  try {
+    const writes = new Map();
+    const keep = new Set();
+    const slotsMeta = { still: true, happy: false, blink: false, sleep: false, idle: null, dance: null, wave: null };
+
+    for (const slot of myCharacter.staticSlots) {
+      if (draft.assets[slot] instanceof Blob) {
+        const key = myCharacter.assetKey(id, slot);
+        writes.set(key, draft.assets[slot]);
+        keep.add(key);
+        slotsMeta[slot] = true;
+      }
+    }
+    for (const slot of myCharacter.animSlots) {
+      const val = draft.assets[slot];
+      if (!val) continue;
+      if (val.kind === "animated" && val.blob instanceof Blob) {
+        const key = myCharacter.assetKey(id, slot, "anim");
+        writes.set(key, val.blob);
+        keep.add(key);
+        slotsMeta[slot] = { kind: "animated" };
+      } else if (val.kind === "frames" && Array.isArray(val.blobs) && val.blobs.length > 0) {
+        val.blobs.forEach((b, idx) => {
+          const key = myCharacter.assetKey(id, slot, idx);
+          writes.set(key, b);
+          keep.add(key);
+        });
+        slotsMeta[slot] = { kind: "frames", count: val.blobs.length, ...(val.fps ? { fps: val.fps } : {}) };
+      }
+    }
+    const thumb = draft.item.thumb && myCharacter.validThumb(draft.item.thumb)
+      ? draft.item.thumb
+      : await myCharacter.makeThumbFromBlob(draft.assets.still).catch(() => "");
+
+    await myCharacter.saveAssets(id, writes, keep);
+
+    const item = {
+      id,
+      name: String(data.get("my-name") || "").trim(),
+      call: String(data.get("my-call") || "").trim(),
+      mode: draft.tab === "pack" ? "pack" : "simple",
+      move: String(data.get("my-move") || draft.item.move || "puni"),
+      scale: myCharacter.clampScale(data.get("my-scale") ?? draft.item.scale),
+      fps: myCharacter.clampFps(draft.item.fps),
+      ratio: draft.item.ratio || 1,
+      frame: draft.item.frame || null,
+      thumb,
+      slots: slotsMeta,
+    };
+    const list = adding ? [...myCharacters(), item] : myCharacters().map(old => old.id === id ? item : old);
+    state.settings.myCharacters = myCharacter.normalize(list);
+    // 追加した子は、いま開いているおへやにすぐ住まわせる
+    if (adding) {
+      if (activeRoomSlot() === "deer") {
+        state.settings.partner = id;
+        if (settingsDraft) {
+          settingsDraft.characterCount = "2";
+          settingsDraft.partner = id;
+        }
+      } else {
+        state.settings.mainCharacter = id;
+        if (settingsDraft) settingsDraft.character = id;
+      }
+      state.settings.character = id;
+      earActor = null;
+      clearMyMotion(false);
+    }
+    if (!save()) {
+      state.settings = before;
+      if (adding) await myCharacter.deleteAssets(id);
+      draft.busy = false;
+      myNote("端末に保存できなかったよ。空き容量を確認してもう一度試してね。");
+      refreshMyEditor();
+      return;
+    }
+    clearMyDraft();
+    render();
+    nameSettings();
+  } catch {
+    state.settings = before;
+    draft.busy = false;
+    myNote("端末に保存できなかったよ。空き容量を確認してもう一度試してね。");
+    refreshMyEditor();
+  }
+}
+async function deleteMyCharacter(id) {
+  const slot = activeRoomSlot(), before = structuredClone(state.settings);
+  if (state.settings.mainCharacter === id) state.settings.mainCharacter = partnerCharacter() === "mikke" ? "bunny" : "mikke";
+  if (partnerCharacter() === id) state.settings.partner = "";
+  if (state.settings.character === id || slot === "deer" && !partnerCharacter()) state.settings.character = state.settings.mainCharacter;
+  state.settings.myCharacters = myCharacters().filter(item => item.id !== id);
+  if (settingsDraft) {
+    if (settingsDraft.character === id) settingsDraft.character = state.settings.mainCharacter;
+    if (settingsDraft.partner === id) {
+      settingsDraft.partner = "";
+      settingsDraft.characterCount = "1";
+    }
+  }
+  earActor = null;
+  clearMyMotion(false);
+  if (!save()) {
+    state.settings = before;
+    myNote("端末に保存できなかったよ。もう一度試してね。");
+    return;
+  }
+  await myCharacter.deleteAssets(id);
+  clearMyDraft();
+  render();
+  nameSettings();
+}
 function nameSettings(step = "settings") {
   const editor = byId("editor");
   editor.classList.remove("walkthrough");
   editor.dataset.intro = String(step !== "settings");
-  const mascotInput = `<label>わたしの名前<input name="mascot-name" maxlength="14" value="${escape(state.settings.mascot)}" placeholder="ミッケ"></label>`;
-  const ownerInput = `<label>あなたのお名前<input name="profile-name" maxlength="14" autocomplete="nickname" value="${escape(state.settings.name)}"></label>`;
+  const draft = step === "settings" ? settingsDraft : null;
+  const mascotVal = draft ? draft.mascotName : state.settings.mascot;
+  const ownerVal = draft ? draft.profileName : state.settings.name;
+  const editSlot = draft ? draft.slot : activeRoomSlot();
+  const editRoom = activeRoom(editSlot);
+  const usingMy = step === "settings" && settingsIsUsingMyCharacter(
+    editSlot,
+    draft ? draft.character : (editSlot === "deer" ? state.settings.mainCharacter : baseCharacter()),
+    draft ? draft.partner : partnerCharacter(),
+    draft ? draft.characterCount : (partnerCharacter() ? "2" : "1")
+  );
+  const mascotInput = `<label>わたしの名前<input name="mascot-name" maxlength="14" value="${escape(mascotVal)}" placeholder="ミッケ">${step === "settings" ? `<small class="hint" data-mascot-my-hint ${usingMy ? "" : "hidden"}>※マイキャラ表示中はマイキャラの名前が使われます</small>` : ""}</label>`;
+  const ownerInput = `<label>あなたのお名前<input name="profile-name" maxlength="14" autocomplete="nickname" value="${escape(ownerVal)}"></label>`;
   if (step === "mascot") {
     editor.innerHTML = `<h2 id="editor-title">はじめまして</h2>
       <p class="name-intro">私に名前をつけてね。</p>
@@ -2773,23 +4118,30 @@ function nameSettings(step = "settings") {
       <div class="actions">${button("guide-step", "あとで決める", "secondary", "", 'data-index="0" data-id="intro"')}
       <button type="submit" class="primary">使い方を見る</button></div></form>`;
   } else {
+    const roomVal = draft ? draft.roomName : editRoom.room;
+    const themeVal = draft ? draft.roomTheme : roomTheme(editSlot);
+    const accentVal = draft ? draft.roomAccent : roomAccentChoice(editSlot);
+    const layerSet = new Set(draft ? draft.layers : editRoom.layers);
+    const jukenVal = draft ? draft.jukenMode : Boolean(state.settings.jukenMode);
     editor.innerHTML = `${usaponRoom.active() ? `<header class="spread room-settings-head"><h2 id="editor-title">お名前とおへやの設定</h2>${button("close-editor", "×", "secondary room-settings-close", "", 'aria-label="おへやの設定を閉じる" title="閉じる"')}</header>` : '<h2 id="editor-title">お名前とおへやの設定</h2>'}
-      <form data-form="names" data-step="settings">${mascotInput}${ownerInput}${avatarEditor()}
-      <label>おへやの名前<input name="room-name" maxlength="24" value="${escape(state.settings.room)}" placeholder="${escape(roomNameFor(state.settings.mascot))}"></label>
-      <label>おへやの色<select name="room-theme">${Object.entries(roomThemes).map(([id, label]) =>
-        `<option value="${id}" ${roomTheme() === id ? "selected" : ""}>${label}</option>`).join("")}</select></label>
+      <form data-form="names" data-step="settings" data-room-slot="${editSlot}">${mascotInput}${ownerInput}${avatarEditor()}
+      <label>おへやの名前<input name="room-name" maxlength="24" value="${escape(roomVal)}" placeholder="${escape(defaultRoomNameFor(editSlot))}"></label>
+      <label>おへやの色<select name="room-theme" ${draft?.roomThemeExplicit ? 'data-explicit="true"' : ""}>${Object.entries(roomThemes).map(([id, label]) =>
+        `<option value="${id}" ${themeVal === id ? "selected" : ""}>${label}</option>`).join("")}</select></label>
       <label>小物の色<select name="room-accent">${Object.entries(roomAccentChoices).map(([id, label]) =>
-        `<option value="${id}" ${roomAccentChoice() === id ? "selected" : ""}>${label}</option>`).join("")}</select></label>
-      <label>キャラクター<select name="character">${availableCharacters().map(id =>
-        `<option value="${id}" ${selectedCharacter() === id ? "selected" : ""}>${characterNames[id]}</option>`).join("")}</select></label>
-      ${state.settings.daikonUnlocked && state.settings.deerUnlocked && state.settings.mocchanUnlocked && state.settings.kinakoUnlocked && jukenUnlocked() ? "" : '<details class="routine-option"><summary>ひみつの合言葉</summary><label>合言葉<input name="character-code" maxlength="24" autocomplete="off" spellcheck="false"></label></details>'}
-      ${state.settings.kinakoUnlocked ? `<label class="inline-check"><input type="checkbox" name="kinako-mode" ${state.settings.kinakoMode ? "checked" : ""}>おはぎモード（おはぎ達の仕事を見る）</label>${state.settings.kinakoMode ? '<button type="button" class="plain" data-k="logout">おはぎモードのログアウト</button>' : ""}` : ""}
-      ${jukenUnlocked() ? `<label class="inline-check"><input type="checkbox" name="juken-mode" ${state.settings.jukenMode ? "checked" : ""}>受験生モード（朝の40分とワークの予定）</label>` : ""}
-      ${state.settings.mascotPlace ? button("reset-mascot-place", `${escape(mascotName())}の場所と大きさをもとに戻す`, "plain") : ""}
+        `<option value="${id}" ${accentVal === id ? "selected" : ""}>${label}</option>`).join("")}</select></label>
+      ${characterFields(draft)}
+      ${state.settings.daikonUnlocked && state.settings.deerUnlocked && state.settings.mocchanUnlocked && jukenUnlocked() && (!globalThis.usaponOwn || state.settings.ohagiPhone) ? "" : '<details class="routine-option"><summary>ひみつの合言葉</summary><label>合言葉<input name="character-code" maxlength="24" autocomplete="off" spellcheck="false"></label></details>'}
+      ${jukenUnlocked() ? `<label class="inline-check"><input type="checkbox" name="juken-mode" ${jukenVal ? "checked" : ""}>受験生モード（朝の40分とワークの予定）</label>` : ""}
+      ${editRoom.mascotPlace ? button("reset-mascot-place", `${escape(mascotName())}の場所と大きさをもとに戻す`, "plain") : ""}
       <fieldset><legend>おへやに置くもの</legend>${roomLayers.map(layer =>
-        `<label class="inline-check"><input type="checkbox" name="room-layer" value="${layer.id}" ${state.settings.layers.includes(layer.id) ? "checked" : ""}>${layer.title}</label>`).join("")}</fieldset>
+        `<label class="inline-check"><input type="checkbox" name="room-layer" value="${layer.id}" ${layerSet.has(layer.id) ? "checked" : ""}>${layer.title}</label>`).join("")}</fieldset>
       <div class="actions">${button("close-editor", "戻る")}<button type="submit" class="primary">保存</button></div>
       ${button("guide-step", "使い方を見直す", "plain", "", 'data-index="0"')}${usaponRoom.settingsMarkup()}</form>`;
+    if (draft && avatarChoice) {
+      avatarChoice.value = draft.avatar;
+      setAvatarPreview(editor.querySelector('[data-form="names"]'), avatarChoice);
+    }
   }
   if (!editor.open) editor.showModal();
 }
@@ -2900,9 +4252,17 @@ document.addEventListener("click", event => {
   const target = event.target.closest("button[data-action]");
   if (!target) return;
   const { action, id, index, page: destination } = target.dataset;
+  if (action === "open-settings" && Date.now() < ignoreRibbonClickUntil) return;
   if (byId("editor").dataset.routineBusy) return;
   if (action.startsWith("catalog-")) { catalogAction(action, target); return; }
   if (action === "login-open") { loginBonusOffered = true; showLoginBonus(); return; }
+  if (action === "notice-open") { showNoticeBox(); return; }
+  if (action === "notice-close") { byId("notice-box")?.close(); return; }
+  if (action === "notice-goto") {
+    byId("notice-box")?.close();
+    if (destination) { navigate(destination); render(); }
+    return;
+  }
   if (action === "login-close") { byId("login-bonus").close(); return; }
   if (action === "login-claim") {
     target.disabled = true;
@@ -3004,15 +4364,74 @@ document.addEventListener("click", event => {
     handleBgmAction(action, id, index);
     return;
   }
-  if (action === "open-settings" && Date.now() < ignoreRibbonClickUntil) return;
   if (action === "reset-mascot-place") {
-    delete state.settings.mascotPlace;
+    activeRoom().mascotPlace = null;
     byId("editor").close();
     commitAndRender();
     return;
   }
   if (action === "poke-mikke") {
     pokeMikke(target);
+    return;
+  }
+  if (action === "my-character-add" || action === "my-character-edit") {
+    captureSettingsDraft();
+    myCharacterEditor(id);
+    return;
+  }
+  if (action === "my-tab") {
+    if (!myDraft || myDraft.busy) return;
+    myDraft.tab = id === "pack" ? "pack" : "simple";
+    refreshMyEditor();
+    return;
+  }
+  if (action === "my-preview-act") {
+    if (!myDraft) return;
+    myDraft.previewAct = id || "still";
+    refreshMyEditor();
+    return;
+  }
+  if (action === "my-move-pick") {
+    if (!myDraft || !Object.hasOwn(myCharacter.moves, id)) return;
+    myDraft.item.move = id;
+    refreshMyEditor();
+    return;
+  }
+  if (action === "my-toggle-prompt") {
+    if (!myDraft) return;
+    myDraft.promptOpen = !myDraft.promptOpen;
+    const box = byId("editor").querySelector("[data-my-prompt-box]");
+    if (box) box.hidden = !myDraft.promptOpen;
+    target.textContent = myDraft.promptOpen ? "閉じる" : "中身を見る";
+    return;
+  }
+  if (action === "my-copy-prompt") {
+    copyMyPrompt(target);
+    return;
+  }
+  if (action === "my-grid-extra") {
+    if (!myDraft || !myDraft.gridExtraBlob || myDraft.busy) return;
+    applyGridExtra(myDraft, id);
+    refreshMyEditor();
+    return;
+  }
+  if (action === "my-pose-remove") {
+    if (!myDraft || myDraft.busy) return;
+    myDraft.assets[id] = null;
+    delete myDraft.simpleFiles[id];
+    if (myDraft.gridLabels) delete myDraft.gridLabels[id];
+    if (id === "sleep" && myDraft.gridExtraBlob && myDraft.gridExtraMode === "sleep") myDraft.gridExtraMode = "none";
+    if (id === "dance" && myDraft.gridExtraBlob && myDraft.gridExtraMode === "dance") myDraft.gridExtraMode = "none";
+    rebuildDraftUrls();
+    refreshMyEditor();
+    return;
+  }
+  if (action === "my-character-ask-delete" || action === "my-character-keep") {
+    byId("editor").querySelector("[data-my-delete]").hidden = action === "my-character-keep";
+    return;
+  }
+  if (action === "my-character-delete") {
+    deleteMyCharacter(id);
     return;
   }
   if (action === "shop-group" || action === "shop-category") {
@@ -3030,25 +4449,45 @@ document.addEventListener("click", event => {
   const now = Date.now();
   reconcile(now);
   switch (action) {
+    case "ohagi-phone": window.usaponRoom.send("openOhagiPhone").catch(() => { byId("announcer").textContent = "電話を開けませんでした"; }); break;
+    case "ear-toggle":
+      if(event.isTrusted&&page==="home"&&!decorating&&window.usaponRoom?.active())
+        window.usaponRoom.send("earToggle").catch(()=>{});
+      return;
     case "navigate": navigate(destination); break;
     case "redeem-good": changeGood(id, true); break;
     case "toggle-good": changeGood(id, false); break;
     case "start-decor":
       navigate("home");
       decorating = true;
+      roomSendPrompt = null;
       selectedFurniture = undefined;
       roomIntroUntil = roomMessageUntil = 0;
       break;
-    case "finish-decor": decorating = false; break;
+    case "finish-decor":
+      decorating = false;
+      roomSendPrompt = window.usaponRoom?.active() ? activeRoomSlot() : null;
+      break;
+    case "dismiss-room-send":
+      roomSendPrompt = null;
+      break;
+    case "send-room-watch":
+      if (event.isTrusted && window.usaponRoom?.active()) sendRoomToWatch();
+      return;
     case "decor-item":
       if (selectedFurniture === id) selectedFurniture = undefined;
+      if (playMode.toggle(id)) break;
       if (roomLayers.some(layer => layer.id === id)) {
-        if (state.settings.layers.includes(id)) state.settings.layers = state.settings.layers.filter(layer => layer !== id);
-        else state.settings.layers.push(id);
+        const cur = activeRoom();
+        if (cur.layers.includes(id)) cur.layers = cur.layers.filter(layer => layer !== id);
+        else cur.layers.push(id);
       } else changeGood(id, false);
       break;
     case "flip-furniture":
-      if (selectedFurniture) state.settings.flipped[selectedFurniture] = !state.settings.flipped[selectedFurniture];
+      if (selectedFurniture) {
+        const cur = activeRoom();
+        cur.flipped[selectedFurniture] = !cur.flipped[selectedFurniture];
+      }
       break;
     case "greet":
       if (decorating || now < ignoreGreetUntil) return;
@@ -3238,20 +4677,29 @@ document.addEventListener("submit", async event => {
     applyBgmChoice();
     return;
   }
+  if (kind === "my-character") {
+    saveMyCharacter(data);
+    return;
+  }
   if (kind === "names") {
     const step = form.dataset.step;
-    const profileBefore = step === "settings" ? { ...state.settings } : null;
+    const profileBefore = step === "settings" ? structuredClone(state.settings) : null;
     if (step === "settings" && avatarChoice?.busy) return;
     const code = data.get("character-code")?.normalize("NFKC").replace(/\s/g, "");
-    const kinakoCode = isKinakoCode(code);
     const deerCode = code === "しかせんべい" || code === "シカセンベイ";
     const mocchanCode = code === "もっちゃん";
     // 合言葉「じゅけん」は、受験生モードを選ぶチェックを出すだけ（オンにするかは本人が選ぶ）
     const jukenNew = step === "settings" && isJukenCode(code) && !jukenUnlocked();
-    if (code && !kinakoCode && !deerCode && !mocchanCode && !isJukenCode(code) && code !== "ぽりぽり" && code !== "ポリポリ") {
+    if (code && !deerCode && !mocchanCode && !isJukenCode(code) && !isOwnCode(code) && code !== "ぽりぽり" && code !== "ポリポリ") {
       const field = form.elements["character-code"];
       field.setCustomValidity("合言葉がちがうみたい。");
       field.reportValidity();
+      return;
+    }
+    const pair = data.get("character-count") === "2";
+    if (step === "settings" && (!code || isJukenCode(code) || isOwnCode(code)) && pair && data.get("character") === data.get("partner")) {
+      form.elements.partner.setCustomValidity("ひとり目とちがう子を選んでね。");
+      form.elements.partner.reportValidity();
       return;
     }
     if (data.has("mascot-name")) state.settings.mascot = data.get("mascot-name").trim();
@@ -3262,33 +4710,41 @@ document.addEventListener("submit", async event => {
       if (step === "mascot") nameSettings("owner");
       else showGuide(0, true);
     } else {
-      state.settings.room = data.get("room-name").trim();
-      state.settings.layers = data.getAll("room-layer");
+      const editSlot = form.dataset.roomSlot === "deer" ? "deer" : "koron";
+      const editRoom = activeRoom(editSlot);
+      editRoom.room = data.get("room-name").trim();
+      editRoom.layers = data.getAll("room-layer");
       const theme = form.elements["room-theme"];
-      if (theme.dataset.explicit && Object.hasOwn(roomThemes, theme.value)) state.settings.roomTheme = theme.value;
+      if (theme.dataset.explicit && Object.hasOwn(roomThemes, theme.value)) editRoom.roomTheme = theme.value;
       const accent = data.get("room-accent");
-      if (Object.hasOwn(roomAccentChoices, accent)) state.settings.roomAccent = accent;
-      if (state.settings.kinakoUnlocked) state.settings.kinakoMode = data.has("kinako-mode");
+      if (Object.hasOwn(roomAccentChoices, accent)) editRoom.roomAccent = accent;
       if (jukenUnlocked()) state.settings.jukenMode = data.has("juken-mode");
-      if (kinakoCode) {
-        state.settings.kinakoUnlocked = true;
-        state.settings.kinakoMode = true;
-        const character = data.get("character");
-        if (availableCharacters().includes(character)) state.settings.character = character;
-      } else if (deerCode) {
+      const prevBase = baseCharacter(), prevSlot = activeRoomSlot();
+      // 合言葉で来た子は、しかはふたり目、ほかはひとり目になる
+      const meetMain = id => {
+        if (partnerCharacter() === id) state.settings.partner = "";
+        state.settings.character = state.settings.mainCharacter = id;
+      };
+      if (deerCode) {
+        if (prevSlot !== "deer") state.settings.mainCharacter = prevBase === "deer" ? "mikke" : prevBase;
         state.settings.deerUnlocked = true;
+        state.settings.partner = "deer";
         state.settings.character = "deer";
       } else if (mocchanCode) {
         state.settings.mocchanUnlocked = true;
-        state.settings.character = "mocchan";
-      } else if (code && !isJukenCode(code)) {
+        meetMain("mocchan");
+      } else if (code && !isJukenCode(code) && !isOwnCode(code)) {
         state.settings.daikonUnlocked = true;
-        state.settings.character = "daikon";
+        meetMain("daikon");
       } else {
-        const character = data.get("character");
-        if (availableCharacters().includes(character)) state.settings.character = character;
+        const main = data.get("character"), partner = pair ? data.get("partner") : "";
+        if (availableCharacters().includes(main)) state.settings.mainCharacter = main;
+        state.settings.partner = availableCharacters().includes(partner) ? partner : "";
+        state.settings.character = editSlot === "deer" && state.settings.partner ? state.settings.partner : state.settings.mainCharacter;
       }
+      earActor = null;
       if (jukenNew) state.settings.jukenUnlocked = true;
+      if (isOwnCode(code)) state.settings.ohagiPhone = true;
       if (avatarChoice?.value) state.settings.avatar = avatarChoice.value;
       else delete state.settings.avatar;
       if (!save()) {
@@ -3299,6 +4755,7 @@ document.addEventListener("submit", async event => {
         return;
       }
       revealRoomIntro();
+      settingsDraft = null;
       byId("editor").close();
       render();
       showReward();
@@ -3598,7 +5055,10 @@ byId("editor").addEventListener("close", () => {
     }
     render();
   }
+  settingsDraft = null;
+  clearMyDraft();
   byId("editor").classList.remove("walkthrough");
+  myCharacter.syncAnimations();
   showReward();
 });
 byId("editor").addEventListener("cancel", event => {
@@ -3627,6 +5087,18 @@ window.addEventListener("storage", event => {
   tick();
   render();
 });
+document.addEventListener("contextmenu", event=>{
+  if(event.target.closest?.(".usapon-ear"))event.preventDefault();
+});
+document.addEventListener("load", event=>{
+  const node=event.target;
+  if(node?.classList?.contains("deer-motion-frame")&&node.naturalWidth>0)node.dataset.ready="true";
+},true);
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden&&deerMotion){clearTimeout(deerMotionTimer);deerMotion="";if(page==="home")render();}
+  if(document.hidden){clearMyMotion(false);myCharacter.stopAnimations();}
+  else myCharacter.syncAnimations();
+});
 document.addEventListener("visibilitychange", tick);
 window.addEventListener("pageshow", tick);
 window.addEventListener("resize", () => { positionGuide(); applyRoomView(); });
@@ -3634,6 +5106,8 @@ window.addEventListener("resize", () => { positionGuide(); applyRoomView(); });
 // 箱庭：今のお部屋で「持っていて、飾っている物」だけを、同じように箱庭へ出す
 const hakoniwaGoods = { "bunny-lamp": "bunny", "dome-lamp": "dome", "rose-dresser": "dresser", "shelf-books": "shelf_books", "trailing-plant": "plant", "star-cushion": "star", "wall-prints": "prints", candle: "candle", diffuser: "diffuser", garland: "garland", "hanging-vine": "vine", "gingham-curtain": "curtain", "pillow-set": "pillows", "bow-pillow": "bow" };
 hakoniwaMode.init({
+  decor: () => playMode.decor(),
+  bring: i => playMode.bring(i),
   shop: {
     price: part => goodById("hako-" + part)?.price ?? 0,
     owned: part => state.shop.owned.includes("hako-" + part),
@@ -3643,14 +5117,14 @@ hakoniwaMode.init({
   },
   config() {
     const shown = displayedGoods("room").filter(item => state.shop.owned.includes(item.id));
-    const items = [...state.settings.layers, ...shown.map(item => hakoniwaGoods[item.id]).filter(Boolean)];
+    const items = [...activeRoom().layers, ...shown.map(item => hakoniwaGoods[item.id]).filter(Boolean)];
     const mochi = selectedCharacter() === "mikke", dressed = mochi && displayedGoods("outfit").length > 0;
     const stored = goods.filter(item => item.group === "room" && hakoniwaGoods[item.id] && state.shop.owned.includes(item.id) && !shown.includes(item));
     return {
-      home: page === "home" && !decorating && !agentMenu(), slot: "koron", who: selectedCharacter(), koron: mochi && !dressed, dressed, color: "white",
+      page, home: page === "home" && !decorating, slot: activeRoomSlot(), who: selectedCharacter(), koron: mochi && !dressed, dressed, color: "white",
       wall: roomTheme(), light: roomLight(Date.now()), items, insets: { top: 84, bottom: 76 },
       missing: shown.filter(item => !hakoniwaGoods[item.id]).map(item => item.title),
-      goods: [...roomLayers.filter(layer => state.settings.layers.includes(layer.id)), ...shown].map(item => ({ key: hakoniwaGoods[item.id] ?? item.id, title: item.title, asset: item.asset })).concat(stored.map(item => ({ key: hakoniwaGoods[item.id], title: item.title, asset: item.asset, stored: true }))),
+      goods: [...roomLayers.filter(layer => activeRoom().layers.includes(layer.id)), ...shown].map(item => ({ key: hakoniwaGoods[item.id] ?? item.id, title: item.title, asset: item.asset })).concat(stored.map(item => ({ key: hakoniwaGoods[item.id], title: item.title, asset: item.asset, stored: true }))),
     };
   },
   beforeEnter() {
@@ -3683,14 +5157,116 @@ timerBgm.ready().then(() => {
   if (page === "timer" || page === "routine") render();
   if (byId("editor").open && byId("editor").querySelector(".bgm-picker")) renderBgmPicker();
 });
-setInterval(tick, 250);
-
-document.addEventListener("click", async event => {
-  if (!event.target.closest("#watch-open")) return;
-  try {
-    const module = await import("./watch-sync.js");
-    module.openSync(ohagiRoom);
-  } catch {
-    alert("時計の画面を開けませんでした。ミッケを再読み込みしてみてください。");
+myCharacter.ready().then(async () => {
+  const hasLegacy = myCharacters().some(item => myCharacter.isLegacy(item));
+  if (hasLegacy) {
+    const res = await myCharacter.migrateLegacy(state.settings.myCharacters);
+    if (res.changed) {
+      state.settings.myCharacters = res.list;
+      save();
+    }
   }
+  render();
+  if (byId("editor").open && byId("editor").querySelector('[data-form="names"][data-step="settings"]')) {
+    nameSettings("settings");
+  }
+});
+function switchRoomSlot() {
+  if (!canSwitchRoom() || decorating) return false;
+  const curSlot = activeRoomSlot();
+  if (curSlot === "deer") {
+    const nextMain = state.settings.mainCharacter;
+    state.settings.character = availableCharacters().includes(nextMain) && nextMain !== partnerCharacter() ? nextMain : "mikke";
+  } else {
+    state.settings.mainCharacter = baseCharacter();
+    state.settings.character = partnerCharacter();
+  }
+  earActor = null;
+  clearMyMotion(false);
+  roomSendPrompt = null;
+  save();
+  revealRoomIntro();
+  render();
+  if (window.usaponRoom?.active()) window.usaponRoom.send("vibrate", { pattern: [22] }).catch(() => {});
+  const announcer = byId("announcer");
+  if (announcer) announcer.textContent = `${roomName()}に切り替えました。`;
+  return true;
+}
+document.addEventListener("pointerdown", event => {
+  const medallion = event.target.closest?.(".brand-medallion.can-swipe");
+  if (!medallion || decorating) return;
+  ribbonDrag = { el: medallion, pointer: event.pointerId, x: event.clientX, y: event.clientY, dx: 0, dy: 0 };
+  try { medallion.setPointerCapture(event.pointerId); } catch {}
+});
+document.addEventListener("pointermove", event => {
+  if (!ribbonDrag || ribbonDrag.pointer !== event.pointerId) return;
+  const dx = event.clientX - ribbonDrag.x;
+  const dy = event.clientY - ribbonDrag.y;
+  ribbonDrag.dx = dx;
+  ribbonDrag.dy = dy;
+  if (dy > 4 && dy > Math.abs(dx)) {
+    ribbonDrag.el.style.transform = `translateY(${Math.min(12, dy * 0.35)}px)`;
+  }
+});
+function endRibbonDrag(event) {
+  if (!ribbonDrag || ribbonDrag.pointer !== event.pointerId) return;
+  const drag = ribbonDrag;
+  ribbonDrag = null;
+  drag.el.style.transform = "";
+  if (event.type !== "pointercancel" && drag.dy >= 28 && drag.dy > Math.abs(drag.dx) * 1.2) {
+    ignoreRibbonClickUntil = Date.now() + 400;
+    switchRoomSlot();
+  }
+}
+document.addEventListener("pointerup", endRibbonDrag);
+document.addEventListener("pointercancel", endRibbonDrag);
+
+function currentRoomExportConfig(slot = activeRoomSlot()) {
+  const cur = activeRoom(slot);
+  return {
+    slot,
+    roomIndex: activeRoomIndex(slot),
+    roomName: roomName(slot),
+    theme: roomTheme(slot),
+    accent: roomAccent(slot),
+    layers: [...cur.layers],
+    displayedRoomIds: [...cur.displayed],
+    positions: structuredClone(cur.positions),
+    flipped: { ...cur.flipped },
+  };
+}
+async function sendRoomToWatch(slot = activeRoomSlot()) {
+  if (roomSending || !window.usaponRoom?.active()) return;
+  if (!window.usaponRoomExport?.buildWatchRoomJpegs) {
+    window.usaponRoom.noteRoomBackdrop?.("おへや画像の準備ができませんでした。");
+    return;
+  }
+  const cfg = currentRoomExportConfig(slot);
+  roomSending = true;
+  if (page === "home") render();
+  window.usaponRoom.noteRoomBackdrop?.(`${cfg.roomName}の画像を作っています…`);
+  try {
+    const frames = await window.usaponRoomExport.buildWatchRoomJpegs(cfg);
+    await window.usaponRoom.sendRoomBackdrop(cfg.roomIndex, frames);
+    roomSendPrompt = null;
+    const announcer = byId("announcer");
+    if (announcer) announcer.textContent = `${cfg.roomName}を時計に送る準備ができました。`;
+  } catch (err) {
+    const msg = err?.message || "時計へ送れませんでした。";
+    window.usaponRoom.noteRoomBackdrop?.(msg);
+    const announcer = byId("announcer");
+    if (announcer) announcer.textContent = msg;
+  } finally {
+    roomSending = false;
+    if (page === "home") render();
+  }
+}
+window.usaponRoomCurrentExport = currentRoomExportConfig;
+window.usaponRoomSendToWatch = sendRoomToWatch;
+
+setInterval(tick, 250);
+if (onWeb) document.addEventListener("click", async event => {
+  if (!event.target.closest("#watch-open")) return;
+  try { (await import("./watch-sync.js")).openSync(watchRoomApi); }
+  catch { alert("時計の画面を開けませんでした。ページを再読み込みしてみてください。"); }
 });

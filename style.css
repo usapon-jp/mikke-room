@@ -663,7 +663,7 @@ dialog {
 }
 dialog::backdrop { background: #322b2466; backdrop-filter: blur(2px); }
 dialog h2 { font-size: 18px; }
-.room-settings-head { position: sticky; top: 0; z-index: 2; background: var(--paper); }
+.room-settings-head { position: sticky; top: -18px; z-index: 3; margin: -18px -18px 4px; padding: 18px 18px 8px; background: var(--paper); border-radius: 24px 24px 0 0; }
 .room-settings-close { flex: 0 0 44px; width: 44px; height: 44px; padding: 0; font-size: 23px; line-height: 1; }
 .name-intro { margin-top: 8px; color: var(--sub); font-size: 14px; }
 dialog form { display: grid; gap: 11px; margin-top: 12px; }
@@ -1069,3 +1069,868 @@ legend { font-size: 12px; font-weight: 500; }
 .mikke-avatar-pick { position: relative; display: inline-grid; place-items: center; min-height: 44px; padding: 0 9px; border-radius: 10px; background: var(--wash); cursor: pointer; }
 .mikke-avatar-pick:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .mikke-avatar-pick input { position: absolute; width: 100%; height: 100%; inset: 0; opacity: 0; cursor: pointer; }
+
+/* The Android room microphone is in the header flow, never over the points. */
+.topbar .usapon-ear {
+  position:relative; flex:0 0 44px; width:44px; min-height:44px; margin-inline-end:6px;
+  display:inline-grid; place-content:center; justify-items:center; gap:1px;
+  border:1px solid #d9b5a3; background:#fff7ee; border-radius:15px; padding:2px;
+  color:#785647; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
+}
+.topbar .usapon-ear svg {width:20px;height:20px}
+.topbar .usapon-ear[aria-pressed="true"] {background:#f7e5e9;border-color:#b27785;color:#803c58}
+.topbar .usapon-ear:has(span) {flex-basis:54px;width:54px}
+.topbar .usapon-ear span {font-size:9px;line-height:1.1;white-space:nowrap}
+.usapon-ear i {position:absolute;right:4px;top:4px;width:5px;height:5px;background:#517941;border-radius:50%}
+.usapon-ear:focus-visible {outline:2px solid #803c58;outline-offset:2px}
+
+/* Lightweight, transient mic feedback; never covers a tappable header control. */
+.ear-feedback {position:absolute;top:calc(100% - 1px);inset-inline-end:16px;z-index:1;pointer-events:none;user-select:none;-webkit-user-select:none;max-width:calc(100% - 32px);background:#fff8f3;border:1px solid #e0bac9;border-radius:13px;padding:3px 10px;color:#783d57;font-size:12px;line-height:1.36;overflow-wrap:anywhere;box-shadow:0 2px 5px #57334822}
+.ear-feedback[hidden],.ear-wave[hidden],.ear-preview-text:empty{display:none}
+.is-home:has(.ear-feedback:not([hidden])) .scene-title{translate:0 27px}
+.ear-wave{height:14px;display:inline-flex;gap:2px;align-items:center}
+.ear-wave i{width:2px;height:13px;background:currentColor;border-radius:4px;transform:scaleY(.35);transition:transform 85ms ease-out}
+.ear-feedback[data-level="1"] .ear-wave i:nth-child(3){transform:scaleY(.62)}
+.ear-feedback[data-level="2"] .ear-wave i:nth-child(2n){transform:scaleY(.64)}
+.ear-feedback[data-level="2"] .ear-wave i:nth-child(3){transform:scaleY(.83)}
+.ear-feedback[data-level="3"] .ear-wave i:nth-child(2n){transform:scaleY(.76)}
+.ear-feedback[data-level="3"] .ear-wave i:nth-child(3){transform:scaleY(1)}
+@media(prefers-reduced-motion:reduce){.ear-wave i{transition:none}}
+
+/* Approved deer animation frames; keep the original deer layers underneath as fallback. */
+.mascot .deer-sprite .deer-motion-frame{display:none;position:absolute;inset:auto 0 0;width:100%;height:auto;pointer-events:none}
+/* 動く絵は余白が広いので、もとの寝そべりと同じ大きさにそろえ、足もとを影に合わせる */
+.mascot .deer-sprite .deer-motion-frame{transform-origin:50% 100%;scale:1.23;translate:0 20%}
+.mascot .deer-sprite .deer-motion-frame[data-motion="dance"]{translate:0 3.6%}
+.mascot:not(.deer-awake) .deer-sprite .deer-motion-frame[data-ready="true"]{display:block}
+.mascot:not(.deer-awake) .deer-sprite:has(.deer-motion-frame[data-ready="true"]) .deer-lying{visibility:hidden}
+.deer-timer-motion{display:block;width:clamp(46px,16vw,74px);height:auto;margin:-3px auto 0;pointer-events:none}
+@media(prefers-reduced-motion:reduce){
+ .mascot:not(.deer-awake) .deer-sprite .deer-motion-frame[data-ready="true"],.deer-timer-motion{display:none}
+ .mascot:not(.deer-awake) .deer-sprite:has(.deer-motion-frame[data-ready="true"]) .deer-lying{visibility:visible}
+}
+
+.ptt-optin{display:flex;align-items:center;justify-content:center;gap:.5rem;margin:.5rem auto;color:#783d57;font-size:12px;flex-wrap:wrap}
+.ptt-optin button{background:#fff8f3;color:inherit;border:1px solid #e0bac9;border-radius:15px;padding:.45rem .7rem;touch-action:manipulation}
+.ptt-optin button[aria-pressed=true]{background:#ffe2e6}
+
+
+[data-room-controls] {
+  display: grid;
+  gap: 10px;
+}
+.watch-settings-panel {
+  display: grid;
+  gap: 8px;
+  margin: 6px 0 10px;
+}
+.watch-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--tint);
+  text-align: left;
+  transition: background .18s ease, border-color .18s ease;
+}
+.watch-switch-row[aria-checked="true"] {
+  border-color: var(--edge);
+  background: var(--selected);
+}
+.watch-switch-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.watch-switch-title {
+  font-family: var(--rounded-font);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.watch-switch-sub {
+  font-size: 11px;
+  color: var(--sub);
+  line-height: 1.35;
+}
+.watch-switch-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.watch-switch-label {
+  min-width: 24px;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: right;
+  color: var(--sub);
+}
+.watch-switch-row[aria-checked="true"] .watch-switch-label {
+  color: var(--accent-ink);
+}
+.watch-switch-track {
+  position: relative;
+  width: 46px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--edge);
+  transition: background .18s ease;
+}
+.watch-switch-row[aria-checked="true"] .watch-switch-track {
+  background: var(--mark);
+}
+.watch-switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px #00000029;
+  transition: transform .18s ease;
+}
+.watch-switch-row[aria-checked="true"] .watch-switch-thumb {
+  transform: translateX(20px);
+}
+.watch-status {
+  padding-inline: 4px;
+}
+.watch-status:empty {
+  display: none;
+}
+.watch-action-btn {
+  width: 100%;
+}
+.watch-danger-btn {
+  color: #8c4a46;
+  border-color: #e6cbc8;
+}
+.decor-send-watch {
+  min-height: 44px;
+  padding: 6px 14px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.room-send-bar {
+  position: absolute;
+  z-index: 4;
+  top: calc(64px + env(safe-area-inset-top));
+  inset-inline: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 8px 12px;
+  border: 1px solid #fff8f7;
+  border-radius: 18px;
+  background: var(--room-card);
+  color: var(--room-ink);
+  box-shadow: 0 6px 16px #5f453b24;
+  backdrop-filter: blur(8px);
+}
+.room-send-bar > .primary {
+  flex: 1;
+  min-height: 40px;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.room-send-bar > .icon-button {
+  flex: none;
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+}
+.room-send-status {
+  margin: 0;
+  font-size: 12px;
+  flex: 1;
+}
+
+
+/* v0.3.19: Bell notices, Shop login banner, and Day 7 +3 pt reward styling. */
+.topbar .notice-trigger {
+  position: relative;
+  margin-inline-start: auto;
+  margin-inline-end: 8px;
+  flex: none;
+  width: 42px;
+  min-height: 42px;
+  padding: 0;
+  border-radius: 50%;
+  background: #fff4ef;
+  color: #963b48;
+  border: 1px solid #efc7cc;
+  display: grid;
+  place-items: center;
+}
+.notice-dot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #d65b76;
+  border: 1.5px solid #fff4ef;
+}
+.topbar .points {
+  position: relative;
+}
+.topbar .points.has-bonus::after {
+  content: "";
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #d65b76;
+  border: 1.5px solid var(--paper);
+}
+.shop-login-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 11px 13px;
+  border-radius: 18px;
+  background: #fffaf4;
+  border: 1px solid #ebd8c8;
+}
+.shop-login-banner.is-claimable {
+  background: linear-gradient(135deg, #fff3e6, #fff0f4);
+  border-color: #e9bcc6;
+}
+.shop-login-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.shop-login-copy strong {
+  font-family: var(--rounded-font);
+  font-size: 13px;
+  color: #633b39;
+}
+.shop-login-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.shop-login-actions button {
+  padding-inline: 11px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.login-stamps li.is-bonus {
+  background: #fff5d8;
+  border-color: #e0b05e;
+  color: #9a5a18;
+}
+.login-stamps li.is-bonus b {
+  color: #9a5a18;
+  font-weight: 700;
+}
+#notice-box {
+  width: min(92vw, 392px);
+  max-width: 392px;
+  padding: 18px 16px 16px;
+  border: 2px solid #ecc8c6;
+  border-radius: 22px;
+  background: radial-gradient(circle at 50% 0, #fff5e6, #fffafa 72%);
+  color: #633b39;
+}
+#notice-title {
+  margin: 0 0 12px;
+  text-align: center;
+  font-family: var(--rounded-font);
+  font-size: 17px;
+  color: #633b39;
+}
+.notice-list {
+  display: grid;
+  gap: 10px;
+  max-height: 55vh;
+  overflow-y: auto;
+}
+.notice-item {
+  display: grid;
+  gap: 6px;
+  padding: 11px 12px;
+  border: 1px solid #efd8dc;
+  border-radius: 14px;
+  background: #ffffffd9;
+}
+.notice-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.notice-meta strong {
+  font-family: var(--rounded-font);
+  font-size: 13px;
+  color: #633b39;
+}
+.notice-meta small {
+  flex: none;
+  font-size: 11px;
+  color: #967276;
+}
+.notice-body {
+  font-size: 12px;
+  line-height: 1.55;
+  color: #5c4648;
+  white-space: pre-wrap;
+}
+.notice-item .plain {
+  justify-self: start;
+  padding-inline: 12px;
+  min-height: 36px;
+  font-size: 12px;
+}
+#notice-box .actions {
+  justify-content: center;
+  margin-top: 14px;
+}
+#notice-box .primary {
+  background: #a63548;
+  border-color: #913343;
+  color: #fff;
+}
+
+/* v0.3.20: Floating auto-dismiss toast for native watch/sync status. */
+.room-native-toast {
+  position: fixed;
+  z-index: 40;
+  top: calc(68px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translate(-50%, -8px);
+  max-width: min(calc(100vw - 32px), 340px);
+  margin: 0;
+  padding: 9px 16px;
+  border-radius: 999px;
+  border: 1px solid #ecd9cc;
+  background: rgba(255, 250, 244, 0.96);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  box-shadow: 0 8px 22px rgba(74, 52, 43, 0.16);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .24s ease, transform .24s ease;
+}
+.room-native-toast.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.room-native-toast[hidden] {
+  display: none;
+}
+.room-watch-finding-bar {
+  position: fixed;
+  z-index: 39;
+  top: calc(64px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 16px;
+  border-radius: 999px;
+  border: 1px solid #efc7cc;
+  background: rgba(255, 244, 239, 0.96);
+  color: #633b39;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 8px 22px rgba(74, 52, 43, 0.16);
+  backdrop-filter: blur(8px);
+}
+.room-watch-finding-bar[hidden] {
+  display: none;
+}
+.room-watch-finding-bar > button {
+  min-height: 32px;
+  padding: 4px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.room-phone-ringing-bar.is-stacked {
+  top: calc(116px + env(safe-area-inset-top));
+}
+
+/* マイキャラ v2：かんたん 1〜3枚 ＋ こだわりパック ＋ 0.3.23 バグ修正 */
+[data-my-delete][hidden],
+[data-my-tab-panel][hidden],
+[data-my-prompt-box][hidden],
+[data-partner-field][hidden],
+[data-my-grid-extra][hidden],
+[data-my-test-pills][hidden],
+[data-mascot-my-hint][hidden],
+.my-tab-panel[hidden],
+.my-prompt-preview[hidden] { display: none; }
+
+.my-sprite { margin-inline: auto; position: relative; left: 50%; translate: -50% 0; }
+.my-sprite .mikke-body { display: block; }
+.my-sprite .my-anim-frame { display: block; width: 100%; height: auto; }
+.my-motion { display: block; position: relative; transform-origin: 50% 100%; }
+[data-move="puni"] > .my-motion { animation: my-puni 2.8s ease-in-out infinite; }
+[data-move="yura"] > .my-motion { animation: my-yura 4.2s ease-in-out infinite; }
+[data-move="pyon"] > .my-motion { animation: my-pyon 3.6s ease-in-out infinite; }
+[data-move="fuwa"] > .my-motion { animation: my-fuwa 4.6s ease-in-out infinite; }
+[data-move="none"] > .my-motion { animation: none; }
+.my-resting > .my-motion { animation: my-puni 5.6s ease-in-out infinite; }
+@keyframes my-puni {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.025, .955); }
+}
+@keyframes my-yura {
+  0%, 100% { transform: rotate(-2.5deg) skewX(2.5deg); }
+  50% { transform: rotate(2.5deg) skewX(-2.5deg); }
+}
+@keyframes my-pyon {
+  0%, 48%, 100% { transform: scale(1); }
+  56% { transform: scale(1.07, .9); }
+  67% { transform: translateY(-11%) scale(.96, 1.05); }
+  78% { transform: scale(1.06, .92); }
+  86% { transform: scale(.985, 1.02); }
+}
+@keyframes my-fuwa {
+  0%, 100% { transform: translateY(0) rotate(-1deg); }
+  50% { transform: translateY(-6%) rotate(1deg); }
+}
+
+/* 1-2: まばたき点灯中はふつうの絵を逆位相で隠し、二重線を防止 */
+.mascot:not(.celebrate) .my-sprite:has(.mikke-blink) .mikke-body,
+.mikke-button[data-mood="ready"]:not(.celebrate) .my-sprite:has(.mikke-blink) .mikke-body {
+  animation: mikke-open 5.7s step-end infinite;
+}
+.celebrate .my-sprite:has(.mikke-reaction) .mikke-body,
+.reward-mascot .my-sprite:has(.mikke-reaction) .mikke-body {
+  animation: none;
+  opacity: 0;
+}
+.my-sprite.is-playing .mikke-body,
+.my-sprite.is-playing .mikke-blink,
+.my-sprite.is-playing .mikke-reaction {
+  display: none;
+  animation: none;
+  opacity: 0;
+}
+.my-sprite.is-playing > .my-motion { animation: none; }
+.my-sprite.is-playing .my-anim-frame { display: block; width: 100%; height: auto; }
+
+.page-banner .mikke-button:has(.my-sprite) { width: 76px; overflow: hidden; }
+.page-banner .my-sprite { max-width: 100%; }
+.inline-check input[type="radio"] { flex: none; width: 20px; height: 20px; min-height: 0; margin: 0; padding: 0; }
+[data-partner-field] { margin-top: 8px; }
+
+/* セグメント切替（1人/2人・モードタブ・4マス右下） */
+.my-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--wash);
+  border: 1px solid var(--line);
+}
+.my-seg-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--wash);
+  border: 1px solid var(--line);
+}
+.my-seg button,
+.my-seg-3 button,
+.my-seg-item {
+  min-height: 36px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--sub);
+  font-family: var(--rounded-font);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 4px 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  position: relative;
+}
+.my-seg-item input[type="radio"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.my-seg button[aria-pressed="true"],
+.my-seg-3 button[aria-pressed="true"],
+.my-seg-item:has(input:checked) {
+  background: var(--paper);
+  color: var(--accent-ink);
+  font-weight: 600;
+  box-shadow: 0 2px 6px rgba(82, 66, 53, .10);
+}
+.my-seg-item:has(input:focus-visible) {
+  outline: 2px solid var(--mark);
+  outline-offset: -2px;
+}
+
+/* 設定画面のマイキャラ一覧 */
+.my-character-list { display: grid; gap: 7px; margin-top: 8px; }
+.my-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+.my-thumb {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: var(--wash);
+  display: grid;
+  place-items: center;
+  flex: none;
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--sub);
+}
+.my-thumb img { width: 100%; height: 100%; object-fit: contain; }
+.my-row-meta { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.my-row-meta strong { font-size: 13px; color: var(--ink); overflow-wrap: anywhere; line-height: 1.25; }
+.my-badge {
+  display: inline-block;
+  width: fit-content;
+  font-size: 10px;
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: var(--wash);
+  color: var(--accent);
+  border: 1px solid var(--line);
+}
+.my-badge.pack { background: #eef4e8; border-color: #c5d3bb; color: #3d5136; }
+
+/* 共通ボタンバリエーション */
+.sm { min-height: 34px; padding: 4px 10px; font-size: 11.5px; border-radius: 10px; }
+.danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 14px;
+  padding: 7px 15px;
+  font-family: var(--rounded-font);
+  font-weight: 600;
+  font-size: 13px;
+  background: #fbebe8;
+  border: 1px solid #e4bbb3;
+  color: #8f3a2e;
+}
+
+/* エディタ プレビュー枠 */
+.my-tab-panel { display: grid; gap: 10px; }
+.my-preview-box {
+  border-radius: 16px;
+  background: radial-gradient(circle at 50% 80%, var(--paper), var(--wash) 78%);
+  border: 1px solid var(--line);
+  padding: 12px 8px 9px;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+.my-preview {
+  display: grid;
+  place-items: end center;
+  width: 100%;
+  min-height: 138px;
+  padding: 10px 8px 2px;
+}
+.my-preview .mikke-button { width: 108px; }
+.my-preview .hint { align-self: center; }
+.my-preview-pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}
+.my-preview-pill {
+  min-height: 30px;
+  height: 30px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--sub);
+  border-radius: 99px;
+  padding: 0 10px;
+  font-size: 10.5px;
+  line-height: 1;
+  cursor: pointer;
+}
+.my-preview-pill[aria-pressed="true"] {
+  background: var(--selected);
+  border-color: var(--mark);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.my-preview-pill:disabled { opacity: .4; cursor: default; }
+
+/* かんたんタブ：ポーズ行 */
+[data-my-simple-poses] { display: grid; gap: 6px; margin-bottom: 6px; }
+.my-pose-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 7px;
+  border-radius: 10px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+.my-pose-mini {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--wash);
+  border: 1px dashed var(--edge);
+  display: grid;
+  place-items: center;
+  flex: none;
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--sub);
+}
+.my-pose-mini.filled { border-style: solid; background: var(--paper); }
+.my-pose-mini img { width: 100%; height: 100%; object-fit: contain; }
+.my-pose-name { flex: 1; min-width: 0; font-size: 12px; }
+.my-pose-name small { display: block; font-size: 10px; }
+.mikke-avatar-pick.sm { min-height: 32px; padding: 0 10px; font-size: 11.5px; border: 1px solid var(--line); }
+
+/* こだわりパック：AI プロンプトカード */
+.my-ai-card {
+  padding: 10px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #fff7ea, #f6ecdc);
+  border: 1px solid var(--edge);
+  display: grid;
+  gap: 7px;
+}
+.my-ai-card-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-family: var(--rounded-font);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-ink);
+}
+.my-ai-card .primary.sm {
+  width: 100%;
+  font-size: 11.5px;
+  padding-inline: 8px;
+  white-space: normal;
+  line-height: 1.3;
+}
+.my-prompt-preview {
+  margin: 0;
+  max-height: 190px;
+  overflow: auto;
+  font-family: var(--font-sans, "Hiragino Sans", "Yu Gothic", sans-serif);
+  font-size: 10.5px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 8px;
+  color: var(--ink);
+  line-height: 1.5;
+  user-select: text;
+}
+
+/* こだわりパック：3 種取込ボタン & スロットチップ */
+.my-import-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.my-import-grid .span2 { grid-column: 1 / -1; }
+.my-import-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 38px;
+  padding: 6px 8px;
+  border-radius: 11px;
+  border: 1px solid var(--edge);
+  background: var(--paper);
+  color: var(--accent-ink);
+  font-family: var(--rounded-font);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  line-height: 1.25;
+}
+.my-import-btn.main { background: var(--selected); }
+.my-import-btn.active-src { outline: 2px solid var(--mark); outline-offset: -1px; }
+.my-import-btn input[type="file"],
+.my-chip-pick input[type="file"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.my-grid-extra {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.my-slot-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.my-slot-chip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 6px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  font-size: 10.5px;
+  min-width: 0;
+}
+.my-slot-chip.ok { border-color: #c5d3bb; background: #f8fbf5; }
+.my-slot-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 99px;
+  display: grid;
+  place-items: center;
+  font-size: 9.5px;
+  font-weight: 700;
+  flex: none;
+  background: var(--wash);
+  color: var(--sub);
+}
+.my-slot-chip.ok .my-slot-dot { background: #dce8d5; color: #3d5136; }
+.my-slot-text { flex: 1; min-width: 0; display: grid; line-height: 1.2; }
+.my-slot-text strong { font-size: 10.5px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.my-slot-text small { font-size: 9.5px; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.my-slot-btns { display: flex; align-items: center; gap: 2px; flex: none; }
+.my-chip-pick {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  min-height: 24px;
+  padding: 0 6px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--wash);
+  color: var(--accent);
+  font-size: 9.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.my-chip-del {
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--sub);
+  font-size: 13px;
+  line-height: 1;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+/* 共通設定フォーム */
+.my-field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.my-move-field { display: grid; gap: 4px; font-size: 12px; font-weight: 500; }
+.my-move-chips {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+.my-move-chip {
+  min-height: 34px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--sub);
+  font-size: 10px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 4px 3px;
+  line-height: 1.15;
+}
+.my-move-chip[aria-pressed="true"] {
+  background: var(--selected);
+  border-color: var(--mark);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.my-scale-label > span { display: flex; justify-content: space-between; align-items: center; }
+.my-scale-label input[type="range"] {
+  width: 100%;
+  min-height: 0;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  accent-color: var(--mark);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .my-sprite > .my-motion { animation: none; }
+  .my-sprite.is-idle-playing .mikke-body { display: block; opacity: 1; }
+  .my-sprite.is-idle-playing .my-idle-frame { display: none; }
+}
+
+/* おはぎの電話：まだ聞いていないお知らせの数 */
+.topbar .usapon-ear .ohagi-count {position:absolute;top:-5px;right:-5px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:#c8505f;color:#fff;font-size:12px;line-height:19px;font-weight:700;text-align:center;box-shadow:0 0 0 2px #fff7ee}

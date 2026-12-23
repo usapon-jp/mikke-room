@@ -101,3 +101,10 @@
 @keyframes hk-z2 { 0%, 15%, 90%, 100% { translate: -17px 15px; } 50%, 65% { translate: -62px 54px; } }
 .room.hk-on > .mascot, .hk-tag button { touch-action: none; }
 @media (prefers-reduced-motion: reduce) { .hk-z { animation: none; } }
+.hk-tabs { overflow-x: auto; scrollbar-width: none; } .hk-tabs::-webkit-scrollbar { display: none; } .hk-sheet .hk-tabs button { flex: none; min-height: 40px; padding: 0 8px; } .hk-tabs { gap: 1px; } .hk-sheet .hk-tabs .hk-close { width: 34px; padding: 0; }
+@media (max-width: 400px) { .hk-sheet .hk-tabs button { padding: 0 6px; font-size: 12px; } .hk-sheet .hk-tabs .hk-close { width: 30px; } }
+/* 模様替えのメニューは低く：お部屋の床ところんが見えるように */
+.hk-bar[hidden] { display: none; }
+.hk-sheet { gap: 4px; padding: 6px 8px; } .hk-sheet .hk-row button { min-height: 58px; padding: 2px 4px; }
+.hk-swap { display: flex; margin-left: auto; padding: 2px; border-radius: 999px; background: color-mix(in srgb, var(--selected) 55%, transparent); } .hk-sheet .hk-side .hk-swap button { min-height: 30px; padding: 0 11px; border: 0; } .hk-swap button[aria-pressed="true"] { font-weight: 700; }
+.hk-side > .hk-hint { flex: 1; } .hk-sheet .hk-side > button { padding: 0 10px; }

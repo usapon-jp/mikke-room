@@ -111,6 +111,21 @@ const shopColors = (() => {
     return Promise.all(tasks);
   }
 
-  return { apply };
+  async function resolve(itemId, source, accent) {
+    const palette = palettes[accent];
+    const material = materials[itemId];
+    if (!palette || !material) return source;
+    const key = accent + ":" + itemId;
+    if (!cache.has(key)) cache.set(key, colorize(source, material, palette));
+    try {
+      return await cache.get(key);
+    } catch {
+      cache.delete(key);
+      return source;
+    }
+  }
+
+  return { apply, resolve };
 })();
+window.shopColors = shopColors;
 

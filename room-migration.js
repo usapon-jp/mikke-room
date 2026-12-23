@@ -13,13 +13,16 @@ window.roomMigration = (() => {
   const config = {
     videos: { db: "mikke-routine-videos", store: "videos" },
     tracks: { db: "mikke-timer-audio", store: "tracks", keyPath: "id" },
+    characters: { db: "mikke-my-characters", store: "assets" },
   };
   const keys = ["mikke.prototype.v1", "mikke-timer-bgm", "kesa-log-v1"];
   const validId = s => typeof s === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,150}$/.test(s);
+  const validCharKey = s => typeof s === "string" && /^my-[a-z0-9]{6,16}\/(?:still|happy|blink|sleep|(?:idle|dance|wave)\/(?:anim|[0-9]{1,2}))$/.test(s);
+  const validStoreId = (store, id) => store === "characters" ? validCharKey(id) : validId(id);
   const text = (s, n = 180) => typeof s === "string" ? s.slice(0, n) : "";
   const obj = x => x && typeof x === "object" && !Array.isArray(x);
   const stateKeys = ["presets","routines","sleep","settings","shop","records","presetRun","stopwatch","routineRun","shownReward","startedDays","videos","stamps","kinds","routineReminders"];
-  const settingsKeys = ["name","avatar","mascot","room","roomTheme","roomAccent","character","layers","positions","mascotPlace","daikonUnlocked","deerUnlocked","mocchanUnlocked","kinakoUnlocked","kinakoMode","jukenUnlocked","jukenMode","introduced","flipped","hiddenRoutineStamps"];
+  const settingsKeys = ["name","avatar","mascot","room","roomTheme","roomAccent","character","mainCharacter","partner","myCharacters","rooms","layers","positions","mascotPlace","daikonUnlocked","deerUnlocked","mocchanUnlocked","jukenUnlocked","jukenMode","introduced","flipped","hiddenRoutineStamps"];
   const select = (o, fields) => Object.fromEntries(fields.filter(f => Object.hasOwn(o, f)).map(f => [f,o[f]]));
   function sanitize(o) {
     if (Array.isArray(o)) return o.map(sanitize);
@@ -72,7 +75,7 @@ window.roomMigration = (() => {
     for (const store of Object.keys(config)) {
       for (const [id,value] of await rows(store)) {
         const blob=store==="tracks"?value?.blob:value, name=text(value?.name)||text(id);
-        if (!validId(id) || !(blob instanceof Blob) || !blob.size || blob.size*1.34+1024>budget) {
+        if (!validStoreId(store, id) || !(blob instanceof Blob) || !blob.size || blob.size*1.34+1024>budget) {
           data.omitted.push({store,id:text(id),name,reason:"容量または形式のため未移行"}); continue;
         }
         const encoded=await base64(blob); budget-=encoded.length+1024;
@@ -91,10 +94,13 @@ window.roomMigration = (() => {
     if(Object.hasOwn(d,"profile")&&!validProfile(d.profile))throw Error("時計の利用者IDが正しくありません");
     if(d.profile&&profile()&&profile()!==d.profile)throw Error("別の利用者の時計データです。今の登録とデータは変更していません。");
     const local=Object.entries(d.local).map(([k,v])=>{if(!keys.includes(k))throw Error("移行対象外のデータです");return [k,localValue(k,v)];});
-    const additions={tracks:new Map(),videos:new Map()};
+    const additions={tracks:new Map(),videos:new Map(),characters:new Map()};
     for(const m of d.media) {
-      if(!obj(m)||!Object.hasOwn(additions,m.store)||!validId(m.id)||additions[m.store].has(m.id)||
-         typeof m.base64!=="string"||typeof m.type!=="string"||!(m.type==="" || /^(?:audio|video)\/[a-z0-9.+-]+$/i.test(m.type))) throw Error("動画・BGMの形式が違います");
+      const mimeOk = m.store === "characters"
+        ? /^image\/(?:webp|png|gif|jpeg)$/i.test(m.type)
+        : (m.type==="" || /^(?:audio|video)\/[a-z0-9.+-]+$/i.test(m.type));
+      if(!obj(m)||!Object.hasOwn(additions,m.store)||!validStoreId(m.store,m.id)||additions[m.store].has(m.id)||
+         typeof m.base64!=="string"||typeof m.type!=="string"||!mimeOk) throw Error("動画・BGMの形式が違います");
       const binary=atob(m.base64);
       const content=new Uint8Array(binary.length);
       for(let i=0;i<content.length;i++)content[i]=binary.charCodeAt(i);

@@ -28,7 +28,7 @@ window.hakoniwaMode = (() => {
   const svg = id => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[id]}</svg>`;
   const el = (tag, cls, html = "") => { const n = document.createElement(tag); n.className = cls; n.innerHTML = html; return n; };
 
-  let host = null, prefs = read(), phase = "flat", engine = null, making = null, ticket = 0, room = null, last = null, keepTimer = 0, toastTimer = 0, panel = "", tab = "koron", ask = "", side = "both", ro = null, crashed = false, lostWhileHidden = false;
+  let host = null, prefs = read(), phase = "flat", engine = null, making = null, ticket = 0, room = null, last = null, keepTimer = 0, toastTimer = 0, panel = "", tab = "goods", ask = "", side = "both", inks = false, told = "", ro = null, crashed = false, lostWhileHidden = false;
   const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   function read() {
@@ -68,22 +68,29 @@ window.hakoniwaMode = (() => {
   }
   const sendItems = () => engine?.setItems([...(config().items ?? []).filter(id => !hidden().includes(id)), ...extra(), "door", ...toys().filter(i => owned().includes(i)).map(i => "p" + i)], place());
   function redecorate(change) { const all = { ...prefs.decor, [slot()]: { ...decor(), ...change } }; write({ decor: all }); sendDecor(); }
-  function say(text, ms = 4200) { clearTimeout(toastTimer); toast.textContent = text; toast.classList.toggle("is-high", Boolean(room?.querySelector(".hk-ways"))); toast.classList.add("is-on"); toastTimer = setTimeout(() => toast.classList.remove("is-on"), ms); }
+  function say(text, ms = 4200) { clearTimeout(toastTimer); toast.style.bottom = panel === "decor" ? `${ui.offsetHeight + 22}px` : ""; toast.textContent = text; toast.classList.toggle("is-high", Boolean(room?.querySelector(".hk-ways"))); toast.classList.add("is-on"); toastTimer = setTimeout(() => toast.classList.remove("is-on"), ms); }
   function drawUi() {
     const c = config(), on = phase !== "flat", inside = active();
     if (!inside) panel = "";
     const pick = panel === "decor" ? sheet(c) : panel === "time" ? Object.entries(TIMES).map(([id, label]) => `<button type="button" data-hk-time="${id}" aria-pressed="${prefs.time === id}">${svg(id)}<span>${label}</span></button>`).join("") : "";
     ui.innerHTML = `${pick ? `<div class="hk-pick${panel === "decor" ? " hk-sheet" : ""}" role="group" aria-label="${panel === "time" ? "箱庭の時間" : "箱庭のもようがえ"}">${pick}</div>` : ""}
       ${inside && !pick ? `<div class="hk-ways">${house ? `<button type="button" data-hk="unhouse">もどる</button>` : `${beside(-1) ? `<button type="button" data-hk-way="${beside(-1)}">${ARROW("M15 5l-7 7 7 7")}${NAMES[beside(-1)]}</button>` : "<i></i>"}<button type="button" data-hk="house">おうち</button>${beside(1) ? `<button type="button" data-hk-way="${beside(1)}">${NAMES[beside(1)]}${ARROW("M9 5l7 7-7 7")}</button>` : "<i></i>"}`}</div>` : ""}
-      <div class="hk-bar">${inside && !house ? `<button type="button" class="hk-round" data-hk="decor" aria-label="箱庭のもようがえ（色・壁・床）" aria-expanded="${panel === "decor"}">${svg("decor")}</button>` : ""}
+      <div class="hk-bar"${panel === "decor" ? " hidden" : ""}>${!house && phase !== "loading" ? `<button type="button" class="hk-round hk-decor" data-hk="decor" aria-expanded="${panel === "decor"}">${svg("decor")}もようがえ</button>` : ""}
       <div class="hk-switch" role="group" aria-label="おへやの見え方"><button type="button" data-hk="flat" aria-pressed="${!on}">今のお部屋</button><button type="button" data-hk="hako" aria-pressed="${on}"${phase === "loading" ? ' aria-busy="true"' : ""}>${phase === "loading" ? "じゅんび中" : "箱庭"}</button></div>
       ${inside ? `<button type="button" class="hk-round" data-hk="time" aria-label="箱庭の時間（いまは${TIMES[prefs.time]}）" aria-expanded="${panel === "time"}">${svg(prefs.time)}</button>` : ""}</div>`;
+  }
+  /** さわりかたは、メニューの上に、はじめの1回だけ少し出す（メニューは低いまま） */
+  function tellHow() {
+    if (panel === "decor") toast.classList.remove("is-on");
+    if (panel !== "decor" || told.includes(tab) || (tab === "toy" && !owned().length)) return;
+    const how = { goods: "長押しで、ふわっと持ち上げて動かせるよ。\nポンと押すと向きが変わるよ。", toy: "押すと、出したり、しまったりできるよ。\nお部屋では、長押しで動かせるよ。" }[tab]; if (!how) return;
+    told += tab; say(how); toast.style.bottom = `${ui.offsetHeight + 22}px`;
   }
   /** 小物の交換：いまのポイントと、「交換する？」 */
   function buying() {
     if (!host.shop || (!ask && Object.keys(EXTRAS).every(has))) return "";
     const n = host.shop.balance(), p = ask ? host.shop.price(ask) : 0;
-    if (!ask) return `<p class="hk-hint">つかえるポイント <b>${n} pt</b></p>`;
+    if (!ask) return `<span class="hk-hint">つかえるポイント <b>${n} pt</b></span>`;
     return `<div class="hk-buy" role="group" aria-label="交換の確認"><p>${n >= p ? `${EXTRAS[ask]}を、${p} pt で交換する？（いま ${n} pt）` : `${EXTRAS[ask]}は ${p} pt。あと ${p - n} pt だよ。`}</p><div class="hk-side">${n >= p ? '<button type="button" class="hk-yes" data-hk="buy">交換する</button>' : ""}<button type="button" data-hk="nobuy">${n >= p ? "やめる" : "とじる"}</button></div></div>`;
   }
   function toggleExtra(id, on) {
@@ -91,22 +98,23 @@ window.hakoniwaMode = (() => {
   }
   /** 色・壁・床をえらぶ紙 */
   function sheet(c) {
-    const tabs = [...(c.koron ? [["koron", "ころん"]] : []), ["wall", "かべ"], ["floor", "ゆか"], ["goods", "こもの"]].filter(t => prefs.at === "room" || t[0] === "koron"); tabs.push(["go", "おでかけ"]); if (!tabs.some(t => t[0] === tab)) tab = tabs[0][0];
+    const tabs = [["goods", "こもの"], ["toy", "ぬいぐるみ"], ["wall", "かべ"], ["floor", "ゆか"], ...(c.koron ? [["koron", "ころん"]] : [])].filter(t => prefs.at === "room" || t[0] === "koron"); tabs.push(["go", "おでかけ"]); if (!tabs.some(t => t[0] === tab)) tab = tabs[0][0];
     const P = Object.keys(PAPERS), C = Object.keys(WALL_COLORS), F = Object.keys(FLOORS), thumb = (x, y) => `<i class="hk-thumb" style="background-position:${-x * 40}px ${-y * 40}px"></i>`, d = decor(), w = side === "right" ? d.right : d.left;
     const b = (attr, id, on, pic, label) => `<button type="button" data-hk-${attr}="${id}" aria-pressed="${on}">${pic}<span>${label}</span></button>`, same = i => side !== "both" || d.left[i] === d.right[i];
     const goods = c.goods ?? [];
     const dolls = owned(), toy = i => { const [, l, t, r, bt] = PLUSH[i], n = Math.max(r - l, bt - t) + 9, k = 40 / n; return `<i class="hk-toy" style="width:${(r - l + 9) * k}px;height:${(bt - t + 9) * k}px;background-size:${1254 * k}px;background-position:${-(l - 4) * k}px ${-(t - 4) * k}px"></i>`; };
     const body = tab === "go" ? `<p class="hk-hint">${prefs.at === "soto" ? "おうちをポンと押すと玄関へ、釣り竿をポンと押すと釣りへ行けるよ。" : prefs.at === "genkan" ? "みどりのドアをポンと押すとおそとへ、手前の木の床をポンと押すとお部屋へ行けるよ。" : prefs.at === "kitchen" ? "手前の床をポンと押すと、お部屋へ行けるよ。" : "指で横にシュッとなぞると、となりへ行けるよ。戸をポンと押しても、玄関へ行けるよ。"}</p><div class="hk-side">${[["room", "おへや"], ["kitchen", "キッチン"], ["genkan", "玄関"], ["soto", "おそと"]].filter(w => w[0] !== prefs.at).map(([id, label]) => `<button type="button" data-hk-way="${id}">${label}へ</button>`).join("")}<button type="button" data-hk="pond">つりをする</button></div>${prefs.at !== "room" ? "" : `<p class="hk-hint">お部屋の戸</p><div class="hk-side">${[["auto", "おまかせ"], ["wa", "引き戸"], ["yo", "みどりのドア"], ["none", "なし"]].map(([id, label]) => `<button type="button" data-hk-door="${id}" aria-pressed="${prefs.door === id}">${label}</button>`).join("")}</div>`}`
-      : tab === "goods" ? `<p class="hk-hint">長押しで、ふわっと持ち上げて動かせるよ。ポンと押すと向きが変わるよ。</p>${buying()}${goods.length ? `<div class="hk-row">${goods.map(g => b("good", g.key, !g.stored && !hidden().includes(g.key), `<i class="hk-pic" style="background-image:url('${g.asset}')"></i>`, g.stored || hidden().includes(g.key) ? "しまってる" : g.short ?? g.title)).join("")}</div>` : ""}<div class="hk-row">${Object.entries(EXTRAS).map(([id, label], i) => b("extra", id, extra().includes(id), `<i class="hk-pic hk-washitsu" style="background-position:${-i * 44}px 0"></i>`, has(id) ? label : `${label}<b class="hk-price">${host.shop.price(id)} pt</b>`)).join("")}</div>${dolls.length ? `<div class="hk-row">${dolls.map(i => b("toy", i, toys().includes(i), toy(i), PLUSH[i][0])).join("")}</div>` : ""}<div class="hk-side"><button type="button" data-hk="reset">はじめの場所にもどす</button></div>`
+      : tab === "goods" ? `${ask ? buying() : ""}<div class="hk-row">${goods.map(g => b("good", g.key, !g.stored && !hidden().includes(g.key), `<i class="hk-pic" style="background-image:url('${g.asset}')"></i>`, g.stored || hidden().includes(g.key) ? "しまってる" : g.short ?? g.title)).join("")}${Object.entries(EXTRAS).map(([id, label], i) => b("extra", id, extra().includes(id), `<i class="hk-pic hk-washitsu" style="background-position:${-i * 44}px 0"></i>`, has(id) ? label : `${label}<b class="hk-price">${host.shop.price(id)} pt</b>`)).join("")}</div>${ask ? "" : `<div class="hk-side">${buying()}<button type="button" data-hk="reset">はじめの場所にもどす</button></div>`}`
+      : tab === "toy" ? `${dolls.length ? "" : '<p class="hk-hint">釣った子を「ぬいぐるみ」にすると、ここに入るよ。</p>'}${dolls.length ? `<div class="hk-row">${dolls.map(i => b("toy", i, toys().includes(i), toy(i), PLUSH[i][0])).join("")}</div>` : ""}<div class="hk-side"><button type="button" data-hk="pond">つりにいく</button></div>`
       : tab === "koron" ? `<div class="hk-row">${Object.entries(COLORS).map(([id, [label, hex]]) => b("color", id, color() === id, `<i class="hk-dot" style="background:${hex}"></i>`, label)).join("")}</div>`
       : tab === "floor" ? `<div class="hk-row">${F.map((id, i) => b("floor", id, d.floor === id, thumb(i, C.length), FLOORS[id])).join("")}</div>`
-      : `<div class="hk-side">${[["both", "両方"], ["left", "左のかべ"], ["right", "右のかべ"]].map(([id, label]) => `<button type="button" data-hk-side="${id}" aria-pressed="${side === id}">${label}</button>`).join("")}</div>
-        <div class="hk-row">${P.map((id, i) => b("paper", id, same(0) && w[0] === id, thumb(i, C.indexOf(wallColor(w[1]))), PAPERS[id])).join("")}</div>
-        <div class="hk-row">${["auto", ...C].map(id => b("ink", id, same(1) && w[1] === id, thumb(P.indexOf(w[0]), C.indexOf(wallColor(id))), id === "auto" ? "おへや" : WALL_COLORS[id])).join("")}</div>`;
+      : `<div class="hk-side">${[["both", "両方"], ["left", "左のかべ"], ["right", "右のかべ"]].map(([id, label]) => `<button type="button" data-hk-side="${id}" aria-pressed="${side === id}">${label}</button>`).join("")}<span class="hk-swap"><button type="button" data-hk="paper" aria-pressed="${!inks}">がら</button><button type="button" data-hk="inks" aria-pressed="${inks}">いろ</button></span></div>
+        <div class="hk-row">${!inks ? P.map((id, i) => b("paper", id, same(0) && w[0] === id, thumb(i, C.indexOf(wallColor(w[1]))), PAPERS[id])).join("") : ["auto", ...C].map(id => b("ink", id, same(1) && w[1] === id, thumb(P.indexOf(w[0]), C.indexOf(wallColor(id))), id === "auto" ? "おへや" : WALL_COLORS[id])).join("")}</div>`;
     return `<div class="hk-tabs">${tabs.map(([id, label]) => `<button type="button" data-hk-tab="${id}" aria-pressed="${tab === id}">${label}</button>`).join("")}<button type="button" class="hk-close" data-hk="decor" aria-label="閉じる">×</button></div>${body}`;
   }
   ui.addEventListener("click", event => {
     const b = event.target.closest("button"); if (!b) return; event.stopPropagation();
+    if (b.dataset.hk === "decor" && !active()) { if (phase === "flat") host.decor?.(); return; }
     const { hk, hkTime, hkColor, hkTab, hkSide, hkPaper, hkInk, hkFloor, hkGood, hkExtra, hkToy, hkDoor, hkWay } = b.dataset, rows = [...ui.querySelectorAll(".hk-row")].map(r => r.scrollLeft);
     const walls = i => v => { const d = decor(), put = o => { const n = [...o]; n[i] = v; return n; }; redecorate({ ...(side !== "right" ? { left: put(d.left) } : {}), ...(side !== "left" ? { right: put(d.right) } : {}) }); };
     if (hkTime) { write({ time: hkTime }); engine?.setTime(light()); panel = ""; }
@@ -121,6 +129,7 @@ window.hakoniwaMode = (() => {
     else if (hkExtra) { if (has(hkExtra)) toggleExtra(hkExtra); else ask = hkExtra; }
     else if (hk === "buy") { const id = ask; ask = ""; if (host.shop.buy(id)) { toggleExtra(id, true); say(`${EXTRAS[id]}と交換したよ。お部屋に飾ったよ。`); } }
     else if (hk === "nobuy") ask = "";
+    else if (hk === "paper" || hk === "inks") inks = hk === "inks";
     else if (hkToy) { const i = +hkToy, h = toys(); write({ plush: { ...prefs.plush, [slot()]: h.includes(i) ? h.filter(x => x !== i) : [...h, i] } }); sendItems(); }
     else if (hkDoor) { write({ door: hkDoor }); sendDecor(); if (hkDoor !== "none" && engine && !engine.doorShown) say("かべがいっぱいなので、戸はしまっておくね。指で横になぞると行けるよ。"); }
     else if (hk === "house" || hk === "unhouse") { setHouse(hk === "house"); return; }
@@ -131,7 +140,7 @@ window.hakoniwaMode = (() => {
     else if (hk === "hako") { toHako(); return; }
     else if (hk === "flat") { toFlat(); return; }
     if (hkTab || hk === "decor") ask = "";
-    drawUi(); if (!hkTab) ui.querySelectorAll(".hk-row").forEach((r, i) => { r.scrollLeft = rows[i] ?? 0; });
+    drawUi(); if (hkTab || hk === "decor") tellHow(); if (!hkTab) ui.querySelectorAll(".hk-row").forEach((r, i) => { r.scrollLeft = rows[i] ?? 0; });
   });
   for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) ui.addEventListener(type, e => e.stopPropagation());
   const light = () => prefs.time === "auto" ? (config().light || "day") : prefs.time;
@@ -303,13 +312,15 @@ window.hakoniwaMode = (() => {
     if (focus) guide.querySelector(".hk-next").focus({ preventScroll: true });
   }
   helpBtn.addEventListener("click", e => { e.stopPropagation(); openGuide(); }); for (const type of ["pointerdown", "pointerup"]) helpBtn.addEventListener(type, e => e.stopPropagation());
-  let pond = null;
+  let pond = null, pondPage = "";      // つりは、おへやの外（あそぶ・受験）からも開ける
   function openPond() {
-    if (pond || !room) return; toast.classList.remove("is-on"); drawUi(); engine?.pause(true); const c = config(); pond = el("div", "hk-pond"); const f = document.createElement("iframe"); f.title = "こもれびの池 つりあそび"; f.src = `pond/index.html?c=${color()}&who=${c.who === "deer" ? "deer" : "koron"}`; pond.append(f); document.body.append(pond); f.focus();
+    if (pond || !host) return; toast.classList.remove("is-on"); panel = ""; if (room) drawUi(); engine?.pause(true); const c = config(); pondPage = c.page; pond = el("div", "hk-pond"); const f = document.createElement("iframe"); f.title = "こもれびの池 つりあそび"; f.src = `pond/index.html?c=${color()}&who=${c.who === "deer" ? "deer" : "koron"}`; pond.append(f); document.body.append(pond); f.focus();
   }
-  function closePond() { if (!pond) return false; pond.remove(); pond = null; if (active() && !document.hidden) engine?.pause(false); sendItems(); drawUi(); return true; }
+  function closePond() { if (!pond) return false; pond.remove(); pond = null; if (room) { if (active() && !document.hidden) engine?.pause(false); sendItems(); drawUi(); } return true; }
+  async function toRoom() { if (house) await setHouse(false); if (prefs.at !== "room") await travel("room"); }
+  function openSheet(t) { if (phase !== "in") return; tab = t; ask = ""; panel = "decor"; toast.classList.remove("is-on"); drawUi(); tellHow(); }
   async function bringPlush(i) {
-    if (!PLUSH[i] || !owned().includes(i)) { closePond(); return; } if (!toys().includes(i)) write({ plush: { ...prefs.plush, [slot()]: [...toys(), i] } }); closePond(); if (prefs.at !== "room") await travel("room"); say(`${PLUSH[i][0]}を、おへやに飾ったよ。長押しで動かせるよ。`);
+    if (!PLUSH[i] || !owned().includes(i)) { closePond(); return; } if (!toys().includes(i)) write({ plush: { ...prefs.plush, [slot()]: [...toys(), i] } }); closePond(); if (phase !== "in") { host.bring?.(i); return; } await toRoom(); openSheet("toy");
   }
   function scheduleDrop() { clearTimeout(keepTimer); keepTimer = setTimeout(() => { if (phase === "flat" || !room) drop(); }, KEEP_MS); }
 
@@ -343,7 +354,7 @@ window.hakoniwaMode = (() => {
   function sync() {
     if (!host) return; const c = config(), next = c.home ? document.getElementById("room") : null;
     if (!next) {
-      if (pond) { pond.remove(); pond = null; } closeGuide();
+      if (pond && c.page !== pondPage) { pond.remove(); pond = null; } closeGuide();
       if (room) { ro?.disconnect(); clearTimeout(toastTimer); toast.classList.remove("is-on"); if (phase === "loading") { ticket++; } if (active() || phase === "loading") { ticket++; phase = "flat"; } room = null; engine?.pause(true); scheduleDrop(); }
       return;
     }
@@ -373,6 +384,8 @@ window.hakoniwaMode = (() => {
     dance() { if (phase === "in") engine?.dance(); },
     poked() { if (phase === "in") engine?.pokeTop(); },
     head() { if (!active() || !engine?.head || !room) return null; const r = room.getBoundingClientRect(), c = config(), m = mascot(); if (!c.koron && m) return null; return { left: r.left + engine.head.x, top: r.top + engine.head.y }; },
+    plush: PLUSH, owned, toys: () => toys().filter(i => owned().includes(i)), toRoom, openSheet, pondOpen: () => Boolean(pond),
+    setToys(list) { write({ plush: { ...prefs.plush, [slot()]: [...new Set(list)].filter(i => PLUSH[i]) } }); sendItems(); },
     has, toggleExtra, shows: id => extra().includes(id), extras: EXTRAS,
     travel, setHouse, openPond, closePond, bringPlush, openGuide, canBack: () => Boolean(pond || guide) || (phase === "in" && (house || prefs.at !== "room")), back() { if (guide) { closeGuide(); return; } if (closePond()) return; if (house) setHouse(false); else if (prefs.at !== "room") travel(prefs.at === "soto" ? "genkan" : "room"); },
     color, toHako, toFlat, prefs: () => ({ ...prefs }), phase: () => phase, engine: () => engine, KEY,
