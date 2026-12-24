@@ -157,6 +157,7 @@ function show(html,night=false){
 }
 function close(){
  colorsFromMenu=false;
+ if(teaching){teaching=false;try{localStorage.setItem(howKey,'1')}catch{}}
  if($('pop').open)$('pop').close();
  if(stage==='caught')reset();
 }
@@ -166,13 +167,18 @@ $('pop').addEventListener('click',e=>{
  if(e.target!==$('pop'))return;
  const r=$('pop').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close();
 });
-$('help').onclick=()=>show(
- '<small>こもれびの池</small><h2 id="popTitle">あそびかた</h2><div class="steps">'+
- '<div class="step"><span>'+icon('water')+'</span><p>「つりをはじめる」を押して、赤いウキを見てね。</p></div>'+
- '<div class="step"><span>'+piece(1)+'</span><p>「ちょん」はまだだよ。<br>「いま！」が出たら、すぐ「ひく」！</p></div>'+
- '<div class="step"><span>'+icon('up')+'</span><p>おすと ひっぱる、はなすと ゆるむ。<br>みどりの中を たもつと、つれるよ！</p></div>'+
- '<div class="step"><span>'+piece(13,true)+'</span><p>釣った子のぬいぐるみを作って、箱庭のおへやに飾ろう。</p></div>'+
- '</div><p class="help">いつでも右上の一時停止で休めるよ。<br>「ぐいっ！」のときは、はなしてね。</p><p class="help keys">パソコンは ← で選び、→ で決定。<br>引っぱり合いは → を押したり離したり。</p><button class="mainBtn" data-act="close">わかった</button>');
+/* あそびかた：はじめて池に来たときに1回だけ、自分から出す。あとは「？」から */
+const howKey='usapon-pond-howto-v1',HAND='<svg class="finger" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6 12.6V4.4a1.7 1.7 0 0 1 3.4 0v5.4l5.6 1.1a2.4 2.4 0 0 1 1.9 2.7l-.7 4.6a3.6 3.6 0 0 1-3.6 3.1h-3.4a4 4 0 0 1-3.2-1.6L4.7 15a1.6 1.6 0 0 1 2.4-2.1Z" fill="#fff" stroke="#5b4636" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+let teaching=false;
+function howto(first=false){
+ show(
+ '<small>こもれびの池</small><h2 id="popTitle">'+(first?'つりの やりかた':'あそびかた')+'</h2><div class="learn">'+
+ '<section><div class="demo demoBite" aria-hidden="true"><i>ちょん</i><b>いま！</b><span class="tapBtn">ひく</span>'+HAND+'</div><p><strong>1. タイミングよく！</strong>「ちょん」は まだだよ。<br>「<em>いま！</em>」が出たら、すぐ おしてね。</p></section>'+
+ '<section><div class="demo demoPull" aria-hidden="true"><span class="bar"><i></i><b></b></span>'+HAND+'<u class="on">おす</u><u class="off">はなす</u></div><p><strong>2. みどりを キープ！</strong>おすと 右へ、はなすと 左へ動くよ。<br>みどりの中に いると、つれるよ！</p></section>'+
+ '</div><p class="help">「ぐいっ！」のときは、はなしてね。'+(first?'<br>この説明は、右上の「？」でまた見られるよ。':'<br>つれた子は、ぬいぐるみにして、おへやに飾れるよ。')+'</p>'+(first?'':'<p class="help keys">パソコンは ← で選び、→ で決定。<br>引っぱり合いは → を押したり離したり。</p>')+'<button class="mainBtn" data-act="close">'+(first?'つってみる！':'わかった')+'</button>');
+ teaching=first;
+}
+$('help').onclick=()=>howto();
 function showCatch(i,result=null){
  const d=catalog[i],e=data.entries[i],first=result?.isNew;
  const title=result&&i===13?'えっ、池からくじら！？':result?(first?'はじめて つれた！':result.record?'大きさの新記録！':'つれた！'):'ずかん　No. '+String(i+1).padStart(2,'0');
@@ -385,6 +391,7 @@ document.addEventListener('keydown',e=>{
 });
 nav();renderFriends();renderBook();renderRoom();status('ready');
 let colorsFromMenu=false;
+try{if(!localStorage.getItem(howKey))howto(true)}catch{howto(true)}
 $('leave').onclick=()=>{pause();const a=app();if(a)a.closePond();else history.back()};
 })();
 

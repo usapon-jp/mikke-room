@@ -44,6 +44,12 @@ const ROOM_NOTICES = [
     body: "左上のリボン →「キャラクター」から、好きな絵で自分だけの子を作れます。ふたり目の子をえらぶと、お部屋もふたつになって、リボンを下にスライドすると行き来できるよ。今までのお部屋とポイントは、そのまま残っています。",
   },
   {
+    id: "2026-12-24-decor-switch",
+    date: "12/24",
+    title: "もようがえが、スイッチになったよ 🪄",
+    body: "「もようがえ」のスイッチを入れると、箱庭でも、お部屋の物を指ですぐ動かせます。そのあいだ、ころんたちは壁の上で待っていてくれるよ。おわったら、スイッチを切るか「できた」を押してね。",
+  },
+  {
     id: "2026-12-24-pond-tug",
     date: "12/24",
     title: "池の釣りが、ひっぱり合いに 🎣",
@@ -1899,9 +1905,9 @@ function render() {
     ? "お名前とおへやの設定（下にスライドでおへや切り替え）"
     : "お名前とおへやの設定";
   byId("header").hidden = inSession || page === "shop";
-  byId("header").innerHTML = page === "shop" ? "" : decorating ? playMode.bar() : `<div class="brand">${button("open-settings", mikkeProfileAvatar.image(state.settings.avatar), `brand-medallion${swipeClass}`, mikkeProfileAvatar.valid(state.settings.avatar) ? "" : "ribbon", `aria-label="${ribbonLabel}"`)}${page === "home" ? "" : escape(roomName())}</div>
+  byId("header").innerHTML = page === "shop" ? "" : decorating || (page === "home" && hakoniwaMode.decorating()) ? playMode.bar() : `<div class="brand">${button("open-settings", mikkeProfileAvatar.image(state.settings.avatar), `brand-medallion${swipeClass}`, mikkeProfileAvatar.valid(state.settings.avatar) ? "" : "ribbon", `aria-label="${ribbonLabel}"`)}${page === "home" ? "" : escape(roomName())}</div>
     ${button("notice-open", hasUnreadNotice() ? '<i class="notice-dot" aria-hidden="true"></i>' : "", "notice-trigger", "bell", 'aria-label="おしらせ" title="おしらせ"')}${phoneShown() ? '<button type="button" data-action="ohagi-phone" class="usapon-ear" aria-label="おはぎに電話" title="おはぎに電話"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.5h3l1.5 4-2 1.6a12 12 0 0 0 5.9 5.9l1.6-2 4 1.5v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.5 5.7a2 2 0 0 1 2-2.2z"/></svg>' + ohagiBadge() + '</button>' : ""}${earMarkup()}${button("navigate", `<strong id="total">${pointBalance()}</strong> pt`, `points${loginClaimed(Date.now()) ? "" : " has-bonus"}`, "star", 'data-page="shop" aria-label="ポイント交換所を開く"')}`;
-  if(page==="home"&&!decorating&&window.usaponRoom?.active()){
+  if(page==="home"&&!decorating&&!hakoniwaMode.decorating()&&window.usaponRoom?.active()){
     byId("header").insertAdjacentHTML("beforeend",'<div class="ear-feedback" hidden><span class="ear-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="ear-preview-text" role="status"></span></div>');
     earShowFeedback();
   }
@@ -1954,7 +1960,7 @@ function renderHome() {
   const tableAsset = accent === "original" ? undefined : "assets/room-table-" + accent + ".png";
   const counting = state.presetRun ? state.presetRun.paused==null : state.stopwatch?.since!=null;
   const motion = selectedCharacter()==="deer"&&!decorating ? (deerMotion || (counting?"roll":"idle")) : "";
-  return `<section class="room" id="room" data-theme="${theme}" data-accent="${accent}" data-light="${roomLight(Date.now())}">
+  return `<section class="room${decorating ? " is-arranging" : ""}" id="room" data-theme="${theme}" data-accent="${accent}" data-light="${roomLight(Date.now())}">
     ${roomSendBarMarkup()}
     <div class="scene-title">${icon("ribbon")}<h1>${escape(roomName())}</h1><p>きょうも、いっしょに。</p></div>
     <div class="bubble" id="greeting">${message}</div>
@@ -5325,10 +5331,10 @@ function phraseBreaks(element) {
   if (!nodes.length) return;
   element.classList.add("phrase");
   for (const node of nodes) for (const cut of phraseCuts(node.data).reverse()) node.splitText(cut).before(document.createElement("wbr"));
-  // 「今のお部屋」でも、＋3 pt の途中では折らない
+  // 「できた」を、「今のお部屋」でも、＋3 pt の途中では折らない
   const again = document.createTreeWalker(element, NodeFilter.SHOW_TEXT), pieces = [];
   while (again.nextNode()) pieces.push(again.currentNode);
-  for (const piece of pieces) for (const hit of [...piece.data.matchAll(/.」[ぁ-ゖ]{1,2}|[＋+]?\d+ pt|「★ pt」/g)].reverse()) {
+  for (const piece of pieces) for (const hit of [...piece.data.matchAll(/「[^「」]{1,7}」[ぁ-ゖ]{0,2}|.」[ぁ-ゖ]{1,2}|[＋+]?\d+ pt|「★ pt」/g)].reverse()) {
     const text = piece.splitText(hit.index); text.splitText(hit[0].length);
     const keep = document.createElement("span"); keep.className = "phrase-keep"; text.replaceWith(keep); keep.append(text);
   }

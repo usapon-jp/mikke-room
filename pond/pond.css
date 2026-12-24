@@ -244,3 +244,26 @@ h1,#leave{white-space:nowrap}#leave{border:1px solid var(--line);background:var(
 [data-stage="fight"] #prompt{left:27%;right:27%;bottom:auto;top:23%;max-width:none;min-width:0;padding:2% 2.5%;font-size:clamp(15px,5cqw,24px);white-space:nowrap}
 [data-stage="fight"] #prompt:after{display:none}[data-stage="fight"].surge #prompt{color:#fff;background:#bd493b}
 .mainBtn.tugging{background:#2f7f78;box-shadow:0 4px 0 #1f5a55}.mainBtn.tugging:active{transform:translateY(3px);box-shadow:0 1px 0 #1f5a55}
+
+/* やりかたの絵（指がうごく見本） */
+.learn{display:grid;gap:12px;margin:14px 0 10px}.learn section{display:grid;gap:8px;padding:10px;border-radius:18px;background:#fcf5e6}
+.learn p{font-size:14px;line-height:1.7;text-align:center}.learn strong{display:block;font-size:16px;color:#397865}.learn em{font-style:normal;font-weight:700;color:#d2603f}
+.demo{position:relative;height:74px;border-radius:14px;background:linear-gradient(#cfeadd,#a9d5cb);overflow:hidden}
+.demo .finger{position:absolute;width:38px;height:38px;filter:drop-shadow(0 2px 3px #392b1950)}
+.demoBite i,.demoBite b{position:absolute;left:calc(50% - 92px);top:20px;width:88px;padding:5px 0;border-radius:999px;background:#fffdf6;color:#6b6157;font:600 14px/1.6 inherit;font-style:normal;text-align:center;animation:3.6s linear infinite}
+.demoBite i{animation-name:demoWait}.demoBite b{background:#ffe08a;color:#a8431f;font-size:17px;top:17px;animation-name:demoNow}
+.demoBite .tapBtn{position:absolute;left:calc(50% + 14px);top:17px;width:76px;padding:7px 0;border-radius:999px;background:#397865;color:#fff;font-weight:700;font-size:15px;text-align:center;animation:demoBtn 3.6s linear infinite}
+.demoBite .finger{left:calc(50% + 52px);top:32px;animation:demoTap 3.6s ease-in-out infinite}
+@keyframes demoWait{0%,8%{opacity:0;scale:.8}14%,44%{opacity:1;scale:1}50%,100%{opacity:0;scale:.8}}
+@keyframes demoNow{0%,52%{opacity:0;scale:.6}57%{opacity:1;scale:1.15}62%,88%{opacity:1;scale:1}94%,100%{opacity:0}}
+@keyframes demoTap{0%,58%,82%,100%{translate:10px 12px}66%,72%{translate:0 0}}
+@keyframes demoBtn{0%,64%,76%,100%{scale:1}68%{scale:.92}}
+.demoPull .bar{position:absolute;left:18px;right:18px;top:12px;height:18px;border-radius:999px;background:#fffdf6;box-shadow:inset 0 0 0 1px #39786544}
+.demoPull .bar i{position:absolute;left:38%;width:36%;top:0;bottom:0;background:#8fce86;border-radius:6px}
+.demoPull .bar b{position:absolute;top:-4px;width:8px;height:26px;margin-left:-4px;border-radius:5px;background:#d2603f;box-shadow:0 0 0 2px #fff;animation:demoNeedle 2.8s ease-in-out infinite}
+.demoPull .finger{left:calc(50% - 40px);top:36px;animation:demoHold 2.8s ease-in-out infinite}
+.demoPull u{position:absolute;left:calc(50% + 6px);top:42px;font-weight:700;font-size:14px;color:#2f5d50;text-decoration:none;animation:2.8s steps(1,end) infinite}.demoPull .on{animation-name:demoOn}.demoPull .off{animation-name:demoOff}
+@keyframes demoNeedle{0%,100%{left:43%}50%{left:69%}}@keyframes demoHold{0%,46%{translate:0 0;scale:.9}54%,94%{translate:0 7px;scale:1}100%{translate:0 0;scale:.9}}
+@keyframes demoOn{0%{opacity:1}50%,100%{opacity:0}}@keyframes demoOff{0%{opacity:0}50%,100%{opacity:1}}
+@media(max-height:620px){.demo{height:64px}.learn{gap:8px;margin:8px 0 6px}.learn section{padding:7px;gap:5px}.learn p{font-size:13px;line-height:1.55}.demoPull .finger{top:30px}.demoPull u{top:35px}.demoBite i,.demoBite b,.demoBite .tapBtn{margin-top:-4px}}
+@media(prefers-reduced-motion:reduce){.demo *{animation:none!important}.demoBite i,.demoPull .off{display:none}.demoPull .bar b{left:56%}}
