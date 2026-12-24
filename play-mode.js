@@ -9,13 +9,14 @@ window.playMode = (() => {
   const layers = () => typeof activeRoom === "function" ? activeRoom().layers : state.settings.layers;
   const big = (action, picture, title, note) => `<button type="button" class="play-big" data-play="${action}"><span class="play-pic">${picture}</span><span><strong>${title}</strong><small>${note}</small></span></button>`;
   const game = () => big("pond", '<img src="plush/1.webp" alt="">', "ミニゲーム", "池で、つりをしよう");
-  // 合言葉「ピヨピヨバレンタイン」を入れた端末だけ。ゲームは別のページで開く
-  const valentine = () => state.settings.valentineUnlocked ? '<a class="play-big" href="https://usapon-jp.github.io/usapon-valentine-test/valentine/" target="_blank" rel="noopener"><span class="play-pic"><img src="assets/valentine-game.png" alt=""></span><span><strong>バレンタイン</strong><small>ピヨちゃんと、チョコのミニゲーム</small></span></a>' : "";
+  // 合言葉（ピヨピヨバレンタイン・ピヨピヨイースター）を入れた端末だけ。ゲームは別のページで開く
+  const SEASONS = [["valentine", "バレンタイン", "チョコのミニゲーム"], ["easter", "イースター", "たまごのミニゲーム"]];
+  const seasons = () => SEASONS.map(([id, title, note]) => state.settings[id + "Unlocked"] ? `<a class="play-big" href="https://usapon-jp.github.io/usapon-${id}-test/${id}/" target="_blank" rel="noopener"><span class="play-pic"><img src="assets/${id}-game.png" alt=""></span><span><strong>${title}</strong><small>${note}</small></span></a>` : "").join("");
   const render = () => banner("あそぶ", "なにしてあそぶ？", "ready") + `<div class="play-three">
       ${big("decor", ROLLER, "もようがえ", "家具やぬいぐるみを、ならべよう")}
       ${big("shop", icon("star"), "おかいもの", `いま ${pointBalance()} ポイント`)}
-      ${game()}${valentine()}</div>`;
-  const rest = () => `<h3 class="play-rest">ひとやすみする？</h3>${game()}${valentine()}`;
+      ${game()}${seasons()}</div>`;
+  const rest = () => `<h3 class="play-rest">ひとやすみする？</h3>${game()}${seasons()}`;
 
   /* ---------- ぬいぐるみ：家具と同じしくみ（data-furniture）に乗せる ---------- */
   const nuiId = id => typeof id === "string" && /^plush-\d+$/.test(id) && hakoniwaMode.plush[+id.slice(6)] ? +id.slice(6) : -1;

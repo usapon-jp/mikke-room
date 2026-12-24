@@ -74,10 +74,11 @@ window.hakoniwaMode = (() => {
     if (!inside) panel = "";
     const pick = panel === "decor" ? sheet(c) : panel === "time" ? Object.entries(TIMES).map(([id, label]) => `<button type="button" data-hk-time="${id}" aria-pressed="${prefs.time === id}">${svg(id)}<span>${label}</span></button>`).join("") : "";
     ui.innerHTML = `${pick ? `<div class="hk-pick${panel === "decor" ? " hk-sheet" : ""}" role="group" aria-label="${panel === "time" ? "箱庭の時間" : "箱庭のもようがえ"}">${pick}</div>` : ""}
-      ${inside && !pick ? `<div class="hk-ways">${house ? `<button type="button" data-hk="unhouse">もどる</button>` : `${beside(-1) ? `<button type="button" data-hk-way="${beside(-1)}">${ARROW("M15 5l-7 7 7 7")}${NAMES[beside(-1)]}</button>` : "<i></i>"}<button type="button" data-hk="house">おうち</button>${beside(1) ? `<button type="button" data-hk-way="${beside(1)}">${NAMES[beside(1)]}${ARROW("M9 5l7 7-7 7")}</button>` : "<i></i>"}`}</div>` : ""}
+      ${inside && !pick ? `<div class="hk-ways">${house ? `<i></i><button type="button" data-hk="unhouse">もどる</button><span class="hk-end"></span>` : `${beside(-1) ? `<button type="button" data-hk-way="${beside(-1)}">${ARROW("M15 5l-7 7 7 7")}${NAMES[beside(-1)]}</button>` : "<i></i>"}<button type="button" data-hk="house">おうち</button><span class="hk-end">${beside(1) ? `<button type="button" data-hk-way="${beside(1)}">${NAMES[beside(1)]}${ARROW("M9 5l7 7-7 7")}</button>` : ""}</span>`}</div>` : ""}
       <div class="hk-bar"${panel === "decor" ? " hidden" : ""}>${!house && phase !== "loading" ? `<button type="button" class="hk-round hk-decor" data-hk="decor" aria-expanded="${panel === "decor"}">${svg("decor")}もようがえ</button>` : ""}
       <div class="hk-switch" role="group" aria-label="おへやの見え方"><button type="button" data-hk="flat" aria-pressed="${!on}">今のお部屋</button><button type="button" data-hk="hako" aria-pressed="${on}"${phase === "loading" ? ' aria-busy="true"' : ""}>${phase === "loading" ? "じゅんび中" : "箱庭"}</button></div>
       ${inside ? `<button type="button" class="hk-round" data-hk="time" aria-label="箱庭の時間（いまは${TIMES[prefs.time]}）" aria-expanded="${panel === "time"}">${svg(prefs.time)}</button>` : ""}</div>`;
+    ui.querySelector(".hk-end")?.append(helpBtn); // 「？」は、時計のボタンの真上
   }
   /** さわりかたは、メニューの上に、はじめの1回だけ少し出す（メニューは低いまま） */
   function tellHow() {
@@ -200,7 +201,6 @@ window.hakoniwaMode = (() => {
     room.classList.toggle("hk-on", active());
     if (ui.parentElement !== room) room.append(ui); if (toast.parentElement !== room) room.append(toast);
     if (!active()) { bg.remove(); canvasBox.remove(); clean(); return; }
-    if (helpBtn.parentElement !== room) room.append(helpBtn);
     if (bg.parentElement !== room) room.prepend(bg);
     if (canvasBox.parentElement !== room) art.after(canvasBox);
     if (m && m.parentElement !== room) canvasBox.after(m);

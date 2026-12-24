@@ -59,7 +59,7 @@ const ROOM_NOTICES = [
     id: "2026-12-23-hakoniwa-guide",
     date: "12/23",
     title: "箱庭の「あそびかた」ができたよ 🔰",
-    body: "箱庭の左上の「？」をおすと、さわりかたや、おでかけ、つりのしかたを、絵で見られるよ。",
+    body: "箱庭の下の「？」をおすと、さわりかたや、おでかけ、つりのしかたを、絵で見られるよ。",
   },
   {
     id: "2026-12-23-hakoniwa-point",
@@ -237,7 +237,7 @@ function normalizeRoomData(raw) {
     mascotPlace: raw.mascotPlace && typeof raw.mascotPlace === "object" ? { ...raw.mascotPlace } : null,
   };
 }
-const initialSettings = () => ({ mascot: "", name: "", room: "", introduced: false, daikonUnlocked: false, deerUnlocked: false, mocchanUnlocked: false, ohagiPhone: false, valentineUnlocked: false, character: "mikke", mainCharacter: "mikke", myCharacters: [], roomTheme: "", roomAccent: "match", layers: roomLayers.map(layer => layer.id), positions: {}, flipped: {}, rooms: { koron: defaultRoomData(), deer: defaultRoomData() } });
+const initialSettings = () => ({ mascot: "", name: "", room: "", introduced: false, daikonUnlocked: false, deerUnlocked: false, mocchanUnlocked: false, ohagiPhone: false, valentineUnlocked: false, easterUnlocked: false, character: "mikke", mainCharacter: "mikke", myCharacters: [], roomTheme: "", roomAccent: "match", layers: roomLayers.map(layer => layer.id), positions: {}, flipped: {}, rooms: { koron: defaultRoomData(), deer: defaultRoomData() } });
 // ふたり目のキャラクター。まだ選んでいない端末では、これまでどおり しか をふたり目にする
 const partnerOf = settings => settings.partner ?? (settings.deerUnlocked || settings.character === "deer" ? "deer" : "");
 const slotOf = settings => settings.character && settings.character === partnerOf(settings) ? "deer" : "koron";
@@ -518,8 +518,8 @@ const isOwnCode = code => Boolean(code && globalThis.usaponOwn?.isPhoneCode(code
 let ohagiUnread = 0;
 const ohagiBadge = () => ohagiUnread ? `<b class="ohagi-count" aria-label="まだ聞いていないお知らせ${ohagiUnread}件">${ohagiUnread > 9 ? "9+" : ohagiUnread}</b>` : "";
 const phoneShown = () => Boolean(state.settings.ohagiPhone && window.usaponRoom?.active());
-// 合言葉「ピヨピヨバレンタイン」は、「あそぶ」にバレンタインのミニゲームを出すだけ（公開前の目隠し）
-const isValentineCode = code => /^(ピヨピヨ|ぴよぴよ)(バレンタイン|ばれんたいん)$/.test(code ?? "");
+// 合言葉「ピヨピヨバレンタイン」「ピヨピヨイースター」は、「あそぶ」に季節のミニゲームを出すだけ（公開前の目隠し）
+const seasonOf = code => /^(ピヨピヨ|ぴよぴよ)(バレンタイン|ばれんたいん)$/.test(code ?? "") ? "valentineUnlocked" : /^(ピヨピヨ|ぴよぴよ)(イースター|いーすたー)$/.test(code ?? "") ? "easterUnlocked" : "";
 const isJukenCode = code => code === "じゅけん" || code === "ジュケン" || code === "受験";
 // 受験生モードは合言葉「じゅけん」を入れた端末だけ選べる（前にオンにしていた端末はそのまま）
 const jukenUnlocked = () => Boolean(state.settings.jukenUnlocked || state.settings.jukenMode);
@@ -4133,7 +4133,7 @@ function nameSettings(step = "settings") {
       <label>小物の色<select name="room-accent">${Object.entries(roomAccentChoices).map(([id, label]) =>
         `<option value="${id}" ${accentVal === id ? "selected" : ""}>${label}</option>`).join("")}</select></label>
       ${characterFields(draft)}
-      ${state.settings.daikonUnlocked && state.settings.deerUnlocked && state.settings.mocchanUnlocked && jukenUnlocked() && state.settings.valentineUnlocked && (!globalThis.usaponOwn || state.settings.ohagiPhone) ? "" : '<details class="routine-option"><summary>ひみつの合言葉</summary><label>合言葉<input name="character-code" maxlength="24" autocomplete="off" spellcheck="false"></label></details>'}
+      ${state.settings.daikonUnlocked && state.settings.deerUnlocked && state.settings.mocchanUnlocked && jukenUnlocked() && state.settings.valentineUnlocked && state.settings.easterUnlocked && (!globalThis.usaponOwn || state.settings.ohagiPhone) ? "" : '<details class="routine-option"><summary>ひみつの合言葉</summary><label>合言葉<input name="character-code" maxlength="24" autocomplete="off" spellcheck="false"></label></details>'}
       ${jukenUnlocked() ? `<label class="inline-check"><input type="checkbox" name="juken-mode" ${jukenVal ? "checked" : ""}>受験生モード（朝の40分とワークの予定）</label>` : ""}
       ${editRoom.mascotPlace ? button("reset-mascot-place", `${escape(mascotName())}の場所と大きさをもとに戻す`, "plain") : ""}
       <fieldset><legend>おへやに置くもの</legend>${roomLayers.map(layer =>
@@ -4692,14 +4692,14 @@ document.addEventListener("submit", async event => {
     const mocchanCode = code === "もっちゃん";
     // 合言葉「じゅけん」は、受験生モードを選ぶチェックを出すだけ（オンにするかは本人が選ぶ）
     const jukenNew = step === "settings" && isJukenCode(code) && !jukenUnlocked();
-    if (code && !deerCode && !mocchanCode && !isJukenCode(code) && !isOwnCode(code) && !isValentineCode(code) && code !== "ぽりぽり" && code !== "ポリポリ") {
+    if (code && !deerCode && !mocchanCode && !isJukenCode(code) && !isOwnCode(code) && !seasonOf(code) && code !== "ぽりぽり" && code !== "ポリポリ") {
       const field = form.elements["character-code"];
       field.setCustomValidity("合言葉がちがうみたい。");
       field.reportValidity();
       return;
     }
     const pair = data.get("character-count") === "2";
-    if (step === "settings" && (!code || isJukenCode(code) || isOwnCode(code) || isValentineCode(code)) && pair && data.get("character") === data.get("partner")) {
+    if (step === "settings" && (!code || isJukenCode(code) || isOwnCode(code) || seasonOf(code)) && pair && data.get("character") === data.get("partner")) {
       form.elements.partner.setCustomValidity("ひとり目とちがう子を選んでね。");
       form.elements.partner.reportValidity();
       return;
@@ -4735,7 +4735,7 @@ document.addEventListener("submit", async event => {
       } else if (mocchanCode) {
         state.settings.mocchanUnlocked = true;
         meetMain("mocchan");
-      } else if (code && !isJukenCode(code) && !isOwnCode(code) && !isValentineCode(code)) {
+      } else if (code && !isJukenCode(code) && !isOwnCode(code) && !seasonOf(code)) {
         state.settings.daikonUnlocked = true;
         meetMain("daikon");
       } else {
@@ -4747,7 +4747,7 @@ document.addEventListener("submit", async event => {
       earActor = null;
       if (jukenNew) state.settings.jukenUnlocked = true;
       if (isOwnCode(code)) state.settings.ohagiPhone = true;
-      if (isValentineCode(code)) state.settings.valentineUnlocked = true;
+      if (seasonOf(code)) state.settings[seasonOf(code)] = true;
       if (avatarChoice?.value) state.settings.avatar = avatarChoice.value;
       else delete state.settings.avatar;
       if (!save()) {
@@ -4760,7 +4760,7 @@ document.addEventListener("submit", async event => {
       revealRoomIntro();
       settingsDraft = null;
       byId("editor").close();
-      if (isValentineCode(code)) navigate("play");
+      if (seasonOf(code)) navigate("play");
       render();
       showReward();
       if (deerCode) byId("announcer").textContent = "しかが遊びにきました。";
@@ -5274,3 +5274,39 @@ if (onWeb) document.addEventListener("click", async event => {
   try { (await import("./watch-sync.js")).openSync(watchRoomApi); }
   catch { alert("時計の画面を開けませんでした。ページを再読み込みしてみてください。"); }
 });
+
+// 日本語の折り返し：iPhone・iPadは言葉の途中でも折るので、言葉の切れ目に「ここで折ってよい」印（wbr）を入れる。文字は変えない
+const phraseWords = window.Intl?.Segmenter ? new Intl.Segmenter("ja", { granularity: "word" }) : null;
+const phraseAreas = "#main p, #main small, #main h2, #main h3, #main strong, dialog p, dialog small, dialog h2, dialog h3, .notice-meta strong";
+function phraseCuts(text) {
+  const kana = /[ぁ-ゖー]/, closing = /[、。，．！？!?…・」』）)ー\s]/, cuts = [];
+  let last = "";
+  for (const { index, segment } of phraseWords.segment(text)) {
+    const a = text[index - 1], b = text[index], before = last; last = segment;
+    if (!a || before === "お" || before === "ご" || closing.test(b) || /[「『（(\s]/.test(a)) continue;
+    if (/[、。！？!?…・]/.test(a) || (kana.test(a) && !kana.test(b) && a !== "っ" && !(/[おご]/.test(a) && !kana.test(text[index - 2] ?? "")))) cuts.push(index);
+  }
+  return cuts;
+}
+function phraseBreaks(element) {
+  if (element.classList.contains("phrase") || element.isContentEditable || /flex|grid/.test(getComputedStyle(element).display)) return;
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT), nodes = [];
+  while (walker.nextNode()) if (walker.currentNode.data.trim().length > 5) nodes.push(walker.currentNode);
+  if (!nodes.length) return;
+  element.classList.add("phrase");
+  for (const node of nodes) for (const cut of phraseCuts(node.data).reverse()) node.splitText(cut).before(document.createElement("wbr"));
+  // 「今のお部屋」でも、＋3 pt の途中では折らない
+  const again = document.createTreeWalker(element, NodeFilter.SHOW_TEXT), pieces = [];
+  while (again.nextNode()) pieces.push(again.currentNode);
+  for (const piece of pieces) for (const hit of [...piece.data.matchAll(/.」[ぁ-ゖ]{1,2}|[＋+]?\d+ pt|「★ pt」/g)].reverse()) {
+    const text = piece.splitText(hit.index); text.splitText(hit[0].length);
+    const keep = document.createElement("span"); keep.className = "phrase-keep"; text.replaceWith(keep); keep.append(text);
+  }
+}
+if (phraseWords) new MutationObserver(changes => {
+  for (const { addedNodes } of changes) for (const node of addedNodes) {
+    if (node.nodeType !== 1) continue;
+    if (node.matches(phraseAreas)) phraseBreaks(node);
+    node.querySelectorAll(phraseAreas).forEach(phraseBreaks);
+  }
+}).observe(document.body, { childList: true, subtree: true });

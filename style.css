@@ -1934,3 +1934,6 @@ legend { font-size: 12px; font-weight: 500; }
 
 /* おはぎの電話：まだ聞いていないお知らせの数 */
 .topbar .usapon-ear .ohagi-count {position:absolute;top:-5px;right:-5px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:#c8505f;color:#fff;font-size:12px;line-height:19px;font-weight:700;text-align:center;box-shadow:0 0 0 2px #fff7ee}
+/* 言葉の途中で折らない（印は app.js の phraseBreaks） */
+.phrase { word-break: keep-all; overflow-wrap: anywhere; } .phrase-keep { white-space: nowrap; }
+[data-action="login-claim"] { padding-inline: 12px; white-space: nowrap; }
