@@ -169,9 +169,10 @@ $('pop').addEventListener('click',e=>{
 $('help').onclick=()=>show(
  '<small>こもれびの池</small><h2 id="popTitle">あそびかた</h2><div class="steps">'+
  '<div class="step"><span>'+icon('water')+'</span><p>「つりをはじめる」を押して、赤いウキを見てね。</p></div>'+
- '<div class="step"><span>'+piece(1)+'</span><p>「ちょん」はまだだよ。<br>「いま！」が出たら「ひく」！</p></div>'+
+ '<div class="step"><span>'+piece(1)+'</span><p>「ちょん」はまだだよ。<br>「いま！」が出たら、すぐ「ひく」！</p></div>'+
+ '<div class="step"><span>'+icon('up')+'</span><p>おすと ひっぱる、はなすと ゆるむ。<br>みどりの中を たもつと、つれるよ！</p></div>'+
  '<div class="step"><span>'+piece(13,true)+'</span><p>釣った子のぬいぐるみを作って、箱庭のおへやに飾ろう。</p></div>'+
- '</div><p class="help">いつでも右上の一時停止で休めるよ。<br>ウキと「いま！」の合図だけで遊べるよ。</p><p class="help keys">パソコンは ← で選び、→ で決定。<br>待っているときは ← で一時停止。</p><button class="mainBtn" data-act="close">わかった</button>');
+ '</div><p class="help">いつでも右上の一時停止で休めるよ。<br>「ぐいっ！」のときは、はなしてね。</p><p class="help keys">パソコンは ← で選び、→ で決定。<br>引っぱり合いは → を押したり離したり。</p><button class="mainBtn" data-act="close">わかった</button>');
 function showCatch(i,result=null){
  const d=catalog[i],e=data.entries[i],first=result?.isNew;
  const title=result&&i===13?'えっ、池からくじら！？':result?(first?'はじめて つれた！':result.record?'大きさの新記録！':'つれた！'):'ずかん　No. '+String(i+1).padStart(2,'0');
@@ -199,7 +200,9 @@ $('panel').onclick=e=>{
  if(b.dataset.act==='again'){go('pond');start()}
 };
 
-const busy=()=>['wait','nibble','bite'].includes(stage);
+let frame=0,last=0,holding=false,heldAt=0,skipClick=false,tug=null,losses=0,biteAt=0;
+const wires=$$('.pole path').slice(-2);
+const busy=()=>['wait','nibble','bite','fight'].includes(stage);
 let timer=0,until=0,remaining=0,pending=null,previous=null;
 function status(next){
  stage=next;$('scene').dataset.stage=stage;
@@ -208,6 +211,7 @@ function status(next){
   wait:['まってね…','water','ウキがしずむまで、のんびり待とう。',''],
   nibble:['まってね…','water','まだだよ。もう少し待ってね。','ちょん…'],
   bite:['ひく！','up','ウキがしずんだ！　ボタンを押して！','いま！'],
+  fight:['おして ひっぱる','up','おすと ひっぱる、はなすと ゆるむ。\nみどりの中を たもってね。',''],
   caught:['つれた！','heart','ずかんに記録したよ。','つれた！'],
   pause:['ひとやすみ中','pause','時間を止めているよ。',''],
   missed:['もう一回つる','water','おさかなは、そっと帰っていったよ。','またね！']
@@ -215,8 +219,9 @@ function status(next){
  $('cast').innerHTML=icon(key)+words;
  $('hint').textContent=message;
  $('cast').disabled=['pause','caught'].includes(stage);
- $('cast').className='mainBtn'+(stage==='bite'?' urgent':['wait','nibble','pause'].includes(stage)?' waiting':'');
- $('prompt').textContent=mark;
+ $('cast').className='mainBtn'+(stage==='bite'?' urgent':stage==='fight'?' tugging':['wait','nibble','pause'].includes(stage)?' waiting':'');
+ $('prompt').textContent=mark;$('tug').hidden=!(stage==='fight'||stage==='pause'&&previous==='fight');
+ if(!round)line(0,.4);
  $('pausePanel').hidden=stage!=='pause';document.querySelector('.pause').hidden=!busy();
  if(stage==='ready'||stage==='caught')renderFriends();
 }
@@ -225,16 +230,17 @@ function after(delay,next){
  timer=setTimeout(()=>{pending=null;next()},delay)
 }
 function reset(){
- clearTimeout(timer);pending=null;round=null;previous=null;status('ready');
+ clearTimeout(timer);cancelAnimationFrame(frame);holding=false;pending=null;round=null;previous=null;status('ready');
 }
 function pause(){
  if(!busy())return;
- clearTimeout(timer);previous=stage;remaining=Math.max(0,until-performance.now());
+ clearTimeout(timer);cancelAnimationFrame(frame);holding=false;previous=stage;remaining=Math.max(0,until-performance.now());
  status('pause')
 }
 function resume(){
- if(stage!=='pause'||!pending)return;
+ if(stage!=='pause'||!(pending||previous==='fight'))return;
  status(previous);
+ if(previous==='fight'){tug.calm=.8;last=0;frame=requestAnimationFrame(pullTick);$('cast').focus({preventScroll:true});return}
  after(Math.max(remaining,previous==='bite'?1400:350),pending);
  $('cast').focus({preventScroll:true});
 }
@@ -250,7 +256,7 @@ function pick(){
 function start(){
  if(busy()||stage==='pause'||$('pop').open)return;
  page='pond';nav();
- round={first:points()===0,extra:points()>0&&Math.random()<.36};
+ round={first:points()===0,early:0,extra:points()>0&&Math.random()<.36};
  status('wait');
  after(850+Math.random()*1050,nibble);
 }
@@ -262,14 +268,66 @@ function nibble(){
   else after(350+Math.random()*750,bite);
  });
 }
-function bite(){
- status('bite');
- after(round.first?4400:2550,()=>{round=null;status('missed')});
+/* かかった！ → 引っぱり合い
+   level は糸の張り（0〜1）。押すと上がり、離すと下がる。みどりの中にいるあいだだけ、たぐりよせられる。 */
+const buzz=ms=>{try{navigator.vibrate?.(ms)}catch{}};
+function line(p,level){
+ const x=355-p*88,y=335-p*22;
+ wires.forEach(w=>w.setAttribute('d','M337 177 Q'+(350-p*46-level*8)+' '+(262-level*34)+' '+x+' '+y));
+ $('bobber').style.translate=(-p*391)+'% '+(-p*85)+'%';
+ document.querySelector('.ripples').style.translate=(-p*93)+'% '+(-p*100)+'%';
+ $('shadow').style.translate=(-p*98)+'% '+(-p*24)+'%';
 }
-function pull(){
+function bite(){
+ status('bite');biteAt=performance.now();buzz(40);
+ after(round.first?4400:losses>1?2600:1500,()=>gone('late'));
+}
+function gone(why){
+ clearTimeout(timer);cancelAnimationFrame(frame);pending=null;holding=false;tug=null;round=null;losses++;
+ status('missed');
+ $('hint').textContent={late:'おそかったかな。「いま！」で、すぐ押してね。',early:'びっくりして、にげちゃった。「いま！」まで待ってね。',snap:'糸がぷちん！　赤くなる前に、はなしてね。',slip:'糸がゆるんで、にげちゃった。もう少し引っぱってね。'}[why];
+ $('prompt').textContent={late:'またね！',early:'あっ…',snap:'ぷちん！',slip:'するっ…'}[why];
+}
+function hook(){
  if(stage!=='bite'||document.hidden||$('pop').open)return;
  clearTimeout(timer);pending=null;
- const id=pick(),item=catalog[id],e=data.entries[id];
+ const id=pick(),w=catalog[id].weight,easy=round.first||losses>2,hard=easy?0:w===1?3:w<=3?2:w<=5?1:0,quick=performance.now()-biteAt<480;
+ tug={id,easy,hard,quick,level:.42,speed:0,mid:.56,half:Math.max(.13,[.23,.205,.185,.175][hard]+Math.min(losses,3)*.015),got:quick?.2:0,need:easy?1.9:[2.5,3.2,3.9,4.6][hard],strain:0,slack:0,calm:.9,surge:0,next:1.7+Math.random(),time:0,say:''};
+ $('shadow').innerHTML=piece(id);$('shadow').dataset.rare=hard;$('zone').style.cssText='left:'+(tug.mid-tug.half)*100+'%;width:'+tug.half*200+'%';
+ status('fight');draw();$('prompt').textContent=quick?'ばっちり！':hard===3?'すごい引き！':hard===2?'大物かも！？':'かかった！';
+ last=0;frame=requestAnimationFrame(pullTick);
+}
+function draw(){
+ $('needle').style.left=Math.max(0,Math.min(1,tug.level))*100+'%';$('reel').style.width=Math.min(1,tug.got)*100+'%';
+ const zone=Math.abs(tug.level-tug.mid)<=tug.half?'good':tug.level>tug.mid?'high':'low';$('tug').dataset.zone=zone;$('scene').classList.toggle('surge',tug.surge>0);
+ line(tug.got,tug.level);return zone;
+}
+function pullTick(now){
+ if(stage!=='fight'||!tug)return;
+ const dt=last?Math.min(.05,(now-last)/1000):0,t=tug;last=now;t.time+=dt;
+ if(t.calm>0)t.calm-=dt;
+ // ときどき、ぐいっと暴れる（そのあいだは離す）
+ if(t.surge>0){t.surge-=dt;if(t.surge<=0)t.next=1.5+Math.random()*(2.2-t.hard*.3)}
+ else if(!t.easy&&(t.next-=dt)<=0){t.surge=.55+t.hard*.05;buzz(30)}
+ const pullNow=holding||now-heldAt<130;
+ t.speed+=((pullNow?1.75:-1.35)+(t.surge>0?1.15+t.hard*.05:0)-t.speed*2.6)*dt;
+ t.level+=t.speed*dt;if(t.level<0){t.level=0;t.speed=0}if(t.level>1){t.level=1;t.speed=0}
+ if(t.hard>1){t.mid=.56+Math.sin(t.time*1.1)*.07;$('zone').style.left=(t.mid-t.half)*100+'%'}
+ const zone=draw();
+ if(zone==='good')t.got+=dt/t.need;else if(t.calm<=0)t.got=Math.max(0,t.got-dt*.12);
+ t.strain=t.level>.95&&t.calm<=0&&!t.easy?t.strain+dt:Math.max(0,t.strain-dt*2);
+ t.slack=t.level<.05&&t.calm<=0&&!t.easy?t.slack+dt:Math.max(0,t.slack-dt*2);
+ $('tug').classList.toggle('danger',t.strain>.05||t.slack>.3);
+ const say=t.surge>0?'ぐいっ！':t.time<1?t.say:zone==='high'?'はなして！':zone==='low'?'ひっぱって！':t.got>.7?'もうすこし！':'そのまま！';
+ if(t.time>=1&&say!==t.say||t.surge>0&&t.say!==say){t.say=say;$('prompt').textContent=say}
+ if(t.got>=1){land();return}
+ if(t.strain>.65){gone('snap');return}
+ if(t.slack>1.5){gone('slip');return}
+ frame=requestAnimationFrame(pullTick);
+}
+function land(){
+ cancelAnimationFrame(frame);holding=false;losses=0;buzz(60);
+ const id=tug.id,item=catalog[id],e=data.entries[id];tug=null;round=null;
  const mm=item.minMm+Math.floor(Math.random()*(item.maxMm-item.minMm+1));
  const result={mm,isNew:e.count===0,record:e.count>0&&mm>e.max};
  e.count++;e.max=Math.max(e.max,mm);
@@ -278,11 +336,30 @@ function pull(){
  showCatch(id,result);
 }
 function action(){
- if(stage==='bite')pull();
- else if(stage==='wait'||stage==='nibble'){$('hint').textContent='まだだよ。「いま！」まで待ってね。'}
+ if(stage==='bite')hook();
+ else if(stage==='nibble'){
+  if(!round.first&&round.early++){gone('early');return}
+  $('hint').textContent='まだだよ。もう一度さわると、にげちゃうかも。';
+ }
+ else if(stage==='wait'){$('hint').textContent='まだだよ。「いま！」まで待ってね。'}
  else if(stage==='ready'||stage==='missed')start();
 }
-$('cast').onclick=action;
+/* 押したしゅんかんに反応する。そのまま押し続けると、引っぱり合いに入る */
+const press=()=>{heldAt=performance.now();holding=true};
+const release=()=>{holding=false};
+$('cast').addEventListener('pointerdown',e=>{
+ skipClick=false;if(e.button)return;
+ if(stage==='bite'){skipClick=true;hook();press()}
+ else if(stage==='fight'){skipClick=true;press()}
+});
+for(const type of ['pointerup','pointercancel','blur'])window.addEventListener(type,release);
+$('cast').addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('keyup',release);
+document.addEventListener('keydown',e=>{
+ if(stage!=='fight'||$('pop').open||!['Enter',' ','ArrowRight'].includes(e.key))return;
+ e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)press();
+});
+$('cast').onclick=()=>{if(skipClick){skipClick=false;return}if(stage!=='fight')action()};
 document.addEventListener('keydown',e=>{
  if(e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey)return;
  if(e.repeat&&['Enter',' ','ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();return}

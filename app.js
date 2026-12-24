@@ -44,6 +44,12 @@ const ROOM_NOTICES = [
     body: "左上のリボン →「キャラクター」から、好きな絵で自分だけの子を作れます。ふたり目の子をえらぶと、お部屋もふたつになって、リボンを下にスライドすると行き来できるよ。今までのお部屋とポイントは、そのまま残っています。",
   },
   {
+    id: "2026-12-24-pond-tug",
+    date: "12/24",
+    title: "池の釣りが、ひっぱり合いに 🎣",
+    body: "「いま！」ですぐ押すと、おさかなが かかります。押すと引っぱって、はなすとゆるむよ。ゲージのみどりの中をたもつと、釣れます。「ぐいっ！」とあばれたら、はなしてね。",
+  },
+  {
     id: "2026-12-23-asobu",
     date: "12/23",
     title: "「あそぶ」ができたよ 🧸",
@@ -531,8 +537,12 @@ const availableCharacters = () => [...Object.keys(characterNames), ...myCharacte
   (id !== "mocchan" || state.settings.mocchanUnlocked));
 let earActor = null;
 // ブラウザ版だけ：Bluetooth の使えるブラウザなら、時計にルーティンとお部屋を入れられる（watch-sync.js）
-const watchEntry = () => onWeb && !usaponRoom.active() && globalThis.isSecureContext && navigator.bluetooth?.requestDevice && navigator.locks?.request && crypto.randomUUID
-  ? '<button id="watch-open" type="button" class="secondary">おはぎ時計に入れる</button>' : "";
+// 時計のメニューは、使う人だけ設定のスイッチで出す（前に時計とつないだことのある端末は、はじめから出す）
+const watchLinked = () => onWeb && !usaponRoom.active() && (state.settings.watchLink ?? Boolean(state.watch));
+const watchCapable = () => Boolean(onWeb && !usaponRoom.active() && globalThis.isSecureContext && navigator.bluetooth?.requestDevice && navigator.locks?.request && crypto.randomUUID);
+const watchReady = () => watchLinked() && watchCapable();
+const watchEntry = () => watchReady()
+  ? '<button id="watch-open" type="button" class="secondary">時計に入れる</button>' : "";
 const watchRoomApi = {
   state: () => state,
   colors: (root, accent) => shopColors.apply(root, accent),
@@ -3333,6 +3343,7 @@ function captureSettingsDraft() {
     character: data.has("character") ? String(data.get("character")) : state.settings.mainCharacter,
     partner: data.has("partner") ? String(data.get("partner")) : partnerCharacter(),
     layers: data.getAll("room-layer"),
+    watchLink: form.elements["watch-link"] ? form.elements["watch-link"].checked : watchLinked(),
     jukenMode: form.elements["juken-mode"] ? form.elements["juken-mode"].checked : Boolean(state.settings.jukenMode),
   };
 }
@@ -3366,6 +3377,7 @@ function characterFields(draft = null) {
         <strong>${escape(item.name)}</strong>
         <span class="my-badge${item.mode === "pack" ? " pack" : ""}">${escape(myCharacter.badge(item))}</span>
       </div>
+      ${watchCapable() ? button("my-character-watch", "時計へ", "secondary sm", "", `data-id="${item.id}"${(draft ? draft.watchLink : watchLinked()) ? "" : " hidden"}`) : ""}
       ${button("my-character-edit", "なおす", "secondary sm", "", `data-id="${item.id}"`)}
     </div>`;
   }).join("");
@@ -4091,6 +4103,14 @@ async function deleteMyCharacter(id) {
   render();
   nameSettings();
 }
+function watchFields(draft) {
+  if (!onWeb || usaponRoom.active()) return "";
+  const on = draft ? draft.watchLink : watchLinked();
+  return `<label class="switch-row"><span>M5スタックストップウォッチをつなぐ</span><input type="checkbox" role="switch" name="watch-link" ${on ? "checked" : ""}></label>
+    <p class="hint" data-watch-hint ${on ? "" : "hidden"}>${watchCapable()
+      ? "タイマーとルーティンのページに「時計に入れる」、マイキャラの横に「時計へ」が出ます。"
+      : "時計とつなぐには、AndroidのChromeでこのページを開いてね。"}</p>`;
+}
 function nameSettings(step = "settings") {
   const editor = byId("editor");
   editor.classList.remove("walkthrough");
@@ -4135,6 +4155,7 @@ function nameSettings(step = "settings") {
       ${characterFields(draft)}
       ${state.settings.daikonUnlocked && state.settings.deerUnlocked && state.settings.mocchanUnlocked && jukenUnlocked() && state.settings.valentineUnlocked && state.settings.easterUnlocked && (!globalThis.usaponOwn || state.settings.ohagiPhone) ? "" : '<details class="routine-option"><summary>ひみつの合言葉</summary><label>合言葉<input name="character-code" maxlength="24" autocomplete="off" spellcheck="false"></label></details>'}
       ${jukenUnlocked() ? `<label class="inline-check"><input type="checkbox" name="juken-mode" ${jukenVal ? "checked" : ""}>受験生モード（朝の40分とワークの予定）</label>` : ""}
+      ${watchFields(draft)}
       ${editRoom.mascotPlace ? button("reset-mascot-place", `${escape(mascotName())}の場所と大きさをもとに戻す`, "plain") : ""}
       <fieldset><legend>おへやに置くもの</legend>${roomLayers.map(layer =>
         `<label class="inline-check"><input type="checkbox" name="room-layer" value="${layer.id}" ${layerSet.has(layer.id) ? "checked" : ""}>${layer.title}</label>`).join("")}</fieldset>
@@ -4374,6 +4395,14 @@ document.addEventListener("click", event => {
   }
   if (action === "poke-mikke") {
     pokeMikke(target);
+    return;
+  }
+  if (action === "my-character-watch") {
+    const item = myCharacterById(id);
+    if (!item) return;
+    // 公開版だけ。作ったマイキャラを、つないだ時計へ直接送る
+    import("./watch-friend.js").then(async watch => watch.openFriend({ name: item.name, blobs: await myCharacter.loadAssetBlobs(item) }))
+      .catch(() => alert("時計の画面を開けませんでした。ページを再読み込みしてみてください。"));
     return;
   }
   if (action === "my-character-add" || action === "my-character-edit") {
@@ -4721,6 +4750,7 @@ document.addEventListener("submit", async event => {
       const accent = data.get("room-accent");
       if (Object.hasOwn(roomAccentChoices, accent)) editRoom.roomAccent = accent;
       if (jukenUnlocked()) state.settings.jukenMode = data.has("juken-mode");
+      if (form.elements["watch-link"]) state.settings.watchLink = data.has("watch-link");
       const prevBase = baseCharacter(), prevSlot = activeRoomSlot();
       // 合言葉で来た子は、しかはふたり目、ほかはひとり目になる
       const meetMain = id => {
@@ -5310,3 +5340,11 @@ if (phraseWords) new MutationObserver(changes => {
     node.querySelectorAll(phraseAreas).forEach(phraseBreaks);
   }
 }).observe(document.body, { childList: true, subtree: true });
+
+document.addEventListener("change", event => {
+  if (event.target.name !== "watch-link") return;
+  // 保存の前でも、出る場所をすぐ見せる
+  const form = event.target.closest("form"), on = event.target.checked;
+  form.querySelector("[data-watch-hint]").hidden = !on;
+  for (const el of form.querySelectorAll('[data-action="my-character-watch"]')) el.hidden = !on;
+});

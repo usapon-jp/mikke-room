@@ -8,7 +8,7 @@
 <title>こもれびの池 ｜ うさぽんルームのつりあそび</title>
 
 
-<link rel="stylesheet" href="pond.css"></head>
+<link rel="stylesheet" href="pond.css?v=2"></head>
 <body data-page="pond" data-side="book">
 <div id="playDemo">
 <header>
@@ -41,7 +41,9 @@
      </g>
     </svg>
     <div class="ripples" aria-hidden="true"><i></i><i></i></div>
+    <div id="shadow" aria-hidden="true"></div>
     <div id="bobber" aria-hidden="true"></div>
+    <div id="tug" hidden aria-hidden="true"><div class="gauge"><i id="zone"></i><b id="needle"></b></div><div class="reel"><i id="reel"></i></div></div>
     <div id="prompt" role="status" aria-live="polite"></div>
     <button class="pause" aria-label="いったん止める" hidden data-icon="pause"></button>
     <div id="pausePanel" hidden>
@@ -85,5 +87,5 @@
 </dialog>
 </div>
 
-<script src="pond.js"></script></body></html>
+<script src="pond.js?v=2"></script></body></html>
 

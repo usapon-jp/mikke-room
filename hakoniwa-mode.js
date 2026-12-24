@@ -314,7 +314,7 @@ window.hakoniwaMode = (() => {
   helpBtn.addEventListener("click", e => { e.stopPropagation(); openGuide(); }); for (const type of ["pointerdown", "pointerup"]) helpBtn.addEventListener(type, e => e.stopPropagation());
   let pond = null, pondPage = "";      // つりは、おへやの外（あそぶ・受験）からも開ける
   function openPond() {
-    if (pond || !host) return; toast.classList.remove("is-on"); panel = ""; if (room) drawUi(); engine?.pause(true); const c = config(); pondPage = c.page; pond = el("div", "hk-pond"); const f = document.createElement("iframe"); f.title = "こもれびの池 つりあそび"; f.src = `pond/index.html?c=${color()}&who=${c.who === "deer" ? "deer" : "koron"}`; pond.append(f); document.body.append(pond); f.focus();
+    if (pond || !host) return; toast.classList.remove("is-on"); panel = ""; if (room) drawUi(); engine?.pause(true); const c = config(); pondPage = c.page; pond = el("div", "hk-pond"); const f = document.createElement("iframe"); f.title = "こもれびの池 つりあそび"; f.src = `pond/index.html?v=2&c=${color()}&who=${c.who === "deer" ? "deer" : "koron"}`; pond.append(f); document.body.append(pond); f.focus();
   }
   function closePond() { if (!pond) return false; pond.remove(); pond = null; if (room) { if (active() && !document.hidden) engine?.pause(false); sendItems(); drawUi(); } return true; }
   async function toRoom() { if (house) await setHouse(false); if (prefs.at !== "room") await travel("room"); }
