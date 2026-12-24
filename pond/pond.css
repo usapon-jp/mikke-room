@@ -220,7 +220,7 @@ animation:glow 3s ease-in-out infinite}
 body.viewingMenu{padding:0;background:#faf5ed}
 
 
-.fish{background-image:url("fish.webp")}.plush{background-image:url("plush.webp")}.scene{background-image:url("scene.webp")}.tone0{background-image:url("tone0.webp")}.tone1{background-image:url("tone1.webp")}.tone2{background-image:url("tone2.webp")}.tone3{background-image:url("tone3.webp")}.tone4{background-image:url("tone4.webp")}.tone5{background-image:url("tone5.webp")}.kOpen{background-image:url("kopen.webp")}.kShut{background-image:url("kshut.webp")}.kHappy{background-image:url("khappy.webp")}.deerOpen{background-image:url("deeropen.webp")}.deerShut{background-image:url("deershut.webp")}
+.fish{background-image:url("fish.webp")}.plush{background-image:url("plush.webp")}.fish2{background-image:url("fish2.webp")}.plush2{background-image:url("plush2.webp")}.scene{background-image:url("scene.webp")}.tone0{background-image:url("tone0.webp")}.tone1{background-image:url("tone1.webp")}.tone2{background-image:url("tone2.webp")}.tone3{background-image:url("tone3.webp")}.tone4{background-image:url("tone4.webp")}.tone5{background-image:url("tone5.webp")}.kOpen{background-image:url("kopen.webp")}.kShut{background-image:url("kshut.webp")}.kHappy{background-image:url("khappy.webp")}.deerOpen{background-image:url("deeropen.webp")}.deerShut{background-image:url("deershut.webp")}
 .scene{background-size:cover}
 h1,#leave{white-space:nowrap}#leave{border:1px solid var(--line);background:var(--paper);padding-inline:18px}@media(max-width:400px){h1{font-size:23px;letter-spacing:.04em}}
 /* 引っぱり合い */
@@ -267,3 +267,14 @@ h1,#leave{white-space:nowrap}#leave{border:1px solid var(--line);background:var(
 @keyframes demoOn{0%{opacity:1}50%,100%{opacity:0}}@keyframes demoOff{0%{opacity:0}50%,100%{opacity:1}}
 @media(max-height:620px){.demo{height:64px}.learn{gap:8px;margin:8px 0 6px}.learn section{padding:7px;gap:5px}.learn p{font-size:13px;line-height:1.55}.demoPull .finger{top:30px}.demoPull u{top:35px}.demoBite i,.demoBite b,.demoBite .tapBtn{margin-top:-4px}}
 @media(prefers-reduced-motion:reduce){.demo *{animation:none!important}.demoBite i,.demoPull .off{display:none}.demoPull .bar b{left:56%}}
+
+/* とくべつな子（ビッグ・色ちがい） */
+.cell .sp{position:absolute;bottom:4px;left:4px;width:15px;height:15px;border-radius:50%;border:1.5px solid #fff;box-sizing:border-box;background:#e08a3c;color:#fff;font:700 9px/12px var(--font);text-align:center}
+.cell .spIro{background:conic-gradient(#ff9fb8,#ffd67a,#a8e0a0,#8fcdf5,#c9a8f0,#ff9fb8)}.cell .spBig+.spIro{left:18px}
+.rarity .sp1{background:#ffe0bd;color:#87440c}.rarity .sp2,.rarity .sp3{background:linear-gradient(100deg,#ffd3de,#ffeab5,#cdeccb,#cfe6fb,#e3d3f8);color:#5b3a55}
+.focus.special .piece{animation:pop .5s ease-out both}
+.kinds{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:4px 0 12px}
+.kinds button{flex-direction:column;gap:3px;min-height:0;padding:6px 2px 7px;border-radius:14px;border:1px solid #eadcc2;background:#fffbf3;color:#6d4a38;font-size:11px;letter-spacing:0;line-height:1.25;white-space:nowrap}
+.kinds button>span{width:44px;height:44px;display:grid;place-items:center}.kinds button>span .piece{width:32px}.kinds button>.isBig .piece{width:44px}
+.kinds button[aria-pressed=true]{border:2px solid #57a18e;padding:5px 1px 6px}.kinds button[data-got=false]{opacity:1;cursor:default}.kinds button[data-got=false] .piece{filter:brightness(0);opacity:.13}
+[data-stage="fight"] #shadow[data-big="1"]{scale:1.9;opacity:.62}[data-stage="fight"] #shadow[data-iro="1"]{filter:brightness(0) blur(1.5px) drop-shadow(0 0 5px #fff3a8) drop-shadow(0 0 9px #ffc6e4)}

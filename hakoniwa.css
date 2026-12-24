@@ -42,6 +42,7 @@
 .hk-toast.is-on { opacity: 1; visibility: visible; translate: -50% 0; transition-delay: 0s; }
 @media (max-width: 340px) { .hk-switch button { min-width: 82px; padding: 0 8px; } .hk-bar { gap: 6px; } .hk-pick button { min-width: 42px; } }
 .hk-pick .hk-toy { width: auto; height: auto; border-radius: 0; box-shadow: none; background: url("pond/plush.webp") no-repeat; margin: auto; }
+.hk-pick .hk-toy.is-iro { background-image: url("pond/plush2.webp"); }
 .hk-pond { position: fixed; inset: 0; z-index: 60; display: flex; padding-top: env(safe-area-inset-top); background: #fffaf0; animation: hk-pond .22s ease both; }
 .hk-pond iframe { flex: 1; width: 100%; border: 0; }
 @keyframes hk-pond { from { opacity: 0; } }

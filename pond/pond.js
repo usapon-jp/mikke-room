@@ -26,6 +26,17 @@ const valid=i=>Number.isInteger(i)&&i>=0&&i<catalog.length;
 const choice=(i,arr)=>Number.isInteger(i)&&arr[i] ? i : 0;
 function empty(){return {color:0,friend:0,rooms:[null,null],shelves:[[],[]],entries:catalog.map(()=>({count:0,max:0,doll:false}))}}
 let data=empty(),storage=true;
+/* とくべつな子：番号 = もとの子 + 16×種類（1=ビッグ 2=色ちがい 3=両方）。もとの図鑑の記録とは別の場所に残す */
+const moreKey=fileKey+'-more',KINDS=['','ビッグ','色ちがい','ビッグ色ちがい'],more={};
+try{const got=JSON.parse(localStorage.getItem(moreKey)||'null')?.got||{};
+ for(let n=16;n<64;n++){const e=got[n];if(Number.isSafeInteger(e?.count)&&e.count>0&&Number.isSafeInteger(e.max)&&e.max>0)more[n]={count:e.count,max:e.max,doll:e.doll===true}}
+}catch{}
+const fullName=n=>(n>>4?KINDS[n>>4]+'・':'')+catalog[n&15].name;
+const entry=n=>n<16?data.entries[n]:more[n]||{count:0,max:0,doll:false};
+const biggest=i=>Math.max(...[0,1,2,3].map(k=>entry(i+k*16).max));
+/* どの子がかかるか（pick）とは別に決める。めずらしい子ほど、とくべつな子になりやすい */
+const chance=w=>w===1?.3:w<=3?.15:.08;
+const special=w=>(Math.random()<chance(w)?1:0)+(Math.random()<chance(w)?2:0);
 function volatile(){storage=false;$('saveInfo').textContent='閉じるまで遊べるよ。今は記録が残らないみたい。'}
 try{
  const raw=JSON.parse(localStorage.getItem(fileKey)||'null');
@@ -41,17 +52,18 @@ try{
  }
 }catch{volatile()}
 data.color=choice(tones[q.get('c')],palette);data.friend=q.get('who')==='deer'?1:0;
-function save(){if(storage)try{localStorage.setItem(fileKey,JSON.stringify(data))}catch{volatile()}}
+function save(){if(storage)try{{localStorage.setItem(fileKey,JSON.stringify(data));if(Object.keys(more).length)localStorage.setItem(moreKey,JSON.stringify({v:1,got:more}))}}catch{volatile()}}
 const media=matchMedia('(max-width:760px)');
 let page='pond',side='book',plushMode=false,trial=null,stage='ready',round=null;
 const points=()=>data.entries.filter(r=>r.count>0).length;
 const toys=()=>data.entries.map((e,i)=>e.doll?i:null).filter(valid);
 const lengthText=mm=>mm>=1000?(mm/1000).toFixed(2)+' m':(mm/10).toFixed(1)+' cm';
-function piece(i,stuffed=false){
+function piece(id,stuffed=false){
+ const i=id&15,iro=id&32?'2':'';
  const [l,t,r,b]=stuffed?catalog[i].plushBounds:catalog[i].catchBounds;
  const w=r-l+9,h=b-t+9,n=Math.max(w,h),ratio=n=>n*100+'%';
  const style='width:'+ratio(w/n)+';height:'+ratio(h/n)+';background-size:'+ratio(1254/w)+' '+ratio(1254/h)+';background-position:'+ratio((l-4)/(1254-w))+' '+ratio((t-4)/(1254-h));
- return '<span class="piece" aria-hidden="true"><i class="'+(stuffed?'plush':'fish')+'" style="'+style+'"></i></span>';
+ return '<span class="piece" aria-hidden="true"><i class="'+(stuffed?'plush':'fish')+iro+'" style="'+style+'"></i></span>';
 }
 function character(who=data.friend,c=data.color,happy=false,blink=true){
  let a=who?'deer':'koron tone'+c,face=who?'deerOpen':happy?'kHappy':'kOpen';
@@ -95,12 +107,14 @@ function renderBook(){
  $('score').textContent=num;$('unit').textContent=plushMode?'ぬいぐるみ':'つれた種類';
  $('collection').setAttribute('aria-pressed',String(plushMode));
  $('collection').innerHTML=plushMode?piece(0)+'ずかんに戻る':piece(11,true)+'ぬいぐるみ';
- $('bookhint').textContent=num===16?(plushMode?'16種類のぬいぐるみがそろったよ！':'全員に会えたね！ ずかん、かんせい！'):'釣れた子は、ぬいぐるみにしておへやに飾れるよ。';
+ $('bookhint').textContent=num===16?(plushMode?'16種類のぬいぐるみがそろったよ！':'全員に会えたね！ 次は「ビッグ」と「色ちがい」！'):'釣れた子は、ぬいぐるみにしておへやに飾れるよ。';
+ const found=Object.keys(more).length;if(found)$('bookhint').innerHTML+='<br>とくべつな子　'+found+' / 48';
  $('grid').innerHTML=catalog.map((item,i)=>{
   const got=plushMode?data.entries[i].doll:data.entries[i].count>0;
   const label=item.name+(plushMode?'のぬいぐるみ':'')+(got?'　あつめたよ':'　まだ会えていないよ')+(item.weight<=3?'　レア':'');
   return '<button class="cell'+(item.weight===1?' super':'')+'" data-id="'+i+'" data-got="'+got+'" aria-label="'+label+'" title="'+item.name+'">'+
    '<span class="idx">'+String(i+1).padStart(2,'0')+'</span>'+piece(i,plushMode)+(item.weight<=3?'<span class="star" aria-hidden="true">'+(item.weight===1?'✦':'☆')+'</span>':'')+
+   (more[i+16]||more[i+48]?'<span class="sp spBig" aria-label="ビッグ">大</span>':'')+(more[i+32]||more[i+48]?'<span class="sp spIro" aria-label="色ちがい"></span>':'')+
    (got?'<span class="check">'+icon('check')+'</span>':'')+'</button>';
  }).join('');
 }
@@ -142,8 +156,8 @@ $('roomBody').onclick=e=>{
  trial=null;renderRoom();
 };
 function decorate(i){
- if(!valid(i)||!data.entries[i].count)return;
- data.entries[i].doll=true;save();renderBook();
+ if(!entry(i).count)return;
+ entry(i).doll=true;save();renderBook();
  const a=app();if(a){close();a.bringPlush(i)}else{$('hint').textContent='ぬいぐるみができたよ！';close()}
 }
 
@@ -179,21 +193,27 @@ function howto(first=false){
  teaching=first;
 }
 $('help').onclick=()=>howto();
-function showCatch(i,result=null){
- const d=catalog[i],e=data.entries[i],first=result?.isNew;
- const title=result&&i===13?'えっ、池からくじら！？':result?(first?'はじめて つれた！':result.record?'大きさの新記録！':'つれた！'):'ずかん　No. '+String(i+1).padStart(2,'0');
+/* 図鑑の下の段：ビッグ・色ちがい・両方。まだの子は影だけ */
+function kinds(n){
+ const i=n&15;if(!data.entries[i].count)return '';
+ return '<div class="kinds" role="group" aria-label="とくべつな子">'+[0,1,2,3].map(k=>{const m=i+k*16,got=entry(m).count>0;
+  return '<button data-kind="'+m+'" data-got="'+got+'" aria-pressed="'+(m===n)+'"'+(got?'':' disabled')+' aria-label="'+(KINDS[k]||'ふつう')+(got?'':'　まだ会えていないよ')+'"><span class="'+(k&1?'isBig':'')+'">'+piece(got?m:i)+'</span>'+(got?KINDS[k]||'ふつう':'？')+'</button>'}).join('')+'</div>';
+}
+function showCatch(n,result=null){
+ const i=n&15,k=n>>4,d=catalog[i],e=entry(n),first=result?.isNew,top=k?e.max:biggest(i);
+ const title=result&&k?['','とくだいサイズが つれた！','色ちがいが つれた！','すごい！！ ビッグで 色ちがい！'][k]:result&&i===13?'えっ、池からくじら！？':result?(first?'はじめて つれた！':result.record?'大きさの新記録！':'つれた！'):'ずかん　No. '+String(i+1).padStart(2,'0');
  const rarity=d.weight===1?'とびきりレア':d.weight<=3?'レア':d.weight<=5?'めずらしい':'';
- const tag=rarity?'<b class="'+(d.weight===1?'wow':'')+'">✦ '+rarity+'</b>':'';
- const size=result?lengthText(result.mm):'出会える確率 '+d.weight+'％';
+ const tag=(k?'<b class="sp'+k+'">'+KINDS[k]+'</b>':'')+(rarity?'<b class="'+(d.weight===1?'wow':'')+'">✦ '+rarity+'</b>':'');
+ const size=result?lengthText(result.mm):k?'とくべつな子':'出会える確率 '+d.weight+'％';
  const own=e.doll?'箱庭のおへやに飾る':'ぬいぐるみにして、おへやに飾る';
- const art=result?'<div class="focus '+(i===13?'big':'')+'">'+piece(i)+'</div>':
- '<div class="lineup"><div>'+piece(i)+'釣った姿</div>'+icon('next')+'<div>'+piece(i,true)+(i===13?'だきまくら':'ぬいぐるみ')+'</div></div>';
- const record=e.count?((i===13&&result)?(first?'初めて！　':result.record?'新記録！　':''):'')+'釣った数 '+e.count+' 回　／　最大 '+lengthText(e.max):'まだ釣っていないよ。会えるといいね。';
- show('<small>'+title+'</small><h2 id="popTitle">'+d.name+'</h2>'+
+ const art=result?'<div class="focus '+(i===13||k&1?'big':'')+(k?' special':'')+'">'+piece(n)+'</div>':
+ '<div class="lineup"><div>'+piece(n)+'釣った姿</div>'+icon('next')+'<div>'+piece(n,true)+(i===13?'だきまくら':'ぬいぐるみ')+'</div></div>';
+ const record=e.count?((i===13&&result&&!k)?(first?'初めて！　':result.record?'新記録！　':''):'')+'釣った数 '+e.count+' 回　／　最大 '+lengthText(top):'まだ釣っていないよ。会えるといいね。';
+ show('<small>'+title+'</small><h2 id="popTitle">'+fullName(n)+'</h2>'+
  '<div class="rarity">'+tag+size+'</div>'+art+
- '<p class="description">'+d.description+'</p><p class="help">'+record+'</p>'+
- (e.count?'<button class="mainBtn" data-decor="'+i+'">'+icon('heart')+own+'</button>':'<button class="mainBtn" data-act="again">'+icon('water')+'つりにいく</button>')+
- (result?'<button class="softBtn" data-act="again">もう一回つる</button>':''),i===13);
+ '<p class="description">'+d.description+'</p><p class="help">'+record+'</p>'+(result?'':kinds(n))+
+ (e.count?'<button class="mainBtn" data-decor="'+n+'">'+icon('heart')+own+'</button>':'<button class="mainBtn" data-act="again">'+icon('water')+'つりにいく</button>')+
+ (result?'<button class="softBtn" data-act="again">もう一回つる</button>':''),i===13||k>0);
 }
 $('panel').onclick=e=>{
  const b=e.target.closest('button');if(!b)return;
@@ -201,6 +221,7 @@ $('panel').onclick=e=>{
   if(colorsFromMenu)data.friend=0;
   data.color=choice(+b.dataset.color,palette);save();renderFriends();renderRoom();close();return;
  }
+ if(b.hasAttribute('data-kind')){showCatch(+b.dataset.kind);return}
  if(b.hasAttribute('data-decor')){decorate(+b.dataset.decor);return}
  close();
  if(b.dataset.act==='again'){go('pond');start()}
@@ -298,9 +319,10 @@ function hook(){
  if(stage!=='bite'||document.hidden||$('pop').open)return;
  clearTimeout(timer);pending=null;
  const id=pick(),w=catalog[id].weight,easy=round.first||losses>2,hard=easy?0:w===1?3:w<=3?2:w<=5?1:0,quick=performance.now()-biteAt<480;
- tug={id,easy,hard,quick,level:.42,speed:0,mid:.56,half:Math.max(.13,[.23,.205,.185,.175][hard]+Math.min(losses,3)*.015),got:quick?.2:0,need:easy?1.9:[2.5,3.2,3.9,4.6][hard],strain:0,slack:0,calm:.9,surge:0,next:1.7+Math.random(),time:0,say:''};
- $('shadow').innerHTML=piece(id);$('shadow').dataset.rare=hard;$('zone').style.cssText='left:'+(tug.mid-tug.half)*100+'%;width:'+tug.half*200+'%';
- status('fight');draw();$('prompt').textContent=quick?'ばっちり！':hard===3?'すごい引き！':hard===2?'大物かも！？':'かかった！';
+ const kind=round.first?0:special(w);
+ tug={id,kind,easy,hard,quick,level:.42,speed:0,mid:.56,half:Math.max(.13,[.23,.205,.185,.175][hard]+Math.min(losses,3)*.015),got:quick?.2:0,need:easy?1.9:[2.5,3.2,3.9,4.6][hard],strain:0,slack:0,calm:.9,surge:0,next:1.7+Math.random(),time:0,say:''};
+ $('shadow').innerHTML=piece(id);$('shadow').dataset.big=kind&1;$('shadow').dataset.iro=kind>>1;$('shadow').dataset.rare=hard;$('zone').style.cssText='left:'+(tug.mid-tug.half)*100+'%;width:'+tug.half*200+'%';
+ status('fight');draw();$('prompt').textContent=kind===3?'なにこれ！！！':kind===1?'でっかい！！':kind===2?'きらっ！？':quick?'ばっちり！':hard===3?'すごい引き！':hard===2?'大物かも！？':'かかった！';
  last=0;frame=requestAnimationFrame(pullTick);
 }
 function draw(){
@@ -333,13 +355,15 @@ function pullTick(now){
 }
 function land(){
  cancelAnimationFrame(frame);holding=false;losses=0;buzz(60);
- const id=tug.id,item=catalog[id],e=data.entries[id];tug=null;round=null;
- const mm=item.minMm+Math.floor(Math.random()*(item.maxMm-item.minMm+1));
- const result={mm,isNew:e.count===0,record:e.count>0&&mm>e.max};
- e.count++;e.max=Math.max(e.max,mm);
+ const id=tug.id,kind=tug.kind,n=id+kind*16,item=catalog[id],e=data.entries[id];tug=null;round=null;
+ const usual=item.minMm+Math.floor(Math.random()*(item.maxMm-item.minMm+1));
+ const mm=kind&1?Math.round(item.maxMm*(1.5+Math.random())):usual,before=kind?entry(n):{count:e.count,max:biggest(id)};
+ const result={mm,isNew:before.count===0,record:before.count>0&&mm>before.max};
+ e.count++;e.max=Math.max(e.max,usual);
+ if(kind)more[n]={count:before.count+1,max:Math.max(before.max,mm),doll:before.doll===true};
  if(trial===id)trial=null;
  save();status('caught');renderBook();renderRoom();
- showCatch(id,result);
+ showCatch(n,result);
 }
 function action(){
  if(stage==='bite')hook();

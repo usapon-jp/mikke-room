@@ -20,11 +20,11 @@ window.playMode = (() => {
 
   /* ---------- ぬいぐるみ：家具と同じしくみ（data-furniture）に乗せる ---------- */
   const nuiId = id => typeof id === "string" && /^plush-\d+$/.test(id) && hakoniwaMode.plush[+id.slice(6)] ? +id.slice(6) : -1;
-  const nui = i => ({ id: "plush-" + i, title: hakoniwaMode.plush[i][0], asset: `plush/${i}.webp` });
-  const spot = id => { const i = Math.max(0, nuiId(id)); return { x: 12 + (i % 6) * 15, y: 66 + Math.floor(i / 6) * 8 }; };
+  const nui = i => ({ id: "plush-" + i, title: hakoniwaMode.plush[i][0], asset: `plush/${i > 31 ? "c" : ""}${i & 15}.webp` });
+  const spot = id => { const i = Math.max(0, nuiId(id)); return i & 16 ? { x: i & 1 ? 84 : 16, y: 74 + (i >> 1 & 3) * 6 } : { x: 12 + (i % 16 % 6) * 15, y: 66 + Math.floor(i % 16 / 6) * 8 }; };
   const toys = () => hakoniwaMode.toys().map(i => {
     const [, l, t, r, b] = hakoniwaMode.plush[i], w = r - l + 8, h = b - t + 8;
-    return furnitureLayer(nui(i), "room-decoration nui").replace('style="', `style="width:${((i === BIG ? 21 : 14) * w / Math.max(w, h)).toFixed(1)}%;`);
+    return furnitureLayer(nui(i), "room-decoration nui").replace('style="', `style="width:${(((i & 15) === BIG ? 21 : 14) * (i & 16 ? 1.8 : 1) * w / Math.max(w, h)).toFixed(1)}%;`);
   }).join("");
   function toggle(id) {
     const i = nuiId(id); if (i < 0) return false;
@@ -54,7 +54,7 @@ window.playMode = (() => {
   function sheet() {
     if (!decorating) return "";
     const dolls = hakoniwaMode.owned(), on = hakoniwaMode.toys(), shown = displayedGoods("room").map(item => item.id);
-    const card = (item, visible) => `<button type="button" data-action="decor-item" data-id="${item.id}" aria-pressed="${visible}"><i class="hk-pic" style="background-image:url('${item.asset}')"></i><span>${escape(item.title)}</span></button>`;
+    const card = (item, visible) => `<button type="button" data-action="decor-item" data-id="${item.id}" aria-pressed="${visible}"><i class="hk-pic" style="background-image:url('${item.asset}')"></i><span>${escape(item.id.startsWith("plush-") ? item.title.split("・")[0] : item.title)}</span></button>`;
     const body = tab === "toy"
       ? dolls.length ? dolls.map(i => card(nui(i), on.includes(i))).join("") : "<p>釣った子を「ぬいぐるみ」にすると、ここに入るよ。</p>"
       : [...roomLayers.map(layer => card(layer, layers().includes(layer.id))), ...goods.filter(item => item.group === "room" && state.shop.owned.includes(item.id)).map(item => card(item, shown.includes(item.id)))].join("");
