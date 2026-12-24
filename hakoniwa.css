@@ -4,7 +4,8 @@
 .hk-view { z-index: 2; pointer-events: none; }
 .hk-canvas { display: block; width: 100%; height: 100%; touch-action: none; pointer-events: auto; }
 .room.hk-on .room-art { z-index: 1; pointer-events: none; will-change: scale, opacity; }
-.room.hk-on > .mascot { z-index: 3; }
+.room.hk-on > .mascot, .hk-front { z-index: 3 !important; }
+.hk-front { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .room.hk-on > .mascot, .room.hk-on > .mascot img, .hk-canvas { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
 .room.hk-on > .mascot::before { opacity: 0; }
 .room.hk-on .scene-title, .room.hk-on .bubble, .room .room-send-bar { z-index: 5; }

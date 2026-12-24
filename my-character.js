@@ -235,6 +235,13 @@ globalThis.myCharacter = (() => {
     }
   }
 
+  /** 端末の保存場所から読んだ絵は、同じ場所へ書き直すと iPad・iPhone で中身が消える。先に中身をまるごと写しておく */
+  async function solid(blob) {
+    const data = await blob.arrayBuffer();
+    if (!data.byteLength || data.byteLength !== blob.size) throw new Error("絵の中身が読めません");
+    return new Blob([data], { type: blob.type });
+  }
+
   function revokeUrl(url) {
     if (typeof url === "string" && url.startsWith("blob:")) {
       try {
@@ -269,7 +276,11 @@ globalThis.myCharacter = (() => {
       const next = new Map();
       for (const [key, value] of entries) {
         if (typeof key === "string" && value instanceof Blob && value.size > 0) {
-          next.set(key, URL.createObjectURL(value));
+          // 読めないときは一度だけ読み直す。それでもだめなら使わず、小さい控えの絵を出す
+          let blob = value;
+          try { if (!(await value.slice(0, 1).arrayBuffer()).byteLength) throw 0; }
+          catch { try { blob = await solid(await withStore("readonly", store => { const req = store.get(key); return () => req.result; })); } catch { continue; } }
+          next.set(key, URL.createObjectURL(blob));
         }
       }
       for (const old of urlCache.values()) revokeUrl(old);
@@ -332,6 +343,7 @@ globalThis.myCharacter = (() => {
     const prefix = id + "/";
     const keep = keepKeys instanceof Set ? keepKeys : new Set();
     const writes = writeBlobs instanceof Map ? [...writeBlobs.entries()] : Object.entries(writeBlobs || {});
+    for (const w of writes) if (w[1] instanceof Blob) w[1] = await solid(w[1]);      // 読めない絵があれば、ここで止まる（保存場所には触らない）
     for (const [k] of writes) keep.add(k);
 
     const existingKeys = await withStore("readonly", store => {
@@ -380,10 +392,11 @@ globalThis.myCharacter = (() => {
     if (!isId(id)) return null;
     try {
       const key = assetKey(id, slot, index);
-      const val = await withStore("readonly", store => {
+      let val = await withStore("readonly", store => {
         const req = store.get(key);
         return () => req.result;
       });
+      if (val instanceof Blob) val = await solid(val);
       return val instanceof Blob ? val : null;
     } catch {
       return null;

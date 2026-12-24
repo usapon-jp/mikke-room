@@ -45,7 +45,7 @@ window.hakoniwaMode = (() => {
   if (prefs.trying) { crashed = true; write({ trying: false, mode: "flat" }); }
 
   const bg = el("div", "hk-bg"), canvasBox = el("div", "hk-view"), ui = el("div", "hk-ui"), toast = el("div", "hk-toast"); toast.setAttribute("role", "status");
-  let canvas = null;
+  let canvas = null, front = null;                                                // front: 絵の子より手前の物を写す1枚
   const active = () => phase !== "flat" && phase !== "loading";
   const config = () => host?.config() ?? { home: false };
   const color = () => prefs.color || config().color || "white";
@@ -168,7 +168,7 @@ window.hakoniwaMode = (() => {
     canvas.addEventListener("pointermove", e => { e.stopPropagation(); if (e.buttons || e.pointerType !== "mouse") engine?.drag(...xy(e)); });
     canvas.addEventListener("pointerup", e => { e.stopPropagation(); engine?.release(e.pointerId); });
     canvas.addEventListener("pointercancel", e => { e.stopPropagation(); engine?.release(e.pointerId, true); });
-    canvasBox.replaceChildren(canvas);
+    canvasBox.replaceChildren(canvas); front?.remove(); front = el("canvas", "hk-front"); front.setAttribute("aria-hidden", "true");
   }
   function ensure() {
     if (engine) return Promise.resolve(engine);
@@ -176,13 +176,13 @@ window.hakoniwaMode = (() => {
     write({ trying: true }); newCanvas(); const mine = canvas;
     const base = new URL("hakoniwa/", document.baseURI);
     const load = host.load ?? (async name => { const r = await fetch(new URL(name, base)); if (!r.ok) throw Error(name); return r.blob(); });
-    const work = (host.engine ? host.engine() : import(new URL("hakoniwa.mjs?v=16", base).href)).then(m => m.createEngine({ canvas: mine, load, reduced: reduced(), onFrame: apply, onLost: lost, onPoke: () => host.poke?.(), onTap: id => { if (phase !== "in") return; if (id === "door" || id === "home") travel("genkan"); else if (id === "exit") travel("soto"); else if (id === "in") travel("room"); else if (id.startsWith("enter:")) { write({ at: id.slice(6) }); house = false; drawUi(); } else if (id === "rod") openPond(); }, onPick: id => { if (id === picked) return; picked = id; redraw(); }, onLift: id => { if (arranging() && picked !== id) { picked = id; redraw(); } if (!prefs.moved) write({ moved: true }); toast.classList.remove("is-on"); navigator.vibrate?.(12); }, onSwipe: d => { if (decorating()) return; const to = beside(d); if (to) travel(to); else engine?.nudge(-d); }, onWide: () => { if (!decorating()) setHouse(true); }, onHouse: g => { write({ grid: g, puzzled: true }); }, onPlace: spots => { write({ place: { ...prefs.place, [slot()]: spots } }); } }));
+    const work = (host.engine ? host.engine() : import(new URL("hakoniwa.mjs?v=17", base).href)).then(m => m.createEngine({ canvas: mine, front, load, reduced: reduced(), onFrame: apply, onLost: lost, onPoke: () => host.poke?.(), onTap: id => { if (phase !== "in") return; if (id === "door" || id === "home") travel("genkan"); else if (id === "exit") travel("soto"); else if (id === "in") travel("room"); else if (id.startsWith("enter:")) { write({ at: id.slice(6) }); house = false; drawUi(); } else if (id === "rod") openPond(); }, onPick: id => { if (id === picked) return; picked = id; redraw(); }, onLift: id => { if (arranging() && picked !== id) { picked = id; redraw(); } if (!prefs.moved) write({ moved: true }); toast.classList.remove("is-on"); navigator.vibrate?.(12); }, onSwipe: d => { if (decorating()) return; const to = beside(d); if (to) travel(to); else engine?.nudge(-d); }, onWide: () => { if (!decorating()) setHouse(true); }, onHouse: g => { write({ grid: g, puzzled: true }); }, onPlace: spots => { write({ place: { ...prefs.place, [slot()]: spots } }); } }));
     let timer; const late = new Promise((_, no) => { timer = setTimeout(() => no(Error("時間切れ")), LOAD_MS); });
     making = Promise.race([work, late]).then(async e => { decorSent = JSON.stringify(decorNow()); await e.setDecor(decorNow()); e.setGrid(prefs.grid); if (prefs.at !== "room") try { await e.travel(prefs.at, true); } catch { write({ at: "room" }); } return e; }).then(e => { clearTimeout(timer); making = null; engine = e; feed(); e.ready(); write({ trying: false }); return e; },
       err => { clearTimeout(timer); making = null; write({ trying: false }); work.then(e => e.dispose(), () => {}); throw err; });
     return making;
   }
-  function drop() { house = false; tags.remove(); clearTimeout(keepTimer); keepTimer = 0; engine?.dispose(); engine = null; last = null; decorSent = ""; canvasBox.replaceChildren(); canvas = null; }
+  function drop() { house = false; tags.remove(); clearTimeout(keepTimer); keepTimer = 0; engine?.dispose(); engine = null; last = null; decorSent = ""; canvasBox.replaceChildren(); canvas = null; front?.remove(); front = null; }
   function lost() {
     if (document.hidden || !room) { lostWhileHidden = true; drop(); return; }      // 裏にいるあいだに消えた分は、戻ったときに作り直す
     fail("箱庭が止まったので、今のお部屋に戻ったよ。");
@@ -218,13 +218,14 @@ window.hakoniwaMode = (() => {
     if (bg.parentElement !== room) room.prepend(bg);
     if (canvasBox.parentElement !== room) art.after(canvasBox);
     if (m && m.parentElement !== room) canvasBox.after(m);
+    if (front && front.parentElement !== room) (m ?? canvasBox).after(front);
     if (last) apply(last); engine?.wake();
   }
   function clean() {
     if (!room) return; room.classList.remove("hk-on"); const art = room.querySelector(".room-art"), m = mascot();
     if (art) for (const p of ["opacity", "scale", "translate", "visibility", "clipPath"]) art.style[p] = "";
     if (m) { for (const p of ["translate", "scale", "rotate", "visibility", "filter", "pointerEvents", "transformOrigin"]) m.style[p] = ""; if (art && m.parentElement !== art) { const t = art.querySelector(".room-decoration"); t ? t.before(m) : art.append(m); } }
-    bg.remove(); canvasBox.remove(); helpBtn.remove(); mark.remove();
+    bg.remove(); canvasBox.remove(); front?.remove(); helpBtn.remove(); mark.remove();
   }
   const mark = el("div", "hk-mark", "<i></i>");
   function apply(o) {
@@ -269,9 +270,9 @@ window.hakoniwaMode = (() => {
     phase = "flat"; engine?.pause(true); clean(); host.rerender?.(); drawUi(); scheduleDrop();
   }
   function fade() {                                                               // 動きを減らす設定と、開きなおしたとき：ふわっと切り替えるだけ
-    engine.jump(true); mount(); for (const n of [bg, canvasBox]) n.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: "ease" });
+    engine.jump(true); mount(); for (const n of [bg, canvasBox, front]) n?.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: "ease" });
   }
-  const fadeOut = () => Promise.all([bg, canvasBox].map(n => n.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: "ease", fill: "forwards" }).finished.then(a => a.cancel(), () => {})));
+  const fadeOut = () => Promise.all([bg, canvasBox, front].map(n => n?.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: "ease", fill: "forwards" }).finished.then(a => a.cancel(), () => {})));
   function notes() {
     const c = config(), t = [];
     if (c.dressed) t.push("おしゃれ中は絵のまま。着せ替えをはずすと、ぷるぷるに変身するよ。");

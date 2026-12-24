@@ -47,7 +47,7 @@ const ROOM_NOTICES = [
     id: "2026-12-24-decor-switch",
     date: "12/24",
     title: "もようがえが、スイッチになったよ 🪄",
-    body: "「もようがえ」のスイッチを入れると、箱庭でも、お部屋の物を指ですぐ動かせます。そのあいだ、ころんたちは壁の上で待っていてくれるよ。おわったら、スイッチを切るか「できた」を押してね。",
+    body: "「もようがえ」のスイッチを入れると、箱庭でも、お部屋の物を指ですぐ動かせます。そのあいだ、ころんたちは壁の上で待っていてくれるよ。おわったら、スイッチを切るか「できた」を押してね。ぬいぐるみは、ちゃんとお部屋の子の後ろにも置けるようになりました。iPadやiPhoneで、マイキャラの大きさを変えると絵が消えることがあったのも直しました。",
   },
   {
     id: "2026-12-24-pond-tug",
@@ -1599,7 +1599,53 @@ function roomDepth() {
     const bottom = (foot || el).getBoundingClientRect().bottom;
     el.style.zIndex = 10 + Math.round((bottom - box.top) / (box.height || 1) * 1000);
   }
+  // ぬいぐるみも足元で比べる。机の上なら机の前、おなかから下で体にすっかりかくれるなら前（だっこ）。上のほうでかくれた子は後ろのまま、模様替え中だけ体をすかす
+  const table = art.querySelector(".room-table"), bodies = [...art.querySelectorAll(".mascot, .k-member")].map(el => [el, el.querySelector(".k-sprite, .mikke-body") || el]), behind = new Set();
+  for (const toy of art.querySelectorAll(".nui")) {
+    const r = toy.getBoundingClientRect(), x = (r.left + r.right) / 2;
+    let z = 10 + Math.round((r.bottom - box.top) / (box.height || 1) * 1000);
+    if (table) { const t = table.getBoundingClientRect(); if (x > t.left && x < t.right && r.bottom > t.top + t.height * .25) z = Math.max(z, +table.style.zIndex + 1); }
+    for (const [el, body] of bodies) {
+      if (z > +el.style.zIndex || !hiddenBy(body, r)) continue;
+      const b = body.getBoundingClientRect();
+      if (r.bottom > b.top + b.height * .6) z = +el.style.zIndex + 1; else behind.add(el);
+    }
+    toy.style.zIndex = z;
+  }
+  for (const [el] of bodies) el.classList.toggle("has-behind", behind.has(el));
 }
+/** ぬいぐるみ（だ円とみなす）の9割より多くが、絵の体にかくれるか */
+const bodyMasks = new Map();
+function bodyMask(img) {
+  if (img.tagName !== "IMG" || !img.complete || !img.naturalWidth) return null;
+  const key = img.currentSrc || img.src;
+  if (!bodyMasks.has(key)) {
+    let mask = null;
+    try {
+      const c = document.createElement("canvas"); c.width = c.height = 48;
+      const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(img, 0, 0, 48, 48);
+      mask = g.getImageData(0, 0, 48, 48).data.filter((_, i) => i % 4 === 3);
+    } catch {}
+    if (bodyMasks.size > 24) bodyMasks.clear();
+    bodyMasks.set(key, mask);
+  }
+  return bodyMasks.get(key);
+}
+function hiddenBy(body, r) {
+  const b = body.getBoundingClientRect();
+  if (!r.height || !b.height || r.right < b.left || r.left > b.right || r.bottom < b.top || r.top > b.bottom) return false;
+  const mask = bodyMask(body); let all = 0, covered = 0;
+  for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) {
+    const u = (i - 4) / 4.5, v = (j - 4) / 4.5; if (u * u + v * v > 1) continue;
+    all++;
+    const x = (r.left + r.width * (u + 1) / 2 - b.left) / b.width, y = (r.top + r.height * (v + 1) / 2 - b.top) / b.height;
+    if (x < 0 || x >= 1 || y < 0 || y >= 1) continue;
+    if (mask ? mask[Math.floor(y * 48) * 48 + Math.floor(x * 48)] > 100 : (x * 2 - 1) ** 2 + (y * 2 - 1) ** 2 < 1) covered++;
+  }
+  return covered > all * .9;
+}
+// 絵は後から届くことがあるので、届いたら並べ直す
+document.addEventListener("load", event => { if (event.target.matches?.("#room .nui, #room .mikke-body, #room .k-sprite")) roomDepth(); }, true);
 globalThis.roomDepth = roomDepth;
 document.addEventListener("pointerdown", event => {
   const mascot = event.target.closest?.("#room .mascot");
@@ -3534,6 +3580,7 @@ async function myCharacterEditor(id = "") {
     draft.busy = false;
     rebuildDraftUrls();
     refreshMyEditor();
+    if (!loaded.still) myNote("もとの絵が読めなくなっているよ。同じ絵をもう一度えらんで、保存してね。");
     return;
   }
   renderMyEditorShell();
