@@ -32,7 +32,7 @@
   <script src="room-migration.js?v=my-character-2" defer></script>
   <script src="room-native.js?v=room-backdrop-1" defer></script>
   <script src="room-watch-export.js?v=1" defer></script>
-  <script src="hakoniwa-mode.js?v=17" defer></script>
+  <script src="hakoniwa-mode.js?v=19" defer></script>
   <script src="play-mode.js?v=5" defer></script>
   <script src="own.js?v=1" defer></script>
   <script src="app.js?v=one-6" defer></script>
