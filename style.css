@@ -821,6 +821,8 @@ legend { font-size: 12px; font-weight: 500; }
 .list:has(+ .timer-add-row) .row:last-child { padding-bottom: 7px; border-bottom: 1px solid var(--line); }
 .timer-add-row { display: flex; justify-content: center; margin-top: 8px; }
 .timer-add-row > .icon-button { background: transparent; }
+.star-toggle, .preset-sort { font-size: 18px; background: transparent; border-color: transparent; }
+.star-toggle[aria-pressed="true"] { color: #e0a526; }
 .catalog-bar { margin-top: 10px; }
 .catalog-bar > .actions { justify-content: flex-end; }
 .catalog-bar > .actions > button { flex: 0 1 auto; }

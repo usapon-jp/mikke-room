@@ -55,7 +55,7 @@ export function openSync(room){
    }
    $('.timers').append(div);return {t,div,check,rename};
  });
- const chosenTimers=()=>timers.filter(x=>x.check.checked).map(({t,rename})=>({id:t.id,name:rename?rename.value.trim():t.name,work:t.work,rest:t.rest||0}));
+ const chosenTimers=()=>timers.filter(x=>x.check.checked).map(({t,rename})=>({id:t.id,name:((t.star?'★':'')+(rename?rename.value.trim():t.name)).slice(0,28).trim(),work:t.work,rest:t.rest||0}));
  const decor=$('#mkw-decor');decor.checked=!!saved?.decor;
  let image=null,starting=false;
  const preview=$('.picture');

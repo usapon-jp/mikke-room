@@ -741,7 +741,7 @@ function playPomodoroTone(restEnded) {
 }
 function pomodoroAlert(restEnded, late) {
   const title = restEnded ? "休憩おしまい ⏱️" : "タイマーおつかれさま ⏱️";
-  const message = restEnded ? "リフレッシュできた？つぎも応援してるよ！" : "集中時間になったよ！続けても、休憩に入っても大丈夫。";
+  const message = restEnded ? "次の集中がはじまるよ！おわる時は「やめる」を押してね。" : "集中時間になったよ！続けても、休憩に入っても大丈夫。";
   byId("announcer").textContent = message;
   if (late > 15000) return;
   if (usaponRoom.active()) usaponRoom.send("notify", {title, body:message, route:"timer"})
@@ -768,7 +768,7 @@ function finishFocus(now) {
   const extra = Math.max(0, -timerLeft(run, now)), bonus = focusBonus(extra);
   if (run.preset.rest && !run.targetReached) pomodoroAlert(false, extra);
   record({ id: run.id, type:"focus", name:run.preset.name, at:now,
-    duration:run.span + extra, points:activityPoints + bonus, bonus });
+    duration:run.span + extra, planned:run.span, points:activityPoints + bonus, bonus });
   if (run.preset.rest) {
     const span = run.preset.rest * minute;
     state.presetRun = { ...run, phase:"rest", end:now + span, span, paused:null };
@@ -1241,8 +1241,10 @@ function reconcile(now) {
       }
       changed = true;
     } else if (run.phase === "rest") {
-      state.presetRun = null;
-      pomodoroAlert(true, now - run.end);
+      // Loop into the next focus; if a whole focus has gone by unseen, stop.
+      const late = now - run.end, span = run.preset.work * minute;
+      state.presetRun = late < span ? { id:uid(), preset:run.preset, phase:"work", span, end:run.end + span, paused:null } : null;
+      pomodoroAlert(true, late);
       changed = true;
     }
   }
@@ -2031,10 +2033,10 @@ function renderTimer() {
     const status = !running ? "一時停止中" : watch ? "ストップウォッチ計測中" : resting ? "休憩中" : reached ? "集中を続けています" : "タイマー実行中";
     const label = watch ? "経過時間" : resting ? "休憩の残り時間" : reached ? "延長した時間" : "集中の残り時間";
     const controls = button("toggle-timer", running ? "一時停止" : "再開", "primary", running ? "pause" : "play") +
-      (watch ? button("finish-watch", "終えて記録") : reached ? button("finish-focus", run.preset.rest ? "記録して休憩へ" : "終えて記録", "primary") : button("cancel-timer", resting ? "休憩を終える" : "中止"));
+      (watch ? button("finish-watch", "終えて記録") : reached ? button("finish-focus", run.preset.rest ? "記録して休憩へ" : "終えて記録", "primary") + (run.preset.rest ? button("cancel-timer", "やめる") : "") : button("cancel-timer", run.preset.rest ? "やめる" : "中止"));
     const next = run?.preset.rest && !resting
       ? `<div class="session-next">${icon("moon")}<span>このあと休憩</span><small>${run.preset.rest}分</small></div>`
-      : "";
+      : resting ? `<div class="session-next">${icon("timer")}<span>このあと集中</span><small>${run.preset.work}分</small></div>` : "";
     return `<section class="card session-view" aria-labelledby="session-title">
       <header class="session-heading"><p class="session-status">${icon(resting ? "moon" : "timer")}${status}</p><h1 id="session-title">${title}</h1></header>
       <div class="session-clock">${dial("dial", "timer-value", label)}${running&&selectedCharacter()==="deer"?deerMotionMarkup("roll","鹿の子",true):""}</div>
@@ -2046,15 +2048,19 @@ function renderTimer() {
   timerMode = selected?.id ?? "watch";
   const isWatch = timerMode === "watch";
   const title = isWatch ? "ストップウォッチ" : escape(selected.name);
-  const picks = active.map(preset =>
+  const picks = active.map((preset, at) =>
     `<div class="row"><button type="button" class="picker item-main" data-action="pick-timer" data-id="${escape(preset.id)}" aria-pressed="${preset.id === timerMode}">${tile(preset.rest ? "moon" : "timer", preset.id === "five" ? "gold" : "")}<span><strong>${escape(preset.name)}</strong><small>${restLabel(preset)}</small></span></button>
-    ${iconButton("edit-preset", `${escape(preset.name)}を編集`, "pencil", `data-id="${escape(preset.id)}"`)}</div>`
+    ${presetSorting
+      ? button("preset-up", "↑", "icon-button", "", `data-id="${escape(preset.id)}" aria-label="${escape(preset.name)}を上へ" ${at ? "" : "disabled"}`) +
+        button("preset-down", "↓", "icon-button", "", `data-id="${escape(preset.id)}" aria-label="${escape(preset.name)}を下へ" ${at < active.length - 1 ? "" : "disabled"}`)
+      : button("preset-star", preset.star ? "★" : "☆", "icon-button star-toggle", "", `data-id="${escape(preset.id)}" aria-label="${escape(preset.name)}の星" aria-pressed="${Boolean(preset.star)}"`) +
+        iconButton("edit-preset", `${escape(preset.name)}を編集`, "pencil", `data-id="${escape(preset.id)}"`)}</div>`
   ).join("");
   return banner("タイマー", "集中した時間を記録しよう") + `<div class="stack">
     ${watchEntry()}
     <section class="card clock-card"><h2>${title}</h2>${dial("dial", "timer-value", isWatch ? "計測" : "集中")}
     <div class="actions">${button("start-timer", "スタート", "primary", "play", `data-id="${escape(timerMode)}"`)}</div>${timerBgmStrip()}</section>
-    <section class="card"><div class="section-head"><h2>タイマーを選ぶ</h2></div><div class="list">${picks}
+    <section class="card"><div class="section-head"><h2>タイマーを選ぶ</h2>${button("preset-sort", presetSorting ? "✓" : "⇅", "icon-button preset-sort", "", `aria-label="${presetSorting ? "並べ替えを終わる" : "並べ替え"}" aria-pressed="${presetSorting}"`)}</div><div class="list">${picks}
     <div class="row"><button type="button" class="picker item-main" data-action="pick-timer" data-id="watch" aria-pressed="${isWatch}">${tile("timer", "green")}<span><strong>ストップウォッチ</strong><small>5分以上の計測で＋${activityPoints} pt</small></span></button></div>
     </div><div class="timer-add-row">${iconButton("add-preset", "タイマーを追加", "plus", 'title="タイマーを追加"')}</div>${catalogBar("preset")}</section></div>`;
 }
@@ -2753,12 +2759,13 @@ function renderRecords() {
     <section class="card"><div class="section-head"><h2>これまでの記録</h2></div>
       ${entries.length ? `<div class="list">${entries.map(entry => {
         const type = types[entry.type];
+        const over = entry.type === "focus" && entry.planned ? entry.duration - entry.planned : 0;
         const detail = entry.type === "routine" && entry.duration != null
           ? ` · ${entry.completedSteps?.length < entry.steps ? "計測分" : "合計"} ${routineDurationLabel(entry.duration)}`
           : entry.duration != null ? (entry.type === "focus" && entry.duration % minute === 0 ? ` · ${entry.duration / minute}分` : ` · ${clock(entry.duration, true)}`)
           : entry.manual ? " · できたをチェック" : entry.steps ? ` · ${entry.steps}ステップ完了` : "";
         return `<div class="row"><div class="item-main">${tile(type.icon, type.style)}
-        <div><strong>${escape(entry.name)}</strong><small>${dateLabel(entry.at)} · ${type.label}${detail}${entry.manualRecovered ? " · 手入力" : ""}</small>${routineRecordDetails(entry)}</div></div>
+        <div><strong>${escape(entry.name)}</strong><small>${dateLabel(entry.at)} · ${type.label}${detail}${over >= 1000 ? `（${routineDurationLabel(over)}超過）` : ""}${entry.manualRecovered ? " · 手入力" : ""}</small>${routineRecordDetails(entry)}</div></div>
         ${entry.manualRecovered && usaponRoom.active() ? button("manual-record-remove","削除","plain","",`data-id="${escape(entry.id)}" aria-label="${escape(entry.name)}の手入力を削除"`) : entry.points ? `<span class="reward-points">${icon("star")} ＋${entry.points} pt</span>` : ""}</div>`;
       }).join("")}</div>` : '<p class="empty">まだ記録はありません。タイマーやおやすみを使うと、ここに残ります。</p>'}
     </section>
@@ -2929,12 +2936,53 @@ const catalogType = kind => {
   return null;
 };
 
+const maxStars = 3;
+const watchTimerName = t => t.star ? `★${t.name}`.slice(0, 28).trim() : t.name;
+let presetSorting = false;
+// 星と並びを変えたら、そのまま時計の一覧にも反映する
+function changePresets(change) {
+  const previous = state.presets, dirty = state.clockCatalogDirty;
+  state.presets = previous.map(item => ({ ...item }));
+  change(state.presets);
+  if (usaponRoom.archiveAvailable()) state.clockCatalogDirty = true;
+  if (!save()) {
+    state.presets = previous;
+    state.clockCatalogDirty = dirty;
+    byId("announcer").textContent = "端末に保存できなかったよ。もう一度試してね。";
+    return;
+  }
+  render();
+  if (usaponRoom.active()) void publishClockCatalog();
+}
+function toggleStar(id) {
+  const item = activePresets().find(preset => preset.id === id);
+  if (!item) return;
+  if (!item.star && activePresets().filter(preset => preset.star).length >= maxStars) {
+    byId("announcer").textContent = `★は${maxStars}つまでだよ。どれかの★を外してね。`;
+    alert(byId("announcer").textContent);
+    return;
+  }
+  changePresets(list => {
+    const target = list.find(preset => preset.id === id);
+    if (target.star) delete target.star; else target.star = true;
+  });
+}
+function movePreset(id, step) {
+  const shown = activePresets(), at = shown.findIndex(preset => preset.id === id), other = shown[at + step];
+  if (at < 0 || !other) return;
+  changePresets(list => {
+    const a = list.findIndex(preset => preset.id === id), b = list.findIndex(preset => preset.id === other.id);
+    [list[a], list[b]] = [list[b], list[a]];
+  });
+}
+
 function clockCatalog() {
   return {
     routines: activeRoutines().map(r => ({id:r.id,name:r.name,steps:r.steps.map(step => ({
       name:step.name,minutes:step.minutes,auto:!!step.auto,video:!!step.video
     }))})),
-    timers: activePresets().map(t => ({id:t.id,name:t.name,work:t.work,rest:t.rest})),
+    // ★は名前の先頭に付けて送る（時計はこれを見て、すぐ押せるボタンに出す）
+    timers: activePresets().map(t => ({id:t.id,name:watchTimerName(t),work:t.work,rest:t.rest})),
   };
 }
 
@@ -2960,6 +3008,8 @@ async function publishClockCatalog(allowLegacy=false) {
     }
   } finally {
     catalogPublishing=false;
+    // 送っている間に変わった分を、もう一度送る
+    if (JSON.stringify(clockCatalog())!==snapshot) void publishClockCatalog(allowLegacy);
     document.querySelectorAll('[data-action="catalog-publish"]').forEach(btn=>{btn.disabled=false;});
     document.querySelectorAll(".catalog-local-status").forEach(el=>{el.hidden=!state.clockCatalogDirty;});
   }
@@ -4279,6 +4329,10 @@ function editAction(action, id, index) {
     case "guide-step": showGuide(index, id === "intro"); break;
     case "finish-guide": finishGuide(id === "intro"); break;
     case "add-preset": presetEditor(); break;
+    case "preset-sort": presetSorting = !presetSorting; render(); break;
+    case "preset-star": toggleStar(id); break;
+    case "preset-up": movePreset(id, -1); break;
+    case "preset-down": movePreset(id, 1); break;
     case "edit-preset": { const preset=activePresets().find(item=>item.id===id); if (preset) presetEditor(preset); break; }
     case "add-routine": routineEditor({ id: uid(), name: "", time: "07:00", days: [], scheduled: false, steps: [] }); break;
     case "edit-routine": { const routine=selectedRoutine(id); if (routine) routineEditor(routine); break; }
@@ -4286,7 +4340,7 @@ function editAction(action, id, index) {
     default: changeSteps(action, index);
   }
 }
-const editActions = new Set(["manual-record-open","manual-record-remove","open-settings", "guide-step", "finish-guide", "add-preset", "edit-preset", "add-routine", "edit-routine", "close-editor", "add-step", "remove-step", "move-step-up", "move-step-down"]);
+const editActions = new Set(["manual-record-open","manual-record-remove","open-settings", "guide-step", "finish-guide", "add-preset", "edit-preset", "preset-sort", "preset-star", "preset-up", "preset-down", "add-routine", "edit-routine", "close-editor", "add-step", "remove-step", "move-step-up", "move-step-down"]);
 function commitAndRender() {
   const saved = save();
   render();
@@ -4589,7 +4643,10 @@ document.addEventListener("click", event => {
     case "toggle-timer": toggleTimer(now); break;
     case "finish-focus": finishFocus(now); break;
     case "cancel-timer":
-      if (!finishFocus(now)) { state.presetRun = null; syncSessionBgm(); }
+      // Past zero the focus is recorded first; either way the loop ends here.
+      finishFocus(now);
+      state.presetRun = null;
+      syncSessionBgm();
       break;
     case "finish-watch": {
       const watch = state.stopwatch;
@@ -5354,7 +5411,7 @@ window.usaponRoomSendToWatch = sendRoomToWatch;
 setInterval(tick, 250);
 if (onWeb) document.addEventListener("click", async event => {
   if (!event.target.closest("#watch-open")) return;
-  try { (await import("./watch-sync.js")).openSync(watchRoomApi); }
+  try { (await import("./watch-sync.js?v=timer-1")).openSync(watchRoomApi); }
   catch { alert("時計の画面を開けませんでした。ページを再読み込みしてみてください。"); }
 });
 
