@@ -257,7 +257,7 @@ const initialShop = () => ({ owned: [], displayed: [] });
 const shopGroups = {
   room: { label: "おへや", categories: [["small", "小物"], ["curtain", "カーテン"], ["furniture", "家具"]] },
   outfit: { label: "着せ替え", categories: [["ribbon", "リボン"], ["hat", "帽子"], ["neck", "首もと"]] },
-  hako: { label: "箱庭", categories: [["wa", "和室とお正月"]] },
+  hako: { label: "箱庭", categories: [["wa", "和室とお正月"], ...Object.entries(hakoniwaRooms.PLACES)] },
 };
 const goods = [
   { id: "trailing-plant", title: "つるの観葉植物", group: "room", category: "small", placement: "shelf", position: { x: 83, y: 26 }, price: 5, asset: "assets/shop-plant.png" },
@@ -280,6 +280,8 @@ const goods = [
 ];
 // 箱庭の小物。ポイントも持ち物も、おへやの物と同じところで数える
 const hakoGoods = [["zabuton", 5], ["andon", 10], ["kakejiku", 10], ["wagashi", 5], ["kagami", 10], ["kadomatsu", 10], ["shimenawa", 5]].map(([part, price], index) => ({ id: "hako-" + part, part, price, index, title: hakoniwaMode.extras[part], group: "hako", category: "wa" }));
+// 増やした小物 30種。売り場は、似合うお部屋ごと。お部屋そのものは、箱庭の「おうち」で置き場所を見ながら交換する
+hakoGoods.push(...Object.entries(hakoniwaRooms.GOODS).map(([part, [title, price, category]]) => ({ id: "hako-" + part, part, price, title, group: "hako", category, koma: true })));
 const goodById = id => goods.find(item => item.id === id) ?? hakoGoods.find(item => item.id === id);
 const initial = () => ({
   presets: [
@@ -610,7 +612,7 @@ const defaultRoomNameFor = slot => {
 };
 const roomName = (slot = activeRoomSlot()) => activeRoom(slot).room || defaultRoomNameFor(slot);
 const pointTotal = () => state.records.reduce((sum, record) => sum + (record.points || 0), 0);
-const pointBalance = () => pointTotal() - [...goods, ...hakoGoods].reduce((used, item) => used + (state.shop.owned.includes(item.id) ? item.price : 0), 0);
+const pointBalance = () => pointTotal() - [...goods, ...hakoGoods].reduce((used, item) => used + (state.shop.owned.includes(item.id) ? item.price : 0), 0) - hakoniwaRooms.spent(state.shop.owned);
 const displayedGoods = (group, slot = activeRoomSlot()) => goods.filter(item =>
   item.group === group && (group === "room" ? activeRoom(slot).displayed.includes(item.id) : state.shop.displayed.includes(item.id)));
 const limit = (number, min, max) => Math.max(min, Math.min(number, max));
@@ -2827,9 +2829,9 @@ function renderShop() {
           button("redeem-good", balance >= item.price ? "交換する" : `あと ${item.price - balance} pt`, "primary shop-buy", "",
             `data-id="${item.id}" aria-label="${item.title}を交換する" ${balance < item.price ? "disabled" : ""}`);
         return `<article class="card shop-good">
-          <div class="shop-art">${hako ? `<i class="shop-hako" style="background-position:${-item.index * 88}px 0"></i>` : `<img src="${item.asset}" alt=""${item.group === "room" ? ` data-shop-color="${item.id}"` : ""}>`}</div>
+          <div class="shop-art">${item.koma ? hakoniwaMode.goodPic(item.part) : hako ? `<i class="shop-hako" style="background-position:${-item.index * 88}px 0"></i>` : `<img src="${item.asset}" alt=""${item.group === "room" ? ` data-shop-color="${item.id}"` : ""}>`}</div>
           <h2>${item.title}</h2>
-          ${owned ? `<p class="shop-owned">${equipped ? (item.group !== "outfit" ? "飾っています" : "着用中") : "交換済み"}</p>` :
+          ${owned ? `<p class="shop-owned">${equipped ? (item.koma ? hakoniwaMode.whereText(item.part) : item.group !== "outfit" ? "飾っています" : "着用中") : "交換済み"}</p>` :
             `<p class="reward-points">${icon("star")} ${item.price} pt</p>`}
           ${control}
         </article>`;
@@ -2852,6 +2854,7 @@ function changeGood(id, redeem) {
     state.shop.owned.push(id);
     byId("announcer").textContent = `${item.title}と交換しました。`;
   } else if (!owned && item.group !== "hako") return;
+  if (item.koma) { if (!redeem) hakoniwaMode.putGood(item.part); return; }      // 交換しただけでは飾らない。飾る場所は、箱庭でえらぶ
   if (item.group === "hako") { hakoniwaMode.toggleExtra(item.part, redeem || undefined); return; }
   if (item.group === "room") {
     const cur = activeRoom();
@@ -5256,7 +5259,16 @@ hakoniwaMode.init({
     price: part => goodById("hako-" + part)?.price ?? 0,
     owned: part => state.shop.owned.includes("hako-" + part),
     balance: () => pointBalance(),
-    buy(part) { changeGood("hako-" + part, true); save(); render(); return state.shop.owned.includes("hako-" + part); },
+    buy(part) { const id = "hako-" + part; changeGood(id, true); if (!save()) state.shop.owned = state.shop.owned.filter(x => x !== id); render(); return state.shop.owned.includes(id); },
+    // 増やしたお部屋。交換の記録は shop.owned に1行ずつ（番号つき）。同じ番号なら、何度押しても1回
+    rooms: () => hakoniwaRooms.owned(state.shop.owned),
+    buyRoom(type, uid) {
+      if (storageAvailable) { state = load(); syncRevision = state.watch?.stamp; }      // ほかの画面で使った分も数えなおす
+      const price = hakoniwaRooms.TYPES[type]?.price, entry = hakoniwaRooms.line(type, price, uid); if (hakoniwaRooms.owned([entry]).length !== 1) return "save";
+      if (state.shop.owned.includes(entry)) return "ok"; if (pointBalance() < price) return "short";
+      state.shop.owned.push(entry); if (!save()) { state.shop.owned = state.shop.owned.filter(x => x !== entry); return "save"; }
+      byId("announcer").textContent = `${hakoniwaRooms.TYPES[type].name}と交換しました。`; render(); return "ok";
+    },
     show(key) { const id = Object.keys(hakoniwaGoods).find(id => hakoniwaGoods[id] === key); if (!id) return; changeGood(id, false); save(); render(); },
   },
   config() {

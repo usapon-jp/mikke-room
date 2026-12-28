@@ -67,6 +67,8 @@ window.roomMigration = (() => {
   async function exportFile() {
     const data={format,version:1,local:{},media:[],omitted:[]};
     const exactProfile=profile(); if(exactProfile)data.profile=exactProfile;
+    // 箱庭の間取りの追加分と内装。別の欄に入れるので、前の版で読んでも、じゃまをしない
+    const rooms=globalThis.hakoniwaRooms; if(rooms&&localStorage.getItem(rooms.KEY)!==null)data.hakoniwaRooms=rooms.load(localStorage);
     let budget=max-1024*1024;
     for (const k of keys) {
       const raw=localStorage.getItem(k);
@@ -107,10 +109,13 @@ window.roomMigration = (() => {
       const blob=new File([content],text(m.name)||m.id,{type:m.type,lastModified:Number.isFinite(m.modified)?m.modified:0});
       additions[m.store].set(m.id,m.store==="tracks"?{id:m.id,name:blob.name,kind:m.meta?.kind==="video"?"video":"audio",album:text(m.meta?.album),blob}:blob);
     }
+    if(Object.hasOwn(d,"hakoniwaRooms")&&!obj(d.hakoniwaRooms))throw Error("箱庭のお部屋の形式が違います");
     const omitted=d.omitted.map(m=>text(m?.name)||"名前不明");
     const prev=Object.fromEntries(await Promise.all(Object.keys(config).map(async k=>[k,await rows(k)])));
     const prior=local.map(([k])=>[k,localStorage.getItem(k)]);
     if(d.profile)prior.push([profileKey,localStorage.getItem(profileKey)]);
+    const houses=globalThis.hakoniwaRooms;
+    if(houses&&d.hakoniwaRooms)prior.push([houses.KEY,localStorage.getItem(houses.KEY)]);
     const applied=[];
     try{
       for(const k of Object.keys(additions)) {
@@ -133,9 +138,15 @@ window.roomMigration = (() => {
           }
           source[field]=[...retained.values()];
         }
+        // 交換した箱庭のお部屋と小物は、どちらの端末の分も残す
+        if(houses&&obj(source.shop)&&Array.isArray(target.shop?.owned)) {
+          const keep=target.shop.owned.filter(x=>typeof x==="string"&&(houses.owned([x]).length||(x.startsWith("hako-")&&Object.hasOwn(houses.GOODS,x.slice(5)))));
+          source.shop.owned=[...new Set([...(Array.isArray(source.shop.owned)?source.shop.owned:[]),...keep])];
+        }
         if(unsentCatalog) source.clockCatalogDirty=true;
         localStorage.setItem(k,JSON.stringify({...target,...source}));
       }
+      if(houses&&d.hakoniwaRooms&&!houses.save(localStorage,houses.merge(houses.load(localStorage),d.hakoniwaRooms)))throw Error("箱庭のお部屋を保存できませんでした");
       if(d.profile)localStorage.setItem(profileKey,d.profile);
     }catch(e){
       const rolled=await Promise.allSettled(applied.map(k=>write(k,prev[k])));
