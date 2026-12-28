@@ -714,8 +714,11 @@ const restLabel = preset => `${preset.work}分${preset.rest ? ` ＋ 休憩 ${pre
 const lastFocus = () => state.records.filter(record => record.type === "focus" && !record.manualRecovered).at(-1);
 const timerLeft = (run, now) => run?.paused ?? ((run?.end ?? now) - now);
 // 集中の設定時間で計算。延長は別に数え、過去の記録は再計算しない。
-const focusPoints = span => activityPoints + Math.floor(span / (20 * minute));
-const focusBonus = extra => Math.floor(Math.max(0, extra) / (5 * minute));
+// 開始時に選んだ種類で確定する。記録画面で分類を修正しても獲得済みのポイントは変えない。
+const timeMultiplier = kind => kind === "study" ? 2 : 1;
+const focusPoints = (span, kind) => (activityPoints + Math.floor(span / (20 * minute))) * timeMultiplier(kind);
+const watchPoints = kind => activityPoints * timeMultiplier(kind);
+const focusBonus = (extra, kind) => Math.floor(Math.max(0, extra) / (5 * minute)) * timeMultiplier(kind);
 let timerTone;
 function unlockPomodoroSound() {
   try {
@@ -769,10 +772,10 @@ function syncNativeTimerNotice() {
 function finishFocus(now) {
   const run = state.presetRun;
   if (run?.phase !== "work" || timerLeft(run, now) > 0) return false;
-  const extra = Math.max(0, -timerLeft(run, now)), bonus = focusBonus(extra);
+  const extra = Math.max(0, -timerLeft(run, now)), bonus = focusBonus(extra, run.timeKind);
   if (run.preset.rest && !run.targetReached) pomodoroAlert(false, extra);
-  record({ id: run.id, type:"focus", name:run.preset.name, at:now,
-    duration:run.span + extra, planned:run.span, points:focusPoints(run.span) + bonus, bonus });
+  record({ id: run.id, type:"focus", timeKind:timeKind(run.timeKind), name:run.preset.name, at:now,
+    duration:run.span + extra, planned:run.span, points:focusPoints(run.span, run.timeKind) + bonus, bonus });
   if (run.preset.rest) {
     const span = run.preset.rest * minute;
     state.presetRun = { ...run, phase:"rest", end:now + span, span, paused:null };
@@ -982,7 +985,7 @@ function toggleRoutineDone(routine, dayDate) {
 function startPreset(preset, now) {
   if (!preset || isArchived(preset) || state.presetRun || state.stopwatch) return;
   const span = preset.work * minute;
-  state.presetRun = { id: uid(), preset: { ...preset }, phase: "work", span, end: now + span, paused: null };
+  state.presetRun = { id: uid(), timeKind: pickedKind(false), preset: { ...preset }, phase: "work", span, end: now + span, paused: null };
   if (preset.rest) unlockPomodoroSound();
   navigate("timer");
 }
@@ -1247,7 +1250,7 @@ function reconcile(now) {
     } else if (run.phase === "rest") {
       // Loop into the next focus; if a whole focus has gone by unseen, stop.
       const late = now - run.end, span = run.preset.work * minute;
-      state.presetRun = late < span ? { id:uid(), preset:run.preset, phase:"work", span, end:run.end + span, paused:null } : null;
+      state.presetRun = late < span ? { id:uid(), timeKind:run.timeKind, preset:run.preset, phase:"work", span, end:run.end + span, paused:null } : null;
       pomodoroAlert(true, late);
       changed = true;
     }
@@ -1297,6 +1300,7 @@ function reconcile(now) {
   return changed;
 }
 function navigate(destination) {
+  if (destination === "records" && page !== "records") chartDay = null;
   if (destination === "home" && page !== "home") revealRoomIntro();
   if (destination === "shop" && page !== "shop") shopReturn = page;
   if (destination !== "home") { decorating = false; roomSendPrompt = null; }
@@ -2026,6 +2030,68 @@ function renderHome() {
     ${decorating ? iconButton("flip-furniture", "左右反転", "flip", `id="flip-furniture" title="左右反転"${selectedFurniture ? "" : " hidden"}`) : ""}${playMode.sheet()}
     </section>`;
 }
+// タイマーとストップウォッチの分類。以前の記録は本人が選ぶまで未分類。
+const timeKinds = { study: "勉強", play: "遊び", game: "ゲーム", other: "その他", unset: "未分類" };
+const timeKind = value => Object.hasOwn(timeKinds, value) ? value : "unset";
+const timedEntry = entry => entry.type === "focus" || entry.type === "watch";
+const pickedKind = watch => state.settings[watch ? "watchKind" : "focusKind"] ?? "other";
+let chartDay = null;
+function timePicker(watch) {
+  const chosen = pickedKind(watch);
+  return `<div class="time-picker" role="group" aria-label="時間の種類">${Object.entries(timeKinds).filter(([k]) => k !== "unset").map(([k, label]) =>
+    button("time-kind", label, "time-chip", "", `data-id="${k}" data-kind="${k}" aria-pressed="${chosen === k}"`)).join("")}</div>`;
+}
+function timeOptions(value) {
+  return Object.entries(timeKinds).map(([k, label]) => `<option value="${k}"${timeKind(value) === k ? " selected" : ""}>${label}</option>`).join("");
+}
+function timeByDay() {
+  const days = new Map();
+  for (const entry of state.records) {
+    if (!timedEntry(entry) || !Number.isFinite(entry.duration) || entry.duration <= 0) continue;
+    const day = dateKey(entry.at), k = timeKind(entry.timeKind);
+    if (!days.has(day)) days.set(day, {});
+    const sums = days.get(day);
+    sums[k] = (sums[k] || 0) + entry.duration;
+  }
+  return days;
+}
+function timeAmount(ms) {
+  const seconds = Math.floor(ms / 1000), h = Math.floor(seconds / 3600), m = Math.floor(seconds / 60) % 60;
+  return (h ? h + "時間" : "") + (m ? m + "分" : "") + (seconds % 60 ? seconds % 60 + "秒" : "") || "0分";
+}
+function timeBars(sums = {}) {
+  const total = Object.values(sums).reduce((a, b) => a + b, 0);
+  const max = Math.max(1, ...Object.values(sums));
+  return `<div class="time-total"><strong>時間の内訳</strong><span>合計 <b>${timeAmount(total)}</b></span></div>
+    <div class="time-bars">${Object.entries(timeKinds).filter(([k]) => k !== "unset" || sums[k]).map(([k, label]) =>
+      `<div class="time-bar" data-kind="${k}"><span>${label}</span><i aria-hidden="true"><i style="width:${100 * (sums[k] || 0) / max}%"></i></i><b>${timeAmount(sums[k] || 0)}</b></div>`).join("")}</div>
+    <p class="time-note">${total ? "タイマーとストップウォッチの合計（記録日別）" : "この日の計測記録はまだありません"}${sums.unset ? "<br>下の「これまでの記録」で種類を選べます。" : ""}</p>`;
+}
+function timeChart(days = timeByDay()) {
+  const today = dateKey(Date.now()), day = chartDay || today;
+  const [year, month, date] = day.split("-").map(Number);
+  const name = month + "月" + date + "日（" + weekdays[(new Date(year, month - 1, date).getDay() + 6) % 7] + "）";
+  return `<section class="card time-chart" aria-label="日ごとの時間" aria-live="polite">
+    <div class="time-date">${iconButton("time-day", "前の日", "back", 'data-id="-1"')}
+    <h2>${day === today ? "今日 " : year !== new Date().getFullYear() ? year + "年" : ""}${name}</h2>
+    ${iconButton("time-day", "次の日", "back", `data-id="1" style="transform:scaleX(-1)" ${day === today ? "disabled" : ""}`)}</div>
+    ${timeBars(days.get(day))}
+    ${day === today ? "" : button("time-day", "今日にもどる", "plain", "", 'data-id="0"')}</section>`;
+}
+document.addEventListener("change", event => {
+  const select = event.target.closest("select[data-time-entry]");
+  if (!select) return;
+  const entry = state.records.find(r => r.id === select.dataset.timeEntry && timedEntry(r));
+  if (!entry) return;
+  const old = entry.timeKind;
+  entry.timeKind = timeKind(select.value);
+  if (!save()) { entry.timeKind = old; select.value = timeKind(old); return; }
+  select.dataset.kind = entry.timeKind;
+  chartDay = dateKey(entry.at) === dateKey(Date.now()) ? null : dateKey(entry.at);
+  document.querySelector(".time-chart").outerHTML = timeChart();
+  byId("announcer").textContent = timeKinds[entry.timeKind] + "で記録しました。";
+});
+
 function renderTimer() {
   const run = state.presetRun;
   const watch = state.stopwatch;
@@ -2042,7 +2108,7 @@ function renderTimer() {
       ? `<div class="session-next">${icon("moon")}<span>このあと休憩</span><small>${run.preset.rest}分</small></div>`
       : resting ? `<div class="session-next">${icon("timer")}<span>このあと集中</span><small>${run.preset.work}分</small></div>` : "";
     return `<section class="card session-view" aria-labelledby="session-title">
-      <header class="session-heading"><p class="session-status">${icon(resting ? "moon" : "timer")}${status}</p><h1 id="session-title">${title}</h1></header>
+      <header class="session-heading"><p class="session-status">${icon(resting ? "moon" : "timer")}${status} · ${timeKinds[timeKind((watch || run).timeKind)]}</p><h1 id="session-title">${title}</h1></header>
       <div class="session-clock">${dial("dial", "timer-value", label)}${running&&selectedCharacter()==="deer"?deerMotionMarkup("roll","鹿の子",true):""}</div>
       <div class="session-footer"><div class="actions">${controls}</div>${reached ? '<small id="focus-bonus" class="hint"></small>' : ""}${next}${resting ? "" : timerBgmStrip()}</div>
     </section>`;
@@ -2053,7 +2119,7 @@ function renderTimer() {
   const isWatch = timerMode === "watch";
   const title = isWatch ? "ストップウォッチ" : escape(selected.name);
   const picks = active.map((preset, at) =>
-    `<div class="row"><button type="button" class="picker item-main" data-action="pick-timer" data-id="${escape(preset.id)}" aria-pressed="${preset.id === timerMode}">${tile(preset.rest ? "moon" : "timer", preset.id === "five" ? "gold" : "")}<span><strong>${escape(preset.name)}</strong><small>${restLabel(preset)}・${focusPoints(preset.work * minute)} pt</small></span></button>
+    `<div class="row"><button type="button" class="picker item-main" data-action="pick-timer" data-id="${escape(preset.id)}" aria-pressed="${preset.id === timerMode}">${tile(preset.rest ? "moon" : "timer", preset.id === "five" ? "gold" : "")}<span><strong>${escape(preset.name)}</strong><small>${restLabel(preset)}・${focusPoints(preset.work * minute, pickedKind(false))} pt</small></span></button>
     ${presetSorting
       ? button("preset-up", "↑", "icon-button", "", `data-id="${escape(preset.id)}" aria-label="${escape(preset.name)}を上へ" ${at ? "" : "disabled"}`) +
         button("preset-down", "↓", "icon-button", "", `data-id="${escape(preset.id)}" aria-label="${escape(preset.name)}を下へ" ${at < active.length - 1 ? "" : "disabled"}`)
@@ -2063,9 +2129,11 @@ function renderTimer() {
   return banner("タイマー", "集中した時間を記録しよう") + `<div class="stack">
     ${watchEntry()}
     <section class="card clock-card"><h2>${title}</h2>${dial("dial", "timer-value", isWatch ? "計測" : "集中")}
+    ${timePicker(isWatch)}
+    ${pickedKind(isWatch) === "study" ? '<p class="hint" style="margin:0 0 8px">勉強はポイント2倍！</p>' : ""}
     <div class="actions">${button("start-timer", "スタート", "primary", "play", `data-id="${escape(timerMode)}"`)}</div>${timerBgmStrip()}</section>
     <section class="card"><div class="section-head"><h2>タイマーを選ぶ</h2>${button("preset-sort", presetSorting ? "✓" : "⇅", "icon-button preset-sort", "", `aria-label="${presetSorting ? "並べ替えを終わる" : "並べ替え"}" aria-pressed="${presetSorting}"`)}</div><div class="list">${picks}
-    <div class="row"><button type="button" class="picker item-main" data-action="pick-timer" data-id="watch" aria-pressed="${isWatch}">${tile("timer", "green")}<span><strong>ストップウォッチ</strong><small>5分以上の計測で＋${activityPoints} pt</small></span></button></div>
+    <div class="row"><button type="button" class="picker item-main" data-action="pick-timer" data-id="watch" aria-pressed="${isWatch}">${tile("timer", "green")}<span><strong>ストップウォッチ</strong><small>5分以上の計測で＋${watchPoints(pickedKind(true))} pt</small></span></button></div>
     </div><div class="timer-add-row">${iconButton("add-preset", "タイマーを追加", "plus", 'title="タイマーを追加"')}</div>${catalogBar("preset")}</section></div>`;
 }
 function timerBgmRunning() {
@@ -2652,7 +2720,7 @@ function dayItems(day) {
   }
   return items;
 }
-function renderCalendar() {
+function renderCalendar(days) {
   const now = new Date();
   const first = new Date(now.getFullYear(), now.getMonth() + calendarOffset, 1, 12);
   const year = first.getFullYear();
@@ -2669,9 +2737,10 @@ function renderCalendar() {
     const shown = marks.slice(0, 6);
     const kesa = globalThis.jukenMode?.dayMark(day) ?? "";
     const total = marks.length + items.routine.length + (kesa ? 1 : 0);
+    const timed = days.has(day);
     cells.push(`<button type="button" class="calendar-cell${day === today ? " today" : ""}${total ? " has-stamps" : ""}" data-action="calendar-day" data-id="${day}"
-      aria-label="${month + 1}月${date}日 ${total ? `できたこと${marks.length}つ${kesa ? "、けさの40分" : ""}` : "記録なし"}">
-      <span class="calendar-date">${date}</span>
+      aria-label="${month + 1}月${date}日 ${total ? `できたこと${marks.length}つ${kesa ? "、けさの40分" : ""}` : timed ? "" : "記録なし"}${timed ? " 計測あり" : ""}">
+      <span class="calendar-date">${date}${timed ? '<span aria-hidden="true" style="color:var(--mark)"> •</span>' : ""}</span>
       <span class="calendar-stamps" aria-hidden="true">${kesa}${shown.map(kind => `<img src="assets/stamp-${kind}.png" alt="">`).join("")}${marks.length > shown.length ? `<small>+${marks.length - shown.length}</small>` : ""}</span>
     </button>`);
   }
@@ -2686,28 +2755,34 @@ function renderCalendar() {
   </section>`;
 }
 function calendarDayDetail(day) {
+  const sums = timeByDay().get(day);
   const [year, month, date] = day.split("-").map(Number);
   const items = dayItems(day);
   const editor = byId("editor");
   const groups = [["habit", "習慣"], ["todo", "ToDo"], ["wish", "やりたいこと"]].filter(([kind]) => items[kind].length);
   editor.innerHTML = `<h2 id="editor-title">${month}月${date}日（${weekdays[(new Date(year, month - 1, date).getDay() + 6) % 7]}）にできたこと</h2>
+    ${sums ? timeBars(sums) : ""}
     ${globalThis.jukenMode?.dayDetail(day) ?? ""}
     ${groups.length || items.routine.length ? `${groups.map(([kind, label]) => `<h3 class="once-heading">${kindStampImage(kind)} ${label}</h3>
       <div class="list">${items[kind].map(name => `<div class="row"><span>${escape(name)}</span>
         ${button("remove-day-stamp", "外す", "plain stamp-kind-button", "", `data-id="${escape(stepStampKey(name))}" data-index="${day}" aria-label="${escape(name)}のスタンプを外す"`)}</div>`).join("")}</div>`).join("")}
       ${items.routine.length ? `<h3 class="once-heading">${icon("routine")} ルーティン</h3><div class="list">${items.routine.map(name => `<div class="row"><span>${escape(name)}</span></div>`).join("")}</div>` : ""}`
-      : globalThis.jukenMode?.dayDetail(day) ? "" : '<p class="empty">この日の記録はありません。</p>'}
+      : sums || globalThis.jukenMode?.dayDetail(day) ? "" : '<p class="empty">この日の記録はありません。</p>'}
     <div class="actions">${button("close-editor", "閉じる", "primary")}</div>`;
   if (!editor.open) editor.showModal();
 }
+function localDateInput(at) {
+  return dateKey(at).split("-").map(part => part.padStart(2, "0")).join("-");
+}
 function manualRecordEditor() {
   if (!usaponRoom.active() || page !== "records") return;
-  const today=dateKey(Date.now()), editor=byId("editor");
+  const today=localDateInput(Date.now()), editor=byId("editor");
   editor.innerHTML=`<h2 id="editor-title">記録を追加</h2>
     <form data-form="manual-record">
       <label>日付<input name="record-day" type="date" required max="${today}" value="${today}"></label>
       <label>時間（分）<input name="record-minutes" type="number" inputmode="numeric" min="1" max="1440" step="1" required placeholder="例：20"></label>
-      <label>種類<select name="record-kind"><option value="focus">集中（タイマー）</option><option value="watch">計測（ストップウォッチ）</option></select></label>
+      <label>時間の種類<select name="time-kind">${timeOptions("other")}</select></label>
+      <label>計測方法<select name="record-kind"><option value="focus">集中（タイマー）</option><option value="watch">計測（ストップウォッチ）</option></select></label>
       <label>名前（任意）<input name="record-name" maxlength="60" placeholder="例：算数、朝のルーティン"></label>
       <p class="hint">手入力は時間の記録だけ。ポイントは付きません。</p>
       <p class="hint" data-manual-error role="alert" hidden></p>
@@ -2719,17 +2794,17 @@ function saveManualRecord(form, data) {
   if (!usaponRoom.active() || page !== "records" || !form.isConnected || !byId("editor").open) return;
   const error = message => { const field=form.querySelector("[data-manual-error]"); field.textContent=message; field.hidden=false; };
   const day=String(data.get("record-day")||""), raw=String(data.get("record-minutes")||"");
-  const kind=String(data.get("record-kind")||""), today=dateKey(Date.now());
+  const kind=String(data.get("record-kind")||""), today=localDateInput(Date.now());
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)||day<"2000-01-01"||day>today) return error("今日までの日付を選んでね。");
   const at=new Date(day+"T12:00:00").getTime();
-  if(!Number.isFinite(at)||dateKey(at)!==day) return error("日付を確認してね。");
+  if(!Number.isFinite(at)||localDateInput(at)!==day) return error("日付を確認してね。");
   const minutes=Number(raw);
   if(!/^[0-9]{1,4}$/.test(raw)||!Number.isInteger(minutes)||minutes<1||minutes>1440) return error("1分から1,440分まで、分だけ入れてね。");
   if(!["focus","watch"].includes(kind))return error("記録の種類を選び直してね。");
   const name=String(data.get("record-name")||"").trim().slice(0,60)||(kind==="focus"?"集中":"計測");
   const previous=state.records, entryId=uid();
   state.records=previous.slice();
-  record({id:entryId,type:kind,name,at:day===today?Date.now():at,duration:minutes*minute,manualRecovered:true,points:0});
+  record({id:entryId,type:kind,timeKind:timeKind(data.get("time-kind")),name,at:day===today?Date.now():at,duration:minutes*minute,manualRecovered:true,points:0});
   if(!save()){state.records=previous;return error("まだ保存できていません。端末の空き容量や、別タブで開いていないか確かめてね。");}
   byId("editor").close();
   render();
@@ -2745,12 +2820,13 @@ function removeManualRecord(id) {
   byId("announcer").textContent="手入力の記録を削除しました。";
 }
 function renderRecords() {
+  const days = timeByDay();
   const focus = state.records.filter(item => item.type === "focus");
   const totalMinutes = Math.floor(focus.reduce((sum, item) => sum + item.duration, 0) / minute);
   const date = dateKey(Date.now());
   const todayMinutes = Math.floor(focus.filter(item => dateKey(item.at) === date).reduce((sum, item) => sum + item.duration, 0) / minute);
   const entries = state.records.slice().sort((a, b) => b.at - a.at);
-  return banner("記録", "ミッケと過ごした時間", asleep() ? "sleepy" : "") + `<div class="stack">${state.settings.jukenMode && globalThis.jukenMode ? "" : sleepCards()}
+  return banner("記録", "ミッケと過ごした時間", asleep() ? "sleepy" : "") + `<div class="stack">${timeChart(days)}${state.settings.jukenMode && globalThis.jukenMode ? "" : sleepCards()}
     <section class="card numbers">
       <div><small>集めたポイント</small><strong>${pointTotal()} <small>pt</small></strong></div>
       <div><small>今日の集中</small><strong>${todayMinutes} <small>分</small></strong></div>
@@ -2759,7 +2835,7 @@ function renderRecords() {
     </section>
     ${usaponRoom.active() ? `<div class="actions manual-record-actions">${button("manual-record-open","＋ 手動で記録を追加","secondary")}</div>` : ""}
     ${renderStamps()}
-    ${renderCalendar()}
+    ${renderCalendar(days)}
     <section class="card"><div class="section-head"><h2>これまでの記録</h2></div>
       ${entries.length ? `<div class="list">${entries.map(entry => {
         const type = types[entry.type];
@@ -2769,7 +2845,7 @@ function renderRecords() {
           : entry.duration != null ? (entry.type === "focus" && entry.duration % minute === 0 ? ` · ${entry.duration / minute}分` : ` · ${clock(entry.duration, true)}`)
           : entry.manual ? " · できたをチェック" : entry.steps ? ` · ${entry.steps}ステップ完了` : "";
         return `<div class="row"><div class="item-main">${tile(type.icon, type.style)}
-        <div><strong>${escape(entry.name)}</strong><small>${dateLabel(entry.at)} · ${type.label}${detail}${over >= 1000 ? `（${routineDurationLabel(over)}超過）` : ""}${entry.manualRecovered ? " · 手入力" : ""}</small>${routineRecordDetails(entry)}</div></div>
+        <div><strong>${escape(entry.name)}</strong><small>${dateLabel(entry.at)} · ${type.label}${detail}${over >= 1000 ? `（${routineDurationLabel(over)}超過）` : ""}${entry.manualRecovered ? " · 手入力" : ""}</small>${timedEntry(entry) ? `<select class="time-edit" aria-label="${escape(entry.name)}の種類" data-kind="${timeKind(entry.timeKind)}" data-time-entry="${escape(entry.id)}">${timeOptions(entry.timeKind)}</select>` : ""}${routineRecordDetails(entry)}</div></div>
         ${entry.manualRecovered && usaponRoom.active() ? button("manual-record-remove","削除","plain","",`data-id="${escape(entry.id)}" aria-label="${escape(entry.name)}の手入力を削除"`) : entry.points ? `<span class="reward-points">${icon("star")} ＋${entry.points} pt</span>` : ""}</div>`;
       }).join("")}</div>` : '<p class="empty">まだ記録はありません。タイマーやおやすみを使うと、ここに残ります。</p>'}
     </section>
@@ -2890,8 +2966,8 @@ function updateClocks(now) {
     const value = overtime ? `+${clock(-remaining, true)}` : clock(up ? watchTime(watch, now) : remaining, up);
     const bonus = byId("focus-bonus");
     if (bonus) {
-      const points = focusBonus(-remaining);
-      const message = points ? `延長ボーナス ＋${points} pt` : "延長5分ごとに ＋1 pt";
+      const points = focusBonus(-remaining, run.timeKind);
+      const message = points ? `延長ボーナス ＋${points} pt` : `延長5分ごとに ＋${timeMultiplier(run.timeKind)} pt`;
       if (bonus.textContent !== message) bonus.textContent = message;
     }
     if (timer.textContent !== value) timer.textContent = value;
@@ -3373,7 +3449,7 @@ function toggleTimer(now) {
 }
 const guideSteps = [
   ["home", "おへや", '#nav [data-page="home"]', "つつくと、にっこり跳ねます。部屋は時間帯で明るさが変わります。"],
-  ["timer", "タイマー", '#nav [data-page="timer"]', `「5分だけ」を選んでスタート。完了で1ポイント。設定時間が20分長くなるごとに＋1ポイント。延長は5分ごとにさらに1ポイント！`],
+  ["timer", "タイマー", '#nav [data-page="timer"]', `「5分だけ」を選んでスタート。完了で1ポイント、設定20分ごとに＋1、延長5分ごとに＋1。「勉強」はすべて2倍！`],
   ["routine", "ルーティン", '#nav [data-page="routine"]', "行動を順番に登録できます。動画を1本登録すると、設定時刻のお知らせから動画を見て始められます。"],
   ["play", "あそぶ", '#nav :is([data-page="play"], [data-page="juken"])', "もようがえ・おかいもの・ミニゲームは、ここから。お部屋の左下の「もようがえ」からも、家具を並べられます。"],
   ["moon", "おやすみ", '#nav [data-page="records"]', "記録のページの一番上の「おやすみ」「おはよう」で、時刻を記録できます。その下で、寝る時間と起きる時間の目標も決められます。"],
@@ -4456,6 +4532,14 @@ document.addEventListener("click", event => {
     commitAndRender();
     return;
   }
+  if (action === "time-day") {
+    const [y, m, d] = (chartDay || dateKey(Date.now())).split("-").map(Number);
+    const next = new Date(y, m - 1, d + Number(id), 12);
+    chartDay = id === "0" || dateKey(next) === dateKey(Date.now()) ? null : dateKey(next);
+    target.closest(".time-chart").outerHTML = timeChart();
+    document.querySelector('.time-date button[data-id="' + (chartDay ? id : "-1") + '"]')?.focus({ preventScroll:true });
+    return;
+  }
   if (action === "calendar-day") {
     calendarDayDetail(id);
     return;
@@ -4639,9 +4723,14 @@ document.addEventListener("click", event => {
       greeting = greeting === "きてくれて、うれしいな！" ? "きょうは、なにから始めよう？" : "きてくれて、うれしいな！";
       roomMessageUntil = now + roomTextDuration;
       break;
+    case "time-kind":
+      if (!state.stopwatch && !state.presetRun && timeKind(id) !== "unset") {
+        state.settings[timerMode === "watch" ? "watchKind" : "focusKind"] = id;
+      }
+      break;
     case "pick-timer": if (id === "watch" || activePresets().some(p => p.id === id)) timerMode = id; break;
     case "start-timer":
-      if (id === "watch" && !state.presetRun && !state.stopwatch) state.stopwatch = { id: uid(), since: now, elapsed: 0 };
+      if (id === "watch" && !state.presetRun && !state.stopwatch) state.stopwatch = { id: uid(), timeKind: pickedKind(true), since: now, elapsed: 0 };
       else if (id !== "watch") startPreset(activePresets().find(preset => preset.id === id), now);
       syncSessionBgm({ retry: true });
       break;
@@ -4658,12 +4747,12 @@ document.addEventListener("click", event => {
       if (!watch) break;
       const duration = watchTime(watch, now);
       if (duration >= 1000) record({
-        id: watch.id, type: "watch", name: "ストップウォッチ", at: now, duration,
-        ...(duration >= watchRewardMinimum ? { points: activityPoints } : {}),
+        id: watch.id, type: "watch", timeKind: timeKind(watch.timeKind), name: "ストップウォッチ", at: now, duration,
+        ...(duration >= watchRewardMinimum ? { points: watchPoints(watch.timeKind) } : {}),
       });
       state.stopwatch = null;
       syncSessionBgm();
-      byId("announcer").textContent = duration >= watchRewardMinimum ? `計測を記録しました。＋${activityPoints}ポイント！` : duration >= 1000 ? "計測を記録しました。" : "計測は1秒未満でした。";
+      byId("announcer").textContent = duration >= watchRewardMinimum ? `計測を記録しました。＋${watchPoints(watch.timeKind)}ポイント！` : duration >= 1000 ? "計測を記録しました。" : "計測は1秒未満でした。";
       break;
     }
     case "start-routine": {

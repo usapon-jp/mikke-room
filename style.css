@@ -1951,3 +1951,27 @@ legend { font-size: 12px; font-weight: 500; }
 .switch-row input[role="switch"]:checked::before { transform: translateX(22px); }
 .switch-row input[role="switch"]:focus-visible { outline: 3px solid #a9c9ba; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .switch-row input[role="switch"], .switch-row input[role="switch"]::before { transition: none; } }
+
+/* 計測の種類と、記録の時間グラフ */
+[data-kind="study"] { --time-color: #70af97; }
+[data-kind="play"] { --time-color: #e6a54b; }
+[data-kind="game"] { --time-color: #aa91d2; }
+[data-kind="other"] { --time-color: #85aacb; }
+[data-kind="unset"] { --time-color: #b5aba1; }
+.time-picker { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; margin:8px 0; }
+.time-chip { display:flex; align-items:center; justify-content:center; gap:4px; border:1px solid var(--line); background:var(--paper); color:var(--ink); border-radius:14px; font-size:13px; padding:0; font-weight:600; }
+.time-chip::before { content:""; width:9px; height:9px; border-radius:50%; background:var(--time-color); }
+.time-chip[aria-pressed=true] { background:var(--tint); background:color-mix(in srgb, var(--time-color) 18%, var(--paper)); border:2px solid var(--time-color); }
+.time-chip[aria-pressed=true]::before { content:"✓"; background:none; width:auto; height:auto; font-weight:bold; }
+.time-chart { text-align:center; }
+.time-date, .time-total { display:flex; align-items:center; justify-content:space-between; }
+.time-date h2 { margin:0; font-size:16px; }
+.time-total { margin:10px 0 6px; font-size:14px; }
+.time-total b { font-size:16px; }
+.time-bars { display:grid; grid-template-columns:3.4em minmax(18px,1fr) auto; column-gap:9px; grid-auto-rows:minmax(32px,auto); align-items:center; text-align:left; font-size:13px; }
+.time-bar { display:contents; }
+.time-bar b { text-align:right; min-width:6.8em; font-variant-numeric:tabular-nums; }
+.time-bar i { display:block; height:13px; border-radius:10px; background:var(--wash); }
+.time-bar i i { background:var(--time-color); }
+.time-note { margin:7px 0 0; color:var(--sub); font-size:11px; text-align:left; }
+select.time-edit { display:block; margin-top:4px; width:auto; max-width:100%; min-height:36px; padding:4px 8px; border-radius:12px; border:1px solid var(--line); border-left:5px solid var(--time-color); font-size:13px; background-color:var(--paper); color:var(--ink); }
