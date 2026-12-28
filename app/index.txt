@@ -33,10 +33,10 @@
   <script src="room-native.js?v=room-backdrop-1" defer></script>
   <script src="room-watch-export.js?v=1" defer></script>
   <script src="hakoniwa-rooms.js?v=web-1" defer></script>
-  <script src="hakoniwa-mode.js?v=web-16" defer></script>
+  <script src="hakoniwa-mode.js?v=size-1" defer></script>
   <script src="play-mode.js?v=6" defer></script>
   <script src="own.js?v=1" defer></script>
-  <script src="app.js?v=time-kind-2" defer></script>
+  <script src="app.js?v=size-1" defer></script>
   <script type="module" src="chibi-bridge.mjs?v=chibi2"></script>
 </head>
 <body>

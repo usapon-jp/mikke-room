@@ -235,6 +235,10 @@ const defaultRoomData = () => ({
   flipped: {},
   mascotPlace: null,
 });
+function roomSize(value, hako = false) {
+  if (!Number.isFinite(value) || value <= 0) return 1;
+  return Math.max(hako ? .6 : .4, Math.min(hako ? 1.6 : 2.5, value));
+}
 function normalizeRoomData(raw) {
   const base = defaultRoomData();
   if (!raw || typeof raw !== "object") return base;
@@ -246,6 +250,8 @@ function normalizeRoomData(raw) {
     displayed: Array.isArray(raw.displayed) ? raw.displayed.filter(id => goodById(id)?.group === "room") : [],
     positions: raw.positions && typeof raw.positions === "object" ? { ...raw.positions } : {},
     flipped: raw.flipped && typeof raw.flipped === "object" ? { ...raw.flipped } : {},
+    flatSize: roomSize(raw.flatSize ?? raw.mascotPlace?.s),
+    hakoSize: roomSize(raw.hakoSize, true),
     mascotPlace: raw.mascotPlace && typeof raw.mascotPlace === "object" ? { ...raw.mascotPlace } : null,
   };
 }
@@ -1380,8 +1386,8 @@ function applyRoomView() {
   } else {
     setLayerPosition(mascot, mascotPlace() || mikkePosition);
   }
-  // 指で決めた大きさ（座っているときは元の大きさ）
-  mascot.style.width = mascotPlace()?.s && !mascot.classList.contains("is-seated") ? `${31 * mascotPlace().s}%` : "";
+  const size = roomSize(activeRoom().flatSize ?? mascotPlace()?.s);
+  mascot.style.width = size === 1 ? "" : `${31 * size}%`;
   const table = room.querySelector(".room-table");
   if (table) table.style.setProperty("--table-wall-limit", `${tableWallLimit(table)}%`);
   for (const element of room.querySelectorAll("[data-furniture].room-decoration")) {
@@ -1662,7 +1668,7 @@ document.addEventListener("pointerdown", event => {
   if (!mascotDrag) {
     if (!mascot || decorating || hakoniwaMode.active() || mascot.classList.contains("is-seated") || document.querySelector(".k-member.is-dragging")) return;
     const place = mascotPlace() || mikkePosition;
-    mascotDrag = { el: mascot, pts: new Map(), moved: false, rect: mascot.parentElement.getBoundingClientRect(), x: place.x, y: place.y, s: place.s || 1 };
+    mascotDrag = { el: mascot, pts: new Map(), moved: false, rect: mascot.parentElement.getBoundingClientRect(), x: place.x, y: place.y, s: roomSize(activeRoom().flatSize ?? place.s) };
   } else if (mascotDrag.pts.size >= 2) return;
   mascotDrag.pts.set(event.pointerId, { x: event.clientX, y: event.clientY });
   if (mascotDrag.pts.size === 1) mascotDrag.p0 = { x: event.clientX, y: event.clientY };
@@ -1709,6 +1715,7 @@ function endMascotPointer(event) {
   ignoreGreetUntil = Date.now() + 400;
   const placed = { x: drag.nx ?? drag.x, y: drag.ny ?? drag.y, s: drag.s };
   activeRoom().mascotPlace = placed;
+  activeRoom().flatSize = placed.s;
   Object.assign(mikkePosition, { x: placed.x, y: placed.y });
   save();
   placeBubble();
@@ -3521,6 +3528,8 @@ function captureSettingsDraft() {
     roomName: data.has("room-name") ? String(data.get("room-name")) : activeRoom().room,
     roomTheme: data.has("room-theme") ? String(data.get("room-theme")) : roomTheme(),
     roomThemeExplicit: themeEl?.dataset.explicit === "true",
+    flatSize: Number(data.get("flat-size")) / 100,
+    hakoSize: Number(data.get("hako-size")) / 100,
     roomAccent: data.has("room-accent") ? String(data.get("room-accent")) : roomAccentChoice(),
     characterCount: data.get("character-count") === "2" ? "2" : "1",
     character: data.has("character") ? String(data.get("character")) : state.settings.mainCharacter,
@@ -4130,6 +4139,10 @@ async function copyMyPrompt(btn) {
 }
 document.addEventListener("input", event => {
   const field = event.target;
+  if (field.name === "flat-size" || field.name === "hako-size") {
+    field.closest("label").querySelector("output").textContent = field.value + "%";
+    return;
+  }
   if (field.name === "my-scale" && myDraft) {
     myDraft.item.scale = myCharacter.clampScale(field.value);
     const label = field.form?.querySelector("[data-my-scale-val]");
@@ -4295,6 +4308,11 @@ function watchFields(draft) {
       ? "タイマーとルーティンのページに「時計に入れる」、マイキャラの横に「時計へ」が出ます。"
       : "時計とつなぐには、AndroidのChromeでこのページを開いてね。"}</p>`;
 }
+function roomSizeField(name, title, size, min, max) {
+  const percent = Math.round(size * 100);
+  return `<label class="my-scale-label"><span>${title}<output>${percent}%</output></span>
+    <input type="range" name="${name}" min="${min}" max="${max}" step="1" value="${percent}" aria-label="${title}のキャラの大きさ"></label>`;
+}
 function nameSettings(step = "settings") {
   const editor = byId("editor");
   editor.classList.remove("walkthrough");
@@ -4336,6 +4354,11 @@ function nameSettings(step = "settings") {
         `<option value="${id}" ${themeVal === id ? "selected" : ""}>${label}</option>`).join("")}</select></label>
       <label>小物の色<select name="room-accent">${Object.entries(roomAccentChoices).map(([id, label]) =>
         `<option value="${id}" ${accentVal === id ? "selected" : ""}>${label}</option>`).join("")}</select></label>
+      <fieldset><legend>キャラの大きさ</legend>
+        ${roomSizeField("flat-size", "いつものお部屋", roomSize(draft?.flatSize ?? editRoom.flatSize ?? editRoom.mascotPlace?.s), 40, 250)}
+        ${roomSizeField("hako-size", "箱庭", roomSize(draft?.hakoSize ?? editRoom.hakoSize, true), 60, 160)}
+        ${button("reset-room-size", "両方とも100%に戻す", "plain")}
+      </fieldset>
       ${characterFields(draft)}
       ${state.settings.daikonUnlocked && state.settings.deerUnlocked && state.settings.mocchanUnlocked && jukenUnlocked() && state.settings.valentineUnlocked && state.settings.easterUnlocked && (!globalThis.usaponOwn || state.settings.ohagiPhone) ? "" : '<details class="routine-option"><summary>ひみつの合言葉</summary><label>合言葉<input name="character-code" maxlength="24" autocomplete="off" spellcheck="false"></label></details>'}
       ${jukenUnlocked() ? `<label class="inline-check"><input type="checkbox" name="juken-mode" ${jukenVal ? "checked" : ""}>受験生モード（朝の40分とワークの予定）</label>` : ""}
@@ -4583,8 +4606,16 @@ document.addEventListener("click", event => {
     handleBgmAction(action, id, index);
     return;
   }
+  if (action === "reset-room-size") {
+    for (const field of target.closest("fieldset").querySelectorAll('input[type="range"]')) {
+      field.value = "100";
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    return;
+  }
   if (action === "reset-mascot-place") {
     activeRoom().mascotPlace = null;
+    activeRoom().flatSize = 1;
     byId("editor").close();
     commitAndRender();
     return;
@@ -4947,6 +4978,9 @@ document.addEventListener("submit", async event => {
     } else {
       const editSlot = form.dataset.roomSlot === "deer" ? "deer" : "koron";
       const editRoom = activeRoom(editSlot);
+      editRoom.flatSize = roomSize(Number(data.get("flat-size")) / 100);
+      if (editRoom.mascotPlace) editRoom.mascotPlace.s = editRoom.flatSize;
+      editRoom.hakoSize = roomSize(Number(data.get("hako-size")) / 100, true);
       editRoom.room = data.get("room-name").trim();
       editRoom.layers = data.getAll("room-layer");
       const theme = form.elements["room-theme"];
@@ -5369,6 +5403,7 @@ hakoniwaMode.init({
     const stored = goods.filter(item => item.group === "room" && hakoniwaGoods[item.id] && state.shop.owned.includes(item.id) && !shown.includes(item));
     return {
       page, home: page === "home" && !decorating, slot: activeRoomSlot(), who: selectedCharacter(), koron: mochi && !dressed, dressed, color: "white",
+      actorSize: roomSize(activeRoom().hakoSize, true),
       wall: roomTheme(), light: roomLight(Date.now()), items, insets: { top: 84, bottom: 76 },
       missing: shown.filter(item => !hakoniwaGoods[item.id]).map(item => item.title),
       goods: [...roomLayers.filter(layer => activeRoom().layers.includes(layer.id)), ...shown].map(item => ({ key: hakoniwaGoods[item.id] ?? item.id, title: item.title, asset: item.asset })).concat(stored.map(item => ({ key: hakoniwaGoods[item.id], title: item.title, asset: item.asset, stored: true }))),
