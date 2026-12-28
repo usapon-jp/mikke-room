@@ -49,7 +49,18 @@ window.hakoniwaMode = (() => {
   const bg = el("div", "hk-bg"), canvasBox = el("div", "hk-view"), ui = el("div", "hk-ui"), toast = el("div", "hk-toast"); toast.setAttribute("role", "status");
   let canvas = null, front = null;                                                // front: 絵の子より手前の物を写す1枚
   const active = () => phase !== "flat" && phase !== "loading";
-  const config = () => { const c = host?.config() ?? { home: false }; if (!c.koron && engine?.guest && window.hakoniwaGuest?.is(c.who)) c.guest = true; c.solid = c.koron || c.guest; return c; };      // guest: このアプリだけに足した、ころん以外の3Dの子
+  // 自分用0.3.50の is() は呼ぶたびにだいこんの姿勢を初期化する。
+  // 同じ子を表示中は判定を再利用し、改名・切り替え・エンジン再生成時だけ更新する。
+  let guestCheck;
+  function isRoomGuest(id) {
+    const api = window.hakoniwaGuest;
+    if (!api) return false;
+    const name = typeof myCharacterById === "function" ? myCharacterById(id)?.name : undefined;
+    if (guestCheck?.api !== api || guestCheck.who !== id || guestCheck.name !== name || guestCheck.engine !== engine)
+      guestCheck = { api, who: id, name, engine, result: api.is(id) };
+    return guestCheck.result;
+  }
+  const config = () => { const c = host?.config() ?? { home: false }; if (!c.koron && engine?.guest && isRoomGuest(c.who)) c.guest = true; c.solid = c.koron || c.guest; return c; };      // guest: このアプリだけに足した、ころん以外の3Dの子
   const actorOf = c => c.koron ? "koron" : c.guest ? "guest" : "picture";
   const color = () => prefs.color || config().color || "white";
 
@@ -267,13 +278,13 @@ window.hakoniwaMode = (() => {
     write({ trying: true }); newCanvas(); const mine = canvas;
     const base = new URL("hakoniwa/", document.baseURI);
     const load = host.load ?? (async name => { const r = await fetch(new URL(/^(kitchen|genkan)[._]/.test(name) ? name + "?v=rooms-1" : name, base)); if (!r.ok) throw Error(name); return r.blob(); });
-    const work = (host.engine ? host.engine() : import(new URL("hakoniwa.mjs?v=22", base).href)).then(m => m.createEngine({ canvas: mine, front, load, reduced: reduced(), skin: window.hakoniwaGuest?.load ?? null, onFrame: apply, onLost: lost, onPoke: () => host.poke?.(), onTap: id => { if (phase !== "in") return; if (id === "door" || id === "home") travel("genkan"); else if (id === "exit") travel("soto"); else if (id === "in") travel("room"); else if (id.startsWith("enter:")) { write({ at: id.slice(6) }); house = false; drawUi(); } else if (id === "rod") openPond(); else if (id === "full") say("そこには置けないので、もとの場所にもどしたよ。"); }, onPick: id => { if (id === picked) return; picked = id; redraw(); }, onLift: id => { if (arranging() && picked !== id) { picked = id; redraw(); } if (!prefs.moved) write({ moved: true }); toast.classList.remove("is-on"); navigator.vibrate?.(12); }, onSwipe: d => { if (decorating()) return; const to = beside(d); if (to) travel(to); else engine?.nudge(-d); }, onWide: () => { if (!decorating()) setHouse(true); }, onHouse: g => { if (trial) { trial.cell = g[trial.id] ?? trial.cell; return; } const cells = Object.fromEntries(Object.entries(g).filter(([k]) => !RM.BASE.includes(k))); if (Object.keys(cells).length) saveBook(b => { Object.assign(b.cells, cells); }); write({ grid: Object.fromEntries(RM.BASE.map(k => [k, g[k]])), puzzled: true }); }, onPlace: (spots, id) => { if (id) { changeInside(id, { place: spots }); return; } write({ place: { ...prefs.place, [slot()]: spots } }); } }));
+    const work = (host.engine ? host.engine() : import(new URL("hakoniwa.mjs?v=23", base).href)).then(m => m.createEngine({ canvas: mine, front, load, reduced: reduced(), skin: window.hakoniwaGuest?.load ?? null, onFrame: apply, onLost: lost, onPoke: () => host.poke?.(), onTap: id => { if (phase !== "in") return; if (id === "door" || id === "home") travel("genkan"); else if (id === "exit") travel("soto"); else if (id === "in") travel("room"); else if (id.startsWith("enter:")) { write({ at: id.slice(6) }); house = false; drawUi(); } else if (id === "rod") openPond(); else if (id === "full") say("そこには置けないので、もとの場所にもどしたよ。"); }, onPick: id => { if (id === picked) return; picked = id; redraw(); }, onLift: id => { if (arranging() && picked !== id) { picked = id; redraw(); } if (!prefs.moved) write({ moved: true }); toast.classList.remove("is-on"); navigator.vibrate?.(12); }, onSwipe: d => { if (decorating()) return; const to = beside(d); if (to) travel(to); else engine?.nudge(-d); }, onWide: () => { if (!decorating()) setHouse(true); }, onHouse: g => { if (trial) { trial.cell = g[trial.id] ?? trial.cell; return; } const cells = Object.fromEntries(Object.entries(g).filter(([k]) => !RM.BASE.includes(k))); if (Object.keys(cells).length) saveBook(b => { Object.assign(b.cells, cells); }); write({ grid: Object.fromEntries(RM.BASE.map(k => [k, g[k]])), puzzled: true }); }, onPlace: (spots, id) => { if (id) { changeInside(id, { place: spots }); return; } write({ place: { ...prefs.place, [slot()]: spots } }); } }));
     let timer; const late = new Promise((_, no) => { timer = setTimeout(() => no(Error("時間切れ")), LOAD_MS); });
     making = Promise.race([work, late]).then(async e => { decorSent = JSON.stringify(decorNow()); await e.setDecor(decorNow()); { const g = gridNow(); e.setRooms?.(roomsPlaced().map(q => ({ id: q.id, type: q.type, ...g[q.id] }))); e.setGrid(g); } if (!rowNow().includes(prefs.at)) write({ at: "room" }); if (prefs.at !== "room") try { await e.travel(prefs.at, true); } catch { write({ at: "room" }); } return e; }).then(e => { clearTimeout(timer); making = null; engine = e; sendRooms(); feed(); e.ready(); write({ trying: false }); return e; },
       err => { clearTimeout(timer); making = null; write({ trying: false }); work.then(e => e.dispose(), () => {}); throw err; });
     return making;
   }
-  function drop() { house = false; trial = null; tags.remove(); clearTimeout(keepTimer); keepTimer = 0; engine?.dispose(); engine = null; last = null; decorSent = ""; canvasBox.replaceChildren(); canvas = null; front?.remove(); front = null; }
+  function drop() { house = false; trial = null; tags.remove(); clearTimeout(keepTimer); keepTimer = 0; engine?.dispose(); engine = null; guestCheck = null; last = null; decorSent = ""; canvasBox.replaceChildren(); canvas = null; front?.remove(); front = null; }
   function lost() {
     if (document.hidden || !room) { lostWhileHidden = true; drop(); return; }      // 裏にいるあいだに消えた分は、戻ったときに作り直す
     fail("箱庭が止まったので、今のお部屋に戻ったよ。");
@@ -315,10 +326,17 @@ window.hakoniwaMode = (() => {
   function clean() {
     if (!room) return; room.classList.remove("hk-on"); const art = room.querySelector(".room-art"), m = mascot();
     if (art) for (const p of ["opacity", "scale", "translate", "visibility", "clipPath"]) art.style[p] = "";
-    if (m) { for (const p of ["translate", "scale", "rotate", "visibility", "filter", "pointerEvents", "transformOrigin"]) m.style[p] = ""; if (art && m.parentElement !== art) { const t = art.querySelector(".room-decoration"); t ? t.before(m) : art.append(m); } }
+    if (m) { lean(m, null); for (const p of ["translate", "scale", "rotate", "visibility", "filter", "pointerEvents", "transformOrigin"]) m.style[p] = ""; if (art && m.parentElement !== art) { const t = art.querySelector(".room-decoration"); t ? t.before(m) : art.append(m); } }
     bg.remove(); canvasBox.remove(); front?.remove(); helpBtn.remove(); mark.remove();
   }
   const mark = el("div", "hk-mark", "<i></i>");
+  /** 絵の子が、こちらを見上げる仕草。絵もコマも変えず、足もとを支点に1枚の絵ごと少し傾ける（頭が手前に来る）。目や顔だけを動かすことはしない */
+  function lean(m, q) {
+    const s = m.querySelector(".mikke-sprite"); if (!s) return;
+    const calm = !q || s.matches(".my-resting, .bunny-resting, .deer-resting"), tilt = calm ? 0 : q.up * 62, side = calm ? 0 : q.yaw * 40, a = Math.hypot(tilt, side), on = a > .05;      // 眠っている絵は、傾けない
+    m.style.perspective = on ? `${Math.max(120, m.offsetHeight * 3.2)}px` : ""; m.style.perspectiveOrigin = on ? "50% 100%" : "";
+    s.style.rotate = on ? `${(-tilt / a).toFixed(4)} ${(side / a).toFixed(4)} 0 ${a.toFixed(2)}deg` : ""; s.style.scale = on ? `1 ${(1 + tilt * .0022).toFixed(4)}` : "";
+  }
   function apply(o) {
     last = o; if (!room || !active()) return;
     if (o.house && house) { if (tags.parentElement !== room) room.append(tags); for (const h of o.house) { const n = tags.querySelector(`[data-k="${h.id}"]`); if (n) n.style.transform = `translate(${h.x}px, ${h.y}px)`; } } else if (tags.parentElement) tags.remove();
@@ -333,8 +351,8 @@ window.hakoniwaMode = (() => {
     if (!m) return;
     m.style.visibility = o.actor === "gl" ? "hidden" : ""; m.style.pointerEvents = o.done && !arranging() ? "" : "none"; m.style.transformOrigin = "0 0";
     m.style.filter = o.white > .01 ? `brightness(${1 + o.white * .9}) saturate(${1 - o.white * .6})` : "";
-    if (o.actor === "pic" && o.pic) { m.style.translate = `${o.pic.x - m.offsetLeft}px ${o.pic.y - m.offsetTop + gap(m) * o.pic.s * o.pic.sy}px`; m.style.scale = `${o.pic.s * o.pic.sx} ${o.pic.s * o.pic.sy}`; m.style.rotate = `${o.pic.r}deg`; }
-    else { m.style.translate = `${o.shakeX}px ${-o.hop}px`; m.style.scale = ""; m.style.rotate = o.shakeR ? `${o.shakeR}deg` : ""; }
+    if (o.actor === "pic" && o.pic) { m.style.translate = `${o.pic.x - m.offsetLeft}px ${o.pic.y - m.offsetTop + gap(m) * o.pic.s * o.pic.sy}px`; m.style.scale = `${o.pic.s * o.pic.sx} ${o.pic.s * o.pic.sy}`; m.style.rotate = `${o.pic.r}deg`; lean(m, o.pic); }
+    else { lean(m, null); m.style.translate = `${o.shakeX}px ${-o.hop}px`; m.style.scale = ""; m.style.rotate = o.shakeR ? `${o.shakeR}deg` : ""; }
     host.moved?.();
   }
   async function toHako() {
