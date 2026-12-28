@@ -79,9 +79,13 @@ with sync_playwright() as pw:
     expect(page.locator("#total")).to_have_text("8")
     page.evaluate("""() => {
       const now = Date.now();
+      const minutes = [5, 19, 20, 39, 40, 59, 60];
+      const expected = [1, 1, 2, 2, 3, 3, 4];
+      if (minutes.some((m, i) => focusPoints(m * minute) !== expected[i])) throw Error("集中ポイントの境界");
       state.presetRun = {id:"new-focus", phase:"work", end:now - 1, span:300000,
                          preset:{name:"新しい集中", rest:0}};
       reconcile(now);
+      finishFocus(now);
       commitAndRender();
     }""")
     expect(page.locator("#total")).to_have_text("9")

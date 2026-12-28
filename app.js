@@ -713,6 +713,8 @@ const dial = (id, valueId, label, companion = "") =>
 const restLabel = preset => `${preset.work}分${preset.rest ? ` ＋ 休憩 ${preset.rest}分` : ""}`;
 const lastFocus = () => state.records.filter(record => record.type === "focus" && !record.manualRecovered).at(-1);
 const timerLeft = (run, now) => run?.paused ?? ((run?.end ?? now) - now);
+// 集中の設定時間で計算。延長は別に数え、過去の記録は再計算しない。
+const focusPoints = span => activityPoints + Math.floor(span / (20 * minute));
 const focusBonus = extra => Math.floor(Math.max(0, extra) / (5 * minute));
 let timerTone;
 function unlockPomodoroSound() {
@@ -770,7 +772,7 @@ function finishFocus(now) {
   const extra = Math.max(0, -timerLeft(run, now)), bonus = focusBonus(extra);
   if (run.preset.rest && !run.targetReached) pomodoroAlert(false, extra);
   record({ id: run.id, type:"focus", name:run.preset.name, at:now,
-    duration:run.span + extra, planned:run.span, points:activityPoints + bonus, bonus });
+    duration:run.span + extra, planned:run.span, points:focusPoints(run.span) + bonus, bonus });
   if (run.preset.rest) {
     const span = run.preset.rest * minute;
     state.presetRun = { ...run, phase:"rest", end:now + span, span, paused:null };
@@ -2051,7 +2053,7 @@ function renderTimer() {
   const isWatch = timerMode === "watch";
   const title = isWatch ? "ストップウォッチ" : escape(selected.name);
   const picks = active.map((preset, at) =>
-    `<div class="row"><button type="button" class="picker item-main" data-action="pick-timer" data-id="${escape(preset.id)}" aria-pressed="${preset.id === timerMode}">${tile(preset.rest ? "moon" : "timer", preset.id === "five" ? "gold" : "")}<span><strong>${escape(preset.name)}</strong><small>${restLabel(preset)}</small></span></button>
+    `<div class="row"><button type="button" class="picker item-main" data-action="pick-timer" data-id="${escape(preset.id)}" aria-pressed="${preset.id === timerMode}">${tile(preset.rest ? "moon" : "timer", preset.id === "five" ? "gold" : "")}<span><strong>${escape(preset.name)}</strong><small>${restLabel(preset)}・${focusPoints(preset.work * minute)} pt</small></span></button>
     ${presetSorting
       ? button("preset-up", "↑", "icon-button", "", `data-id="${escape(preset.id)}" aria-label="${escape(preset.name)}を上へ" ${at ? "" : "disabled"}`) +
         button("preset-down", "↓", "icon-button", "", `data-id="${escape(preset.id)}" aria-label="${escape(preset.name)}を下へ" ${at < active.length - 1 ? "" : "disabled"}`)
@@ -3371,7 +3373,7 @@ function toggleTimer(now) {
 }
 const guideSteps = [
   ["home", "おへや", '#nav [data-page="home"]', "つつくと、にっこり跳ねます。部屋は時間帯で明るさが変わります。"],
-  ["timer", "タイマー", '#nav [data-page="timer"]', `「5分だけ」を選んでスタート。集中が終わると${activityPoints}ポイント。長さの変更やストップウォッチも使えます。`],
+  ["timer", "タイマー", '#nav [data-page="timer"]', `「5分だけ」を選んでスタート。完了で1ポイント。設定時間が20分長くなるごとに＋1ポイント。延長は5分ごとにさらに1ポイント！`],
   ["routine", "ルーティン", '#nav [data-page="routine"]', "行動を順番に登録できます。動画を1本登録すると、設定時刻のお知らせから動画を見て始められます。"],
   ["play", "あそぶ", '#nav :is([data-page="play"], [data-page="juken"])', "もようがえ・おかいもの・ミニゲームは、ここから。お部屋の左下の「もようがえ」からも、家具を並べられます。"],
   ["moon", "おやすみ", '#nav [data-page="records"]', "記録のページの一番上の「おやすみ」「おはよう」で、時刻を記録できます。その下で、寝る時間と起きる時間の目標も決められます。"],

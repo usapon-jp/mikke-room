@@ -36,7 +36,7 @@
   <script src="hakoniwa-mode.js?v=web-15" defer></script>
   <script src="play-mode.js?v=6" defer></script>
   <script src="own.js?v=1" defer></script>
-  <script src="app.js?v=rooms-1" defer></script>
+  <script src="app.js?v=focus-2" defer></script>
   <script type="module" src="chibi-bridge.mjs?v=chibi2"></script>
 </head>
 <body>
