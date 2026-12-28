@@ -10,7 +10,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="assets/mikke-face-icon2-180.png">
   <link rel="stylesheet" href="style.css?v=time-kind-1">
   <link rel="stylesheet" href="hakoniwa.css?v=rooms-1">
-  <link rel="stylesheet" href="play-mode.css?v=6">
+  <link rel="stylesheet" href="play-mode.css?v=crop-1">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="ja_JP">
   <meta property="og:title" content="ミッケのおへや">
@@ -27,16 +27,16 @@
   <script src="shop-colors.js" defer></script>
   <link rel="stylesheet" href="juken/juken-mode.css?v=work-targets-1">
   <script src="juken/juken-mode.js?v=one-1" defer></script>
-  <script src="profile-avatar.js?v=1" defer></script>
+  <script src="profile-avatar.js?v=crop-1" defer></script>
   <script src="my-character.js?v=my-character-3" defer></script>
   <script src="room-migration.js?v=rooms-1" defer></script>
   <script src="room-native.js?v=room-backdrop-1" defer></script>
   <script src="room-watch-export.js?v=1" defer></script>
   <script src="hakoniwa-rooms.js?v=web-1" defer></script>
-  <script src="hakoniwa-mode.js?v=size-1" defer></script>
-  <script src="play-mode.js?v=6" defer></script>
+  <script src="hakoniwa-mode.js?v=crop-1" defer></script>
+  <script src="play-mode.js?v=crop-1" defer></script>
   <script src="own.js?v=1" defer></script>
-  <script src="app.js?v=size-1" defer></script>
+  <script src="app.js?v=crop-1" defer></script>
   <script type="module" src="chibi-bridge.mjs?v=chibi2"></script>
 </head>
 <body>

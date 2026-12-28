@@ -3486,7 +3486,8 @@ document.addEventListener("change", async event => {
   note.hidden = true;
   form.querySelector('[type="submit"]').disabled = true;
   try {
-    const result = await mikkeProfileAvatar.square(file);
+    const result = await mikkeProfileAvatar.square(file, () => form.isConnected && form.closest("dialog")?.open && draft === avatarChoice && draft.version === version);
+    if (!result) return;
     if (!form.isConnected || draft !== avatarChoice || version !== draft.version) return;
     draft.value = result;
     setAvatarPreview(form, draft);
@@ -4308,6 +4309,42 @@ function watchFields(draft) {
       ? "タイマーとルーティンのページに「時計に入れる」、マイキャラの横に「時計へ」が出ます。"
       : "時計とつなぐには、AndroidのChromeでこのページを開いてね。"}</p>`;
 }
+function decorSizeField(hako) {
+  const room = activeRoom();
+  const size = roomSize(hako ? room.hakoSize : room.flatSize ?? room.mascotPlace?.s, hako);
+  const pct = Math.round(size * 100);
+  return `<div class="decor-size"><label>大きさ <output>${pct}%</output>
+    <input aria-label="キャラの大きさ" type="range" data-decor-size="${hako ? "hako" : "flat"}" min="${hako ? 60 : 40}" max="${hako ? 160 : 250}" value="${pct}"></label>
+    <button type="button" data-size-reset>100%に戻す</button></div>`;
+}
+document.addEventListener("input", event => {
+  const field = event.target;
+  if (!field.matches("[data-decor-size]")) return;
+  const hako = field.dataset.decorSize === "hako", room = activeRoom();
+  const size = roomSize(Number(field.value) / 100, hako);
+  field.closest("label").querySelector("output").textContent = field.value + "%";
+  if (hako) {
+    room.hakoSize = size;
+    hakoniwaMode.resizeActor();
+  } else {
+    room.flatSize = size;
+    if (room.mascotPlace) room.mascotPlace.s = size;
+    applyRoomView();
+    roomDepth();
+    placeBubble();
+  }
+});
+document.addEventListener("change", event => {
+  if (event.target.matches("[data-decor-size]")) save();
+});
+document.addEventListener("click", event => {
+  const reset = event.target.closest("[data-size-reset]");
+  if (!reset) return;
+  const field = reset.parentElement.querySelector("input");
+  field.value = "100";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  save();
+}, true);
 function roomSizeField(name, title, size, min, max) {
   const percent = Math.round(size * 100);
   return `<label class="my-scale-label"><span>${title}<output>${percent}%</output></span>
@@ -5378,6 +5415,7 @@ window.addEventListener("resize", () => { positionGuide(); applyRoomView(); });
 // 箱庭：今のお部屋で「持っていて、飾っている物」だけを、同じように箱庭へ出す
 const hakoniwaGoods = { "bunny-lamp": "bunny", "dome-lamp": "dome", "rose-dresser": "dresser", "shelf-books": "shelf_books", "trailing-plant": "plant", "star-cushion": "star", "wall-prints": "prints", candle: "candle", diffuser: "diffuser", garland: "garland", "hanging-vine": "vine", "gingham-curtain": "curtain", "pillow-set": "pillows", "bow-pillow": "bow" };
 hakoniwaMode.init({
+  sizeField: () => decorSizeField(true),
   decor: () => playMode.decor(),
   bring: i => playMode.bring(i),
   shop: {

@@ -49,7 +49,7 @@ window.playMode = (() => {
   // メニューを低くするため、選んでいる間だけ、上の列が「向きをかえる・しまう」に入れかわる
   const topRow = () => selectedFurniture
     ? `<b>${escape(titleOf(selectedFurniture))}</b>${button("flip-furniture", "向きをかえる", "plain")}${button("decor-item", "しまう", "plain", "", `data-id="${selectedFurniture}"`)}<button type="button" class="play-back" data-play-back>もどる</button>`
-    : `${tabButton("goods", "家具・こもの")}${tabButton("toy", `ぬいぐるみ ${hakoniwaMode.owned().length}`)}<button type="button" class="play-more" data-play="${tab === "toy" ? "pond" : "shop"}">${tab === "toy" ? "つりへ" : "交換所へ"}</button>`;
+    : `${tabButton("goods", "家具・こもの")}${tabButton("size", "キャラ")}${tabButton("toy", `ぬいぐるみ ${hakoniwaMode.owned().length}`)}<button type="button" class="play-more" data-play="${tab === "toy" ? "pond" : "shop"}">${tab === "toy" ? "つりへ" : "交換所へ"}</button>`;
   const tabButton = (id, label) => `<button type="button" data-play-tab="${id}" aria-pressed="${tab === id}">${label}</button>`;
   function sheet() {
     if (!decorating) return "";
@@ -60,7 +60,7 @@ window.playMode = (() => {
       : [...roomLayers.map(layer => card(layer, layers().includes(layer.id))), ...goods.filter(item => item.group === "room" && state.shop.owned.includes(item.id)).map(item => card(item, shown.includes(item.id)))].join("");
     requestAnimationFrame(() => { const row = document.querySelector(".play-sheet .hk-row"); if (row) row.scrollLeft = scroll; });
     return `<div class="play-sheet hk-pick hk-sheet${folded ? " is-folded" : ""}" role="group" aria-label="もようがえのメニュー"><div class="hk-tabs play-top${selectedFurniture ? " play-pick" : ""}">${topRow()}</div>
-      <div class="hk-row">${body}</div></div><div class="hk-bar play-bar">${hakoniwaMode.decorSwitch(true, 'data-play="done"')}${hakoniwaMode.foldButton(folded, "data-play-fold")}</div>${Date.now() < tip ? `<p class="play-tip" style="animation-delay:${tip - Date.now() - 5000}ms">お部屋の物は、指で動かせるよ。<br>下の絵を押すと、出したり、しまったりできるよ。</p>` : ""}`;
+      ${tab === "size" && !selectedFurniture ? decorSizeField(false) : `<div class="hk-row">${body}</div>`}</div><div class="hk-bar play-bar">${hakoniwaMode.decorSwitch(true, 'data-play="done"')}${hakoniwaMode.foldButton(folded, "data-play-fold")}</div>${Date.now() < tip ? `<p class="play-tip" style="animation-delay:${tip - Date.now() - 5000}ms">お部屋の物は、指で動かせるよ。<br>下の絵を押すと、出したり、しまったりできるよ。</p>` : ""}`;
   }
   const picked = () => { const row = document.querySelector(".play-top"); if (row) { row.innerHTML = topRow(); row.classList.toggle("play-pick", Boolean(selectedFurniture)); } };
   /** 釣った子を「ぬいぐるみ」にしたとき：出してある状態で、並べる画面を開く */
@@ -79,7 +79,7 @@ window.playMode = (() => {
     const b = event.target.closest?.("[data-play], [data-play-tab], [data-play-fold], [data-play-back]"); if (!b) return;
     if ("playBack" in b.dataset) { selectedFurniture = undefined; refresh(); }
     else if ("playFold" in b.dataset) { folded = !folded; refresh(); }
-    else if (b.dataset.playTab) { tab = b.dataset.playTab; scroll = 0; refresh(); }
+    else if (b.dataset.playTab) { tab = b.dataset.playTab; folded = false; scroll = 0; refresh(); }
     else if (b.dataset.play === "pond") hakoniwaMode.openPond();
     else if (b.dataset.play === "shop") { navigate("shop"); refresh(); }
     else if (b.dataset.play === "done") { if (decorating) document.querySelector('[data-action="finish-decor"]')?.click(); else hakoniwaMode.closeSheet(); }
