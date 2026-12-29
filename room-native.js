@@ -394,7 +394,7 @@ window.usaponRoom = (() => {
   }
   function settingsInner(){
     return active()?`<details class="routine-option"><summary>時計の設定</summary>${registered===true?finderMarkup()+roomBackdropMarkup()+'<button type="button" class="plain watch-action-btn watch-danger-btn" data-room-forget>時計の登録を解除</button>':'<button type="button" class="plain watch-action-btn" data-room-register>時計を登録</button>'}</details>${diagnosticSupported?'<button type="button" class="plain watch-action-btn" data-room-mic-test>聞き取りのテスト</button>':''}`:
-      (androidChrome()?'<button type="button" class="plain" data-room-migrate>アプリに引っ越す</button><p role="status" data-migration-status></p>':'');
+      (androidChrome()?'<button type="button" class="plain" data-room-migrate>アプリに引っ越す</button><p role="status" data-migration-status></p>':'')+(window.gakushuOkuri?.markup()??"");
   }
   async function share(b){
     if(!prepared&&!confirm("記録や写真が入ることがあります。共有先は「うさぽんルーム」だけを選んでね。"))return;
