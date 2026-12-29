@@ -60,7 +60,7 @@ window.playMode = (() => {
       : [...roomLayers.map(layer => card(layer, layers().includes(layer.id))), ...goods.filter(item => item.group === "room" && state.shop.owned.includes(item.id)).map(item => card(item, shown.includes(item.id)))].join("");
     requestAnimationFrame(() => { const row = document.querySelector(".play-sheet .hk-row"); if (row) row.scrollLeft = scroll; });
     return `<div class="play-sheet hk-pick hk-sheet${folded ? " is-folded" : ""}" role="group" aria-label="もようがえのメニュー"><div class="hk-tabs play-top${selectedFurniture ? " play-pick" : ""}">${topRow()}</div>
-      ${tab === "size" && !selectedFurniture ? decorSizeField(false) : `<div class="hk-row">${body}</div>`}</div><div class="hk-bar play-bar">${hakoniwaMode.decorSwitch(true, 'data-play="done"')}${hakoniwaMode.foldButton(folded, "data-play-fold")}</div>${Date.now() < tip ? `<p class="play-tip" style="animation-delay:${tip - Date.now() - 5000}ms">お部屋の物は、指で動かせるよ。<br>下の絵を押すと、出したり、しまったりできるよ。</p>` : ""}`;
+      ${tab === "size" && !selectedFurniture ? decorSizeField(false) : `<div class="hk-row">${body}</div>`}</div><div class="hk-bar play-bar">${hakoniwaMode.decorSwitch(true, 'data-play="done"')}${hakoniwaMode.foldButton(folded, "data-play-fold")}</div>${Date.now() < tip ? `<p class="play-tip" style="animation-delay:${tip - Date.now() - 5000}ms">小物は指で動かせるよ。タップで矢印が出るよ。<br>矢印を引くと大きさ、回すと角度、押すと微調整。</p>` : ""}`;
   }
   const picked = () => { const row = document.querySelector(".play-top"); if (row) { row.innerHTML = topRow(); row.classList.toggle("play-pick", Boolean(selectedFurniture)); } };
   /** 釣った子を「ぬいぐるみ」にしたとき：出してある状態で、並べる画面を開く */
@@ -87,3 +87,133 @@ window.playMode = (() => {
   });
   return { render, rest, toys, spot, toggle, decor, goDecor, bar, sheet, picked, bring };
 })();
+
+// 保存は指を離したときだけ。いつものお部屋と箱庭の各部屋で分ける。
+const itemGrip = (() => {
+  const key = (at, id) => at + "/" + id;
+  const max = id => /rug|mat$/.test(id) ? 1.35 : 1.65;
+  function read(at, id) {
+    const t = activeRoom().itemLooks?.[key(at,id)];
+    return { size: Number.isFinite(t?.size) ? limit(t.size,.5,max(id)) : 1,
+      angle: Number.isFinite(t?.angle) ? limit(t.angle,-45,45) : 0 };
+  }
+  const allowed = id => !["table","rose-dresser","gingham-curtain"].includes(id);
+  function css(id) {
+    const t = read("flat",id);
+    return allowed(id) ? `--item-size:${t.size};--item-turn:${t.angle}deg` : "";
+  }
+  const frame = document.createElement("div");
+  frame.className = "item-grip";
+  frame.innerHTML = '<button type="button" class="item-reset" aria-label="大きさと角度を戻す">↺</button><output></output><button type="button" class="item-dial" aria-label="引いて大きさ、回して角度を調整">⤢</button>';
+  const dial = frame.querySelector(".item-dial"), reset = frame.querySelector(".item-reset"), output = frame.querySelector("output");
+  let current, drag;
+  function hide(at) {
+    if (!current || (at === "flat") !== (current.at === "flat")) return;
+    if (drag) end(false);
+    current = null; frame.remove();
+  }
+  function show(room, at, id, rect, update) {
+    if (!rect || !id) return hide(at);
+    if (current?.at !== at || current.id !== id || frame.parentElement !== room) {
+      if (drag) end(false);
+      current = { at,id,update }; room.append(frame);
+    }
+    const r = room.getBoundingClientRect(), panel = room.querySelector(".play-sheet,.hk-ui .hk-sheet");
+    const right = room.clientWidth - 23, bottom = Math.min(room.clientHeight, panel ? panel.getBoundingClientRect().top - r.top : Infinity) - 24;
+    const {x,y,w,h} = rect;
+    Object.assign(frame.style,{left:x+"px",top:y+"px",width:w+"px",height:h+"px"});
+    function pin(el, px, py) {
+      el.style.left = (limit(px,23,right)-x)+"px";
+      el.style.top = (limit(py,24,bottom)-y)+"px";
+    }
+    pin(dial,x+w+6,y+h+6);
+    pin(reset,x-8,y-8);
+    pin(output,limit(x+w/2,65,right-42),Math.max(24,y-25));
+    const t = read(at,id);
+    output.textContent = Math.round(t.size*100)+"% · "+Math.round(t.angle)+"°";
+    reset.hidden = !!drag || (t.size===1 && t.angle===0);
+    frame.classList.toggle("adjusting",!!drag);
+  }
+  function flat() {
+    const room = byId("room"), el = room?.querySelector("[data-furniture].selected");
+    if (!decorating || !el || !allowed(el.dataset.furniture) || !el.offsetWidth) return hide("flat");
+    const a = el.getBoundingClientRect(), r = room.getBoundingClientRect();
+    show(room,"flat",el.dataset.furniture,{x:a.left-r.left-room.clientLeft-3,y:a.top-r.top-room.clientTop-3,w:a.width+6,h:a.height+6},()=>{
+      const t=read("flat",el.dataset.furniture);
+      el.style.setProperty("--item-size", t.size);
+      el.style.setProperty("--item-turn", t.angle+"deg");
+      flat(); roomDepth();
+    });
+  }
+  function put(t) {
+    const {at,id,update} = current, looks = activeRoom().itemLooks ??= {};
+    if (t.size===1 && t.angle===0) delete looks[key(at,id)];
+    else looks[key(at,id)] = t;
+    update();
+  }
+  function end(ok) {
+    const d = drag; if (!d) return;
+    drag = null;
+    if (!ok) put(d.start); else { current.update(); save(); }
+  }
+  for (const type of ["pointerdown","pointermove","pointerup","pointercancel","click"]) frame.addEventListener(type,e=>e.stopPropagation());
+  reset.onclick = () => { put({size:1,angle:0}); save(); };
+  // 端に寄せて矢印を引く余白がないときは、タップして微調整。
+  function fineTune() {
+    const target = current, start = read(target.at,target.id);
+    const dialog = document.createElement("dialog");
+    dialog.className="item-fine";
+    if (frame.getBoundingClientRect().bottom > innerHeight*.65) dialog.style.inset="max(12px,env(safe-area-inset-top)) 0 auto";
+    dialog.setAttribute("aria-label","小物の調整");
+    dialog.innerHTML = `<label class="my-scale-label"><span>大きさ<output></output></span><input type="range" min="50" max="${Math.round(max(target.id)*100)}" value="${Math.round(start.size*100)}"></label>
+      <label class="my-scale-label"><span>角度<output></output></span><input type="range" min="-45" max="45" value="${start.angle}"></label>
+      <div class="actions"><button type="button" class="secondary">やめる</button><button type="button" class="primary">決定</button></div>`;
+    const [size,angle]=dialog.querySelectorAll("input"),[percent,degree]=dialog.querySelectorAll("output");
+    function labels() { percent.value=size.value+"%"; degree.value=angle.value+"°"; }
+    labels();
+    dialog.oninput=()=>{
+      labels();
+      if (target===current) put({size:Number(size.value)/100, angle:Number(angle.value)});
+    };
+    dialog.querySelector(".secondary").onclick=()=>dialog.close();
+    dialog.querySelector(".primary").onclick=()=>dialog.close("ok");
+    dialog.onclose=()=>{
+      dialog.remove();
+      if (current!==target) return;
+      if (dialog.returnValue==="ok") save(); else put(start);
+    };
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+  dial.onpointerdown = e => {
+    if (drag || e.button !== 0) return;
+    const r = frame.getBoundingClientRect(), x = r.left+r.width/2, y = r.top+r.height/2;
+    const dx=e.clientX-x, dy=e.clientY-y;
+    drag = { pointer:e.pointerId, ox:e.clientX, oy:e.clientY, start:read(current.at,current.id), x,y, radius:Math.max(1,Math.hypot(dx,dy)), theta:Math.atan2(dy,dx) };
+    dial.setPointerCapture(e.pointerId); current.update();
+  };
+  dial.onpointermove = e => {
+    const d = drag; if (d?.pointer !== e.pointerId) return;
+    if (!d.moved && Math.hypot(e.clientX-d.ox,e.clientY-d.oy)<4) return;
+    d.moved=true;
+    const dx=e.clientX-d.x, dy=e.clientY-d.y, diff=Math.atan2(dy,dx)-d.theta;
+    const size=limit(Math.round(d.start.size*Math.hypot(dx,dy)/d.radius*100)/100,.5,max(current.id));
+    const angle=limit(Math.round(d.start.angle+Math.atan2(Math.sin(diff),Math.cos(diff))*180/Math.PI),-45,45);
+    put({size:Math.abs(size-1)<.03 ? 1 : size,angle:Math.abs(angle)<3 ? 0 : angle});
+  };
+  dial.onpointerup = e => { if (e.pointerId!==drag?.pointer) return; const tap=!drag.moved; end(true); if (tap) fineTune(); };
+  dial.onlostpointercapture = dial.onpointercancel = e => { if (e.pointerId===drag?.pointer) end(false); };
+  dial.onkeydown = e => {
+    if (e.key==="Enter" || e.key===" ") { e.preventDefault(); fineTune(); return; }
+    if (!e.key.startsWith("Arrow")) return;
+    e.preventDefault(); const t=read(current.at,current.id);
+    t.size=limit(Math.round(t.size*100+5*((e.key==="ArrowUp")-(e.key==="ArrowDown")))/100,.5,max(current.id));
+    t.angle=limit(t.angle+5*((e.key==="ArrowRight")-(e.key==="ArrowLeft")),-45,45);
+    put(t); save();
+  };
+  return {read,css,flat,show,hide};
+})();
+
+document.addEventListener("load", e => {
+  if (e.target.matches?.("[data-furniture].selected")) itemGrip.flat();
+}, true);

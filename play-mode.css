@@ -43,3 +43,21 @@ a.play-big { text-decoration: none; margin-top: 14px; } .play-three a.play-big {
 .avatar-crop { width:min(92vw,360px); text-align:center; }
 .avatar-crop canvas { display:block; width:min(65vw,32vh,232px); height:auto; border-radius:50%; margin:16px auto; box-shadow:0 0 0 4px var(--paper),0 0 0 6px var(--accent); background:var(--wash); touch-action:none; cursor:move; }
 .avatar-crop .my-scale-label { display:block; margin:14px 0; }
+
+.room-art [data-furniture] { transform: translate(-50%,var(--layer-base,-100%)) rotate(var(--item-turn,0deg)) scale(var(--item-size,1)) scaleX(var(--layer-flip,1)); }
+.room-art.is-decorating [data-furniture].selected { outline:none; }
+.item-grip { position:absolute; z-index:5; pointer-events:none; outline:2px dashed #855184; border-radius:10px; box-shadow:0 0 0 3px #fff9; }
+.item-grip button, .item-grip output { position:absolute; translate:-50% -50%; pointer-events:auto; border-radius:50%; background:#895580; color:white; padding:0; border:2px solid white; box-shadow:0 2px 6px #4f284842; touch-action:none; }
+.item-grip button { width:42px; min-width:42px; height:42px; min-height:42px; font: bold 25px/1 system-ui; cursor:nwse-resize; }
+.item-grip .item-reset { background:#fff8f3; color:#764268; font-size:21px; cursor:pointer; }
+.item-grip output { display:none; pointer-events:none; font-size:13px; border-radius:18px; padding:4px 10px; white-space:nowrap; }
+.item-grip.adjusting output { display:block; }
+
+.play-sheet:has(.play-pick) > .hk-row { display:none; }
+.room-art.is-decorating [data-furniture].selected:is(.room-table,.room-good-rose-dresser,.room-good-gingham-curtain) { outline:2px dashed #855184; }
+
+.item-fine { position:fixed; inset:auto 0 max(8px,env(safe-area-inset-bottom)); margin:0 auto; padding:14px 18px; width:min(94vw,370px); }
+.item-fine::backdrop { background:#37243912; backdrop-filter:none; }
+.item-fine label { display:block; margin-bottom:6px; }
+.item-fine input { touch-action:none; }
+.room-art .room-decoration:not([data-placement="wall"]) { transform-origin:50% calc(0% - var(--layer-base,-100%)); }

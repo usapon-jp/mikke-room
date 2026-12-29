@@ -134,7 +134,7 @@ window.hakoniwaMode = (() => {
   /** さわりかたは、スイッチを入れたときに、上のほうへ少しだけ出す（今のお部屋の模様替えと同じ言葉） */
   function tellHow() {
     toast.classList.remove("is-on"); if (!decorating() || prefs.at === "soto") return;
-    say("お部屋の物は、指で動かせるよ。\n下の絵を押すと、出したり、しまったりできるよ。", 5000); toast.style.bottom = ""; toast.classList.add("is-top");
+    say(host.itemGrip ? "小物は指で動かせるよ。タップで矢印が出るよ。\n矢印を引くと大きさ、回すと角度、押すと微調整。" : "お部屋の物は、指で動かせるよ。\n下の絵を押すと、出したり、しまったりできるよ。", 5000); toast.style.bottom = ""; toast.classList.add("is-top");
   }
   /** 小物の交換：いまのポイントと、「交換する？」 */
   function buying() {
@@ -278,7 +278,7 @@ window.hakoniwaMode = (() => {
     write({ trying: true }); newCanvas(); const mine = canvas;
     const base = new URL("hakoniwa/", document.baseURI);
     const load = host.load ?? (async name => { const r = await fetch(new URL(/^(kitchen|genkan)[._]/.test(name) ? name + "?v=rooms-1" : name, base)); if (!r.ok) throw Error(name); return r.blob(); });
-    const work = (host.engine ? host.engine() : import(new URL("hakoniwa.mjs?v=size-1", base).href)).then(m => m.createEngine({ canvas: mine, front, load, reduced: reduced(), skin: window.hakoniwaGuest?.load ?? null, onFrame: apply, onLost: lost, onPoke: () => host.poke?.(), onTap: id => { if (phase !== "in") return; if (id === "door" || id === "home") travel("genkan"); else if (id === "exit") travel("soto"); else if (id === "in") travel("room"); else if (id.startsWith("enter:")) { write({ at: id.slice(6) }); house = false; drawUi(); } else if (id === "rod") openPond(); else if (id === "full") say("そこには置けないので、もとの場所にもどしたよ。"); }, onPick: id => { if (id === picked) return; picked = id; redraw(); }, onLift: id => { if (arranging() && picked !== id) { picked = id; redraw(); } if (!prefs.moved) write({ moved: true }); toast.classList.remove("is-on"); navigator.vibrate?.(12); }, onSwipe: d => { if (decorating()) return; const to = beside(d); if (to) travel(to); else engine?.nudge(-d); }, onWide: () => { if (!decorating()) setHouse(true); }, onHouse: g => { if (trial) { trial.cell = g[trial.id] ?? trial.cell; return; } const cells = Object.fromEntries(Object.entries(g).filter(([k]) => !RM.BASE.includes(k))); if (Object.keys(cells).length) saveBook(b => { Object.assign(b.cells, cells); }); write({ grid: Object.fromEntries(RM.BASE.map(k => [k, g[k]])), puzzled: true }); }, onPlace: (spots, id) => { if (id) { changeInside(id, { place: spots }); return; } write({ place: { ...prefs.place, [slot()]: spots } }); } }));
+    const work = (host.engine ? host.engine() : import(new URL("hakoniwa.mjs?v=grip-1", base).href)).then(m => m.createEngine({ itemLook: host.itemGrip?.read, canvas: mine, front, load, reduced: reduced(), skin: window.hakoniwaGuest?.load ?? null, onFrame: apply, onLost: lost, onPoke: () => host.poke?.(), onTap: id => { if (phase !== "in") return; if (id === "door" || id === "home") travel("genkan"); else if (id === "exit") travel("soto"); else if (id === "in") travel("room"); else if (id.startsWith("enter:")) { write({ at: id.slice(6) }); house = false; drawUi(); } else if (id === "rod") openPond(); else if (id === "full") say("そこには置けないので、もとの場所にもどしたよ。"); }, onPick: id => { if (id === picked) return; picked = id; redraw(); }, onLift: id => { if (arranging() && picked !== id) { picked = id; redraw(); } if (!prefs.moved) write({ moved: true }); toast.classList.remove("is-on"); navigator.vibrate?.(12); }, onSwipe: d => { if (decorating()) return; const to = beside(d); if (to) travel(to); else engine?.nudge(-d); }, onWide: () => { if (!decorating()) setHouse(true); }, onHouse: g => { if (trial) { trial.cell = g[trial.id] ?? trial.cell; return; } const cells = Object.fromEntries(Object.entries(g).filter(([k]) => !RM.BASE.includes(k))); if (Object.keys(cells).length) saveBook(b => { Object.assign(b.cells, cells); }); write({ grid: Object.fromEntries(RM.BASE.map(k => [k, g[k]])), puzzled: true }); }, onPlace: (spots, id) => { if (id) { changeInside(id, { place: spots }); return; } write({ place: { ...prefs.place, [slot()]: spots } }); } }));
     let timer; const late = new Promise((_, no) => { timer = setTimeout(() => no(Error("時間切れ")), LOAD_MS); });
     making = Promise.race([work, late]).then(async e => { decorSent = JSON.stringify(decorNow()); await e.setDecor(decorNow()); { const g = gridNow(); e.setRooms?.(roomsPlaced().map(q => ({ id: q.id, type: q.type, ...g[q.id] }))); e.setGrid(g); } if (!rowNow().includes(prefs.at)) write({ at: "room" }); if (prefs.at !== "room") try { await e.travel(prefs.at, true); } catch { write({ at: "room" }); } return e; }).then(e => { clearTimeout(timer); making = null; engine = e; sendRooms(); feed(); e.ready(); write({ trying: false }); return e; },
       err => { clearTimeout(timer); making = null; write({ trying: false }); work.then(e => e.dispose(), () => {}); throw err; });
@@ -296,7 +296,7 @@ window.hakoniwaMode = (() => {
   function feed() {
     if (!engine) return; const c = config();
     if (room) { const w = room.clientWidth, h = room.clientHeight; if (w && h) engine.resize(w, h, c.insets ?? { top: 70, bottom: 74 }); }
-    sendItems(); sendInside(); sendDecor(); engine.setColor(color()); engine.setTime(light(), !active()); engine.setActor(actorOf(c), from(), picW(), c.actorSize);
+    engine.itemSlot?.(slot()); sendItems(); sendInside(); sendDecor(); engine.setColor(color()); engine.setTime(light(), !active()); engine.setActor(actorOf(c), from(), picW(), c.actorSize);
   }
 
   /* ---------- 画面とのつなぎ ---------- */
@@ -347,7 +347,9 @@ window.hakoniwaMode = (() => {
       art.style.scale = s === 1 ? "" : s; art.style.translate = s === 1 ? "" : `${(1 - s) * W / 2}px ${(1 - s) * H * .5}px`; art.style.clipPath = s === 1 ? "" : "inset(0 round 24px)";
     }
     ui.classList.toggle("is-carrying", Boolean(arranging() && engine?.carrying));
-    if (o.pick) { if (mark.parentElement !== room) room.append(mark); mark.style.transform = `translate(${o.pick.x}px, ${o.pick.y}px)`; } else if (mark.parentElement) mark.remove();
+    if (o.frame && host.itemGrip) host.itemGrip.show(room, engine.at, o.frame.id, o.frame, () => engine?.adjustItem());
+    else host.itemGrip?.hide("room");
+    if (o.pick && !(o.frame && host.itemGrip)) { if (mark.parentElement !== room) room.append(mark); mark.style.transform = `translate(${o.pick.x}px, ${o.pick.y}px)`; } else if (mark.parentElement) mark.remove();
     if (!m) return;
     m.style.visibility = o.actor === "gl" ? "hidden" : ""; m.style.pointerEvents = o.done && !arranging() ? "" : "none"; m.style.transformOrigin = "0 0";
     m.style.filter = o.white > .01 ? `brightness(${1 + o.white * .9}) saturate(${1 - o.white * .6})` : "";

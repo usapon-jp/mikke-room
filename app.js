@@ -250,6 +250,7 @@ function normalizeRoomData(raw) {
     displayed: Array.isArray(raw.displayed) ? raw.displayed.filter(id => goodById(id)?.group === "room") : [],
     positions: raw.positions && typeof raw.positions === "object" ? { ...raw.positions } : {},
     flipped: raw.flipped && typeof raw.flipped === "object" ? { ...raw.flipped } : {},
+    itemLooks: raw.itemLooks && typeof raw.itemLooks === "object" ? { ...raw.itemLooks } : {},
     flatSize: roomSize(raw.flatSize ?? raw.mascotPlace?.s),
     hakoSize: roomSize(raw.hakoSize, true),
     mascotPlace: raw.mascotPlace && typeof raw.mascotPlace === "object" ? { ...raw.mascotPlace } : null,
@@ -651,7 +652,7 @@ function furnitureLayer(item, className, asset = item.asset) {
   const position = layerPosition(item.id);
   const selected = decorating && selectedFurniture === item.id;
   return `<img class="${className}${selected ? " selected" : ""}" src="${asset}" alt="${item.title}" data-furniture="${item.id}"${item.group === "room" ? ` data-shop-color="${item.id}"` : ""}${item.placement ? ` data-placement="${item.placement}"` : ""}
-    style="--layer-x:${position.x}%;--layer-y:${position.y}%;--layer-flip:${activeRoom().flipped[item.id] ? -1 : 1}" draggable="false" ${decorating ? 'tabindex="0"' : ""}>`;
+    style="${itemGrip.css(item.id)};--layer-x:${position.x}%;--layer-y:${position.y}%;--layer-flip:${activeRoom().flipped[item.id] ? -1 : 1}" draggable="false" ${decorating ? 'tabindex="0"' : ""}>`;
 }
 const clock = (ms, up = false) => {
   const seconds = Math.max(0, up ? Math.floor(ms / 1000) : Math.ceil(ms / 1000));
@@ -1512,6 +1513,7 @@ function selectFurniture(element) {
   flip.hidden = false;
   flip.setAttribute("aria-label", `${element.alt}を左右反転`);
   playMode.picked();
+  itemGrip.flat();
 }
 document.addEventListener("focusin", event => {
   if (decorating && event.target.matches("#room [data-furniture]")) selectFurniture(event.target);
@@ -1579,6 +1581,7 @@ document.addEventListener("pointermove", event => {
     roomView.x = anchor.x - worldX * roomView.scale;
     roomView.y = anchor.y - worldY * roomView.scale;
     applyRoomView();
+    itemGrip.flat();
     roomGesture.changed ||= Math.abs(roomView.x - origin.x) + Math.abs(roomView.y - origin.y) > 4 || Math.abs(roomView.scale - origin.scale) > .025;
   } else if (furnitureDrag?.pointer === event.pointerId) {
     const drag = furnitureDrag;
@@ -1586,6 +1589,7 @@ document.addEventListener("pointermove", event => {
       drag.start.x + (event.clientX - drag.x) / (room.clientWidth * roomView.scale) * 100,
       drag.start.y + (event.clientY - drag.y) / (room.clientHeight * roomView.scale) * 100);
     setLayerPosition(drag.element, next);
+    itemGrip.flat();
     if (drag.id === "rose-dresser") moveDresserContents(room);
     roomDepth();
   }
@@ -1610,6 +1614,7 @@ function endRoomPointer(event) {
     rememberLayerPosition(element, { x, y });
   }
   furnitureDrag = undefined;
+  itemGrip.flat();
 }
 document.addEventListener("pointerup", endRoomPointer);
 // 部屋の子を指で動かす・2本指で大きさを変える。
@@ -2006,6 +2011,7 @@ function render() {
   updateClocks(Date.now());
   updateRoom(Date.now());
   applyRoomView();
+  itemGrip.flat();
   positionGuide();
   requestAnimationFrame(placeBubble);
   roomDepth();
@@ -5424,11 +5430,12 @@ document.addEventListener("visibilitychange",()=>{
 });
 document.addEventListener("visibilitychange", tick);
 window.addEventListener("pageshow", tick);
-window.addEventListener("resize", () => { positionGuide(); applyRoomView(); });
+window.addEventListener("resize", () => { positionGuide(); applyRoomView(); itemGrip.flat(); });
 
 // 箱庭：今のお部屋で「持っていて、飾っている物」だけを、同じように箱庭へ出す
 const hakoniwaGoods = { "bunny-lamp": "bunny", "dome-lamp": "dome", "rose-dresser": "dresser", "shelf-books": "shelf_books", "trailing-plant": "plant", "star-cushion": "star", "wall-prints": "prints", candle: "candle", diffuser: "diffuser", garland: "garland", "hanging-vine": "vine", "gingham-curtain": "curtain", "pillow-set": "pillows", "bow-pillow": "bow" };
 hakoniwaMode.init({
+  itemGrip,
   sizeField: () => decorSizeField(true),
   decor: () => playMode.decor(),
   bring: i => playMode.bring(i),
