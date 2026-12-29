@@ -789,6 +789,19 @@ function finishFocus(now) {
   syncSessionBgm();
   return true;
 }
+// 一時停止中の「完了」。計った時間だけを記録し、休憩やくり返しには進まない。
+// ポイントも計った時間で数え、5分未満はストップウォッチと同じで記録だけ。
+function finishEarly(now) {
+  const run = state.presetRun;
+  if (run?.phase !== "work" || run.paused == null || run.targetReached || timerLeft(run, now) <= 0) return false;
+  const duration = run.span - timerLeft(run, now);
+  if (duration >= 1000) record({ id:run.id, type:"focus", timeKind:timeKind(run.timeKind), name:run.preset.name, at:now,
+    duration, planned:run.span, points:duration >= watchRewardMinimum ? focusPoints(duration, run.timeKind) : 0, bonus:0 });
+  state.presetRun = null;
+  syncSessionBgm();
+  byId("announcer").textContent = duration >= 1000 ? "タイマーを記録しました。" : "計測は1秒未満でした。";
+  return true;
+}
 const watchTime = (watch, now) => (watch?.elapsed ?? 0) + (watch?.since == null ? 0 : Math.max(0, now - watch.since));
 
 function record(entry) {
@@ -2109,8 +2122,8 @@ function renderTimer() {
     const reached = run?.phase === "work" && Boolean(run.targetReached || timerLeft(run, Date.now()) <= 0);
     const status = !running ? "一時停止中" : watch ? "ストップウォッチ計測中" : resting ? "休憩中" : reached ? "集中を続けています" : "タイマー実行中";
     const label = watch ? "経過時間" : resting ? "休憩の残り時間" : reached ? "延長した時間" : "集中の残り時間";
-    const controls = button("toggle-timer", running ? "一時停止" : "再開", "primary", running ? "pause" : "play") +
-      (watch ? button("finish-watch", "終えて記録") : reached ? button("finish-focus", run.preset.rest ? "記録して休憩へ" : "終えて記録", "primary") + (run.preset.rest ? button("cancel-timer", "やめる") : "") : button("cancel-timer", run.preset.rest ? "やめる" : "中止"));
+    const controls = button("toggle-timer", running ? "一時停止" : "続ける", "primary", running ? "pause" : "play") +
+      (watch ? button("finish-watch", "終えて記録") : reached ? button("finish-focus", run.preset.rest ? "記録して休憩へ" : "終えて記録", "primary") + (run.preset.rest ? button("cancel-timer", "やめる") : "") : button("cancel-timer", "やめる") + (!running && !resting ? button("finish-early", "完了", "secondary") : ""));
     const next = run?.preset.rest && !resting
       ? `<div class="session-next">${icon("moon")}<span>このあと休憩</span><small>${run.preset.rest}分</small></div>`
       : resting ? `<div class="session-next">${icon("timer")}<span>このあと集中</span><small>${run.preset.work}分</small></div>` : "";
@@ -3004,7 +3017,7 @@ function showReward() {
   const reward = byId("reward");
   if (!latest || state.shownReward === latest.id || document.visibilityState !== "visible" || byId("editor").open || reward.open || byId("routine-player").open) return;
   reward.dataset.record = latest.id;
-  reward.innerHTML = `<div class="reward-points">${icon("star")} ＋${latest.points} pt</div>
+  reward.innerHTML = `${latest.points ? `<div class="reward-points">${icon("star")} ＋${latest.points} pt</div>` : ""}
     <div class="reward-mascot">${mikke(`にっこりして跳ねる${escape(mascotName())}`)}</div>
     <h2 id="reward-title">やったね！</h2><p>${escape(latest.name)}、おつかれさま！</p>${latest.bonus ? `<p class="hint">延長ボーナス ＋${latest.bonus} pt を含みます</p>` : ""}
     <div class="actions">${button("reward-nav", "おへやへ", "primary", "home", 'data-page="home"')}
@@ -3456,7 +3469,7 @@ function toggleTimer(now) {
 }
 const guideSteps = [
   ["home", "おへや", '#nav [data-page="home"]', "つつくと、にっこり跳ねます。部屋は時間帯で明るさが変わります。"],
-  ["timer", "タイマー", '#nav [data-page="timer"]', `「5分だけ」を選んでスタート。完了で1ポイント、設定20分ごとに＋1、延長5分ごとに＋1。「勉強」はすべて2倍！`],
+  ["timer", "タイマー", '#nav [data-page="timer"]', `「5分だけ」を選んでスタート。完了で1ポイント、設定20分ごとに＋1、延長5分ごとに＋1。「勉強」はすべて2倍！早く終わったら、一時停止して「完了」。5分以上なら、計った時間の分のポイントになるよ。`],
   ["routine", "ルーティン", '#nav [data-page="routine"]', "行動を順番に登録できます。動画を1本登録すると、設定時刻のお知らせから動画を見て始められます。"],
   ["play", "あそぶ", '#nav :is([data-page="play"], [data-page="juken"])', "もようがえ・おかいもの・ミニゲームは、ここから。お部屋の左下の「もようがえ」からも、家具を並べられます。"],
   ["moon", "おやすみ", '#nav [data-page="records"]', "記録のページの一番上の「おやすみ」「おはよう」で、時刻を記録できます。その下で、寝る時間と起きる時間の目標も決められます。"],
@@ -4804,6 +4817,7 @@ document.addEventListener("click", event => {
       break;
     case "toggle-timer": toggleTimer(now); break;
     case "finish-focus": finishFocus(now); break;
+    case "finish-early": finishEarly(now); break;
     case "cancel-timer":
       // Past zero the focus is recorded first; either way the loop ends here.
       finishFocus(now);

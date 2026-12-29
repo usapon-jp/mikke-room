@@ -559,7 +559,7 @@ h1 { font-size: clamp(20px, 5.3vw, 26px); letter-spacing: .10em; }
   67% { transform: translateY(-3px); }
 }
 .session-footer { display: grid; gap: 12px; }
-.session-footer .actions > button { min-height: 50px; }
+.session-footer .actions > button { min-height: 50px; padding-inline: 8px; white-space: nowrap; }
 .session-footer .actions > button:only-child { flex: 0 1 142px; margin-inline: auto; }
 .session-next {
   display: flex;
