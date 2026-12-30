@@ -36,6 +36,7 @@
   <script src="hakoniwa-mode.js?v=grip-1" defer></script>
   <script src="play-mode.js?v=grip-1" defer></script>
   <script src="own.js?v=1" defer></script>
+  <script src="hakoniwa-ko.js?v=1" defer></script>
   <script src="app.js?v=deer3d-1" defer></script>
   <script type="module" src="chibi-bridge.mjs?v=chibi2"></script>
 </head>
