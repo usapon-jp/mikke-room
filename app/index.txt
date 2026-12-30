@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-title" content="ミッケのおへや">
   <link rel="icon" href="assets/mikke-face.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/mikke-face-icon2-180.png">
-  <link rel="stylesheet" href="style.css?v=early-1">
+  <link rel="stylesheet" href="style.css?v=deer3d-1">
   <link rel="stylesheet" href="hakoniwa.css?v=rooms-1">
   <link rel="stylesheet" href="play-mode.css?v=grip-1">
   <meta property="og:type" content="website">
@@ -29,14 +29,14 @@
   <script src="juken/juken-mode.js?v=one-1" defer></script>
   <script src="profile-avatar.js?v=crop-1" defer></script>
   <script src="my-character.js?v=my-character-3" defer></script>
-  <script src="room-migration.js?v=rooms-1" defer></script>
+  <script src="room-migration.js?v=burger-1" defer></script>
   <script src="room-native.js?v=room-backdrop-1" defer></script>
   <script src="room-watch-export.js?v=1" defer></script>
   <script src="hakoniwa-rooms.js?v=web-1" defer></script>
   <script src="hakoniwa-mode.js?v=grip-1" defer></script>
   <script src="play-mode.js?v=grip-1" defer></script>
   <script src="own.js?v=1" defer></script>
-  <script src="app.js?v=grip-1" defer></script>
+  <script src="app.js?v=deer3d-1" defer></script>
   <script type="module" src="chibi-bridge.mjs?v=chibi2"></script>
 </head>
 <body>
