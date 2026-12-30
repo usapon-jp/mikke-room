@@ -1991,3 +1991,19 @@ select.time-edit { display:block; margin-top:4px; width:auto; max-width:100%; mi
   .burger-sprite .burger-motion, .burger-timer { display: none; }
   .burger-sprite:has(.burger-motion[data-ready="true"]) .mikke-body { opacity: 1; }
 }
+
+/* しか（3D）。動く絵は体の絵より広いので、足もとと大きさをそろえて重ねる（数字は 3D の書き出しと同じ） */
+.mascot:has(.deer3d-sprite) { width: 26%; }
+.mascot:has(.deer3d-goro) { width: 37.7%; }
+.deer3d-sprite .mikke-body { display: block; }
+.mikke-sprite .deer3d-motion { position: absolute; left: -13.684%; bottom: -5.036%; width: 127.368%; max-width: none; height: auto; opacity: 0; pointer-events: none; }
+.deer3d-goro .deer3d-motion { left: -4.6%; bottom: -6.197%; width: 113.559%; }
+.mikke-sprite .deer3d-motion[data-ready="true"] { opacity: 1; }
+.deer3d-sprite:has(.deer3d-motion[data-ready="true"]) .mikke-body { opacity: 0; }
+.page-banner .mikke-button:has(.deer3d-sprite) { width: 62px; }
+.page-banner .mikke-button:has(.deer3d-goro) { width: 90px; }
+.deer3d-timer { display: block; width: clamp(64px, 22vw, 98px); height: auto; margin: -3px auto 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .deer3d-sprite .deer3d-motion, .deer3d-timer { display: none; }
+  .deer3d-sprite:has(.deer3d-motion[data-ready="true"]) .mikke-body { opacity: 1; }
+}

@@ -209,7 +209,7 @@ const byId = id => document.getElementById(id);
 const key = "mikke.prototype.v1";
 const defaultRoomName = "ミッケのおへや";
 const roomTextDuration = 3000;
-const characterNames = { mikke: "白いミッケ", bunny: "ピンクのうさぎ", daikon: "大根", girl: "リボンの女の子", deer: "しか", mocchan: "もっちゃん", burger: "ハンバーガーうさぎ" };
+const characterNames = { mikke: "白いミッケ", bunny: "ピンクのうさぎ", daikon: "大根", girl: "リボンの女の子", deer: "しか", deer3d: "しか（3D）", mocchan: "もっちゃん", burger: "ハンバーガーうさぎ" };
 const myCharacters = () => state.settings.myCharacters;
 const myCharacterById = id => myCharacters().find(item => item.id === id);
 const characterName = id => myCharacterById(id)?.name ?? characterNames[id] ?? characterNames.mikke;
@@ -550,7 +550,7 @@ const uid = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.ran
 const escape = value => String(value).replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
 const mascotName = () => selectedCharacter() === "mocchan" ? "もっちゃん" : selectedCharacter() === "burger" ? characterNames.burger : myCharacterById(selectedCharacter())?.name || state.settings.mascot || "ミッケ";
 const availableCharacters = () => [...Object.keys(characterNames), ...myCharacters().map(item => item.id)].filter(id =>
-  (id !== "daikon" || state.settings.daikonUnlocked) && (id !== "deer" || state.settings.deerUnlocked) &&
+  (id !== "daikon" || state.settings.daikonUnlocked) && (!["deer", "deer3d"].includes(id) || state.settings.deerUnlocked) &&
   (id !== "mocchan" || state.settings.mocchanUnlocked) && (id !== "burger" || state.settings.burgerUnlocked));
 let earActor = null;
 // ブラウザ版だけ：Bluetooth の使えるブラウザなら、時計にルーティンとお部屋を入れられる（watch-sync.js）
@@ -683,6 +683,7 @@ function mikke(alt, resting = false, seated = false, motion = "") {
   if (character === "mocchan") {
     return `<span class="mikke-sprite mocchan-sprite"><img class="mikke-body" src="assets/mocchan-room.svg?v=shine-1" alt="${alt}" width="160" height="160"></span>`;
   }
+  if (character === "deer3d") return deer3dSprite(alt, resting ? "goro" : motion || "idle");
   if (character === "burger") {
     // 体の絵の上に、同じ形から始まる動く絵を重ねる。読みこむまでと「動きを減らす」の端末では、体の絵だけ見える
     loadBurgerPyon();
@@ -1763,6 +1764,7 @@ function wakeDeer() {
 function cheer() {
   wakeDeer();
   burgerPyon();
+  deer3dKuru();
   cheering = true;
   clearTimeout(cheerTimeout);
   cheerTimeout = setTimeout(() => {
@@ -1817,6 +1819,40 @@ function burgerPyon(){
     const counting=state.presetRun?state.presetRun.paused==null:state.stopwatch?.since!=null;
     if(old)old.outerHTML=burgerMotionMarkup(burgerMotion(counting));
   },burgerPyonMs);
+}
+// しか（3D）：ふだんは立ってゆっくり左右を向き、時間を計っている間は足を組んで寝そべり、つつくとくるっと1回転する
+const deer3dKuruMs=1500;
+let deer3dKuruBlob=null,deer3dKuruLoading=false,deer3dKuruUrl="",deer3dKuruUntil=0,deer3dTimer=0;
+function loadDeer3dKuru(){
+  if(deer3dKuruBlob||deer3dKuruLoading)return;
+  deer3dKuruLoading=true;
+  fetch("assets/deer3d/kuru.webp?v=1").then(r=>r.ok?r.blob():Promise.reject()).then(blob=>{deer3dKuruBlob=blob;}).catch(()=>{deer3dKuruLoading=false;});
+}
+function deer3dMotionMarkup(mode,extra=""){
+  const src=mode==="kuru"?deer3dKuruUrl:"assets/deer3d/"+mode+".webp?v=1";
+  return '<img class="deer3d-motion'+extra+'" src="'+src+'" decoding="async" alt="" aria-hidden="true" data-motion="'+mode+'">';
+}
+// 体の絵の上に、同じ形から始まる動く絵を重ねる。読みこむまでと「動きを減らす」の端末では、体の絵だけ見える
+function deer3dSprite(alt,mode){
+  loadDeer3dKuru();
+  const goro=mode==="goro";
+  return `<span class="mikke-sprite deer3d-sprite${goro?" deer3d-goro":""}"><img class="mikke-body" src="assets/deer3d/${goro?"goro":"tatsu"}.png?v=1" alt="${alt}" width="${goro?413:285}" height="${goro?355:417}">${deer3dMotionMarkup(mode)}</span>`;
+}
+const deer3dMotion=counting=>Date.now()<deer3dKuruUntil?"kuru":counting?"goro":"idle";
+function deer3dKuru(){
+  // 回っている途中のタップでは、始めからやり直さない
+  if(selectedCharacter()!=="deer3d"||!deer3dKuruBlob||deerStill||Date.now()<deer3dKuruUntil)return;
+  if(deer3dKuruUrl)URL.revokeObjectURL(deer3dKuruUrl);
+  deer3dKuruUrl=URL.createObjectURL(deer3dKuruBlob);  // 毎回あたらしい住所にして、始めのコマから動かす
+  deer3dKuruUntil=Date.now()+deer3dKuruMs;
+  const show=mode=>{const node=byId("main").querySelector(".mascot .deer3d-sprite");if(node){node.outerHTML=deer3dSprite(node.querySelector(".mikke-body").alt,mode);placeBubble();}};
+  show("kuru");
+  clearTimeout(deer3dTimer);
+  deer3dTimer=setTimeout(()=>{
+    deer3dKuruUntil=0;
+    const counting=state.presetRun?state.presetRun.paused==null:state.stopwatch?.since!=null;
+    if(byId("main").querySelector('.mascot .deer3d-motion[data-motion="kuru"]'))show(deer3dMotion(counting));
+  },deer3dKuruMs);
 }
 const deerMotionDurations=Object.freeze({"idle":3000,"roll":10000,"dance":10000,"wave":10000});
 let deerMotion="",deerMotionTimer=0,deerMotionRevision=0;
@@ -2081,7 +2117,7 @@ function renderHome() {
   const accent = roomAccent();
   const tableAsset = accent === "original" ? undefined : "assets/room-table-" + accent + ".png";
   const counting = state.presetRun ? state.presetRun.paused==null : state.stopwatch?.since!=null;
-  const motion = selectedCharacter()==="deer"&&!decorating ? (deerMotion || (counting?"roll":"idle")) : selectedCharacter()==="burger"&&!decorating ? burgerMotion(counting) : "";
+  const motion = selectedCharacter()==="deer"&&!decorating ? (deerMotion || (counting?"roll":"idle")) : selectedCharacter()==="burger"&&!decorating ? burgerMotion(counting) : selectedCharacter()==="deer3d"&&!decorating ? deer3dMotion(counting) : "";
   return `<section class="room${decorating ? " is-arranging" : ""}" id="room" data-theme="${theme}" data-accent="${accent}" data-light="${roomLight(Date.now())}">
     ${roomSendBarMarkup()}
     <div class="scene-title">${icon("ribbon")}<h1>${escape(roomName())}</h1><p>きょうも、いっしょに。</p></div>
@@ -2175,7 +2211,7 @@ function renderTimer() {
       : resting ? `<div class="session-next">${icon("timer")}<span>このあと集中</span><small>${run.preset.work}分</small></div>` : "";
     return `<section class="card session-view" aria-labelledby="session-title">
       <header class="session-heading"><p class="session-status">${icon(resting ? "moon" : "timer")}${status} · ${timeKinds[timeKind((watch || run).timeKind)]}</p><h1 id="session-title">${title}</h1></header>
-      <div class="session-clock">${dial("dial", "timer-value", label)}${running&&selectedCharacter()==="deer"?deerMotionMarkup("roll","鹿の子",true):running&&selectedCharacter()==="burger"?burgerMotionMarkup("kangae"," burger-timer"):""}</div>
+      <div class="session-clock">${dial("dial", "timer-value", label)}${running&&selectedCharacter()==="deer"?deerMotionMarkup("roll","鹿の子",true):running&&selectedCharacter()==="burger"?burgerMotionMarkup("kangae"," burger-timer"):running&&selectedCharacter()==="deer3d"?deer3dMotionMarkup("goro"," deer3d-timer"):""}</div>
       <div class="session-footer"><div class="actions">${controls}</div>${reached ? '<small id="focus-bonus" class="hint"></small>' : ""}${next}${resting ? "" : timerBgmStrip()}</div>
     </section>`;
   }
@@ -5466,7 +5502,7 @@ document.addEventListener("contextmenu", event=>{
 });
 document.addEventListener("load", event=>{
   const node=event.target;
-  if((node?.classList?.contains("deer-motion-frame")||node?.classList?.contains("burger-motion"))&&node.naturalWidth>0)node.dataset.ready="true";
+  if((node?.classList?.contains("deer-motion-frame")||node?.classList?.contains("burger-motion")||node?.classList?.contains("deer3d-motion"))&&node.naturalWidth>0)node.dataset.ready="true";
 },true);
 document.addEventListener("visibilitychange",()=>{
   if(document.hidden&&deerMotion){clearTimeout(deerMotionTimer);deerMotion="";if(page==="home")render();}
