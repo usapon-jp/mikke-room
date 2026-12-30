@@ -22,7 +22,7 @@ window.roomMigration = (() => {
   const text = (s, n = 180) => typeof s === "string" ? s.slice(0, n) : "";
   const obj = x => x && typeof x === "object" && !Array.isArray(x);
   const stateKeys = ["presets","routines","sleep","settings","shop","records","presetRun","stopwatch","routineRun","shownReward","startedDays","videos","stamps","kinds","routineReminders"];
-  const settingsKeys = ["name","avatar","mascot","room","roomTheme","roomAccent","character","mainCharacter","partner","myCharacters","rooms","layers","positions","mascotPlace","daikonUnlocked","deerUnlocked","mocchanUnlocked","jukenUnlocked","jukenMode","introduced","flipped","hiddenRoutineStamps"];
+  const settingsKeys = ["name","avatar","mascot","room","roomTheme","roomAccent","character","mainCharacter","partner","myCharacters","rooms","layers","positions","mascotPlace","daikonUnlocked","deerUnlocked","mocchanUnlocked","burgerUnlocked","jukenUnlocked","jukenMode","introduced","flipped","hiddenRoutineStamps"];
   const select = (o, fields) => Object.fromEntries(fields.filter(f => Object.hasOwn(o, f)).map(f => [f,o[f]]));
   function sanitize(o) {
     if (Array.isArray(o)) return o.map(sanitize);

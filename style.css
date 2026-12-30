@@ -1975,3 +1975,19 @@ legend { font-size: 12px; font-weight: 500; }
 .time-bar i i { background:var(--time-color); }
 .time-note { margin:7px 0 0; color:var(--sub); font-size:11px; text-align:left; }
 select.time-edit { display:block; margin-top:4px; width:auto; max-width:100%; min-height:36px; padding:4px 8px; border-radius:12px; border:1px solid var(--line); border-left:5px solid var(--time-color); font-size:13px; background-color:var(--paper); color:var(--ink); }
+
+/* ハンバーガーうさぎ。動く絵は体の絵より広いので、足もとと大きさをそろえて重ねる（数字は 3D の書き出しと同じ） */
+.mascot:has(.burger-sprite) { width: 33%; }
+.burger-sprite .mikke-body { display: block; }
+.mikke-sprite .burger-motion { position: absolute; left: -22.943%; bottom: -4.032%; width: 145.636%; max-width: none; height: auto; opacity: 0; pointer-events: none; }
+.mikke-sprite .burger-motion[data-ready="true"] { opacity: 1; }
+.burger-sprite:has(.burger-motion[data-ready="true"]) .mikke-body { opacity: 0; }
+.mascot.celebrate .burger-sprite { animation: none; }
+.bubble { transition: translate .25s ease-out; }
+.room:has(.mascot .burger-motion[data-motion="pyon"]) .bubble { translate: 0 var(--burger-up, 0); }
+.page-banner .mikke-button:has(.burger-sprite) { width: 84px; }
+.burger-timer { display: block; width: clamp(84px, 28vw, 124px); height: auto; margin: -3px auto 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .burger-sprite .burger-motion, .burger-timer { display: none; }
+  .burger-sprite:has(.burger-motion[data-ready="true"]) .mikke-body { opacity: 1; }
+}
