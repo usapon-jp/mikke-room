@@ -14,8 +14,9 @@
     duck: ["あひる", 5, "bath"], soap: ["石けん", 5, "bath"], bottle: ["ボトル", 5, "bath"], bstool: ["お風呂の丸椅子", 15, "bath"], tbasket: ["タオルかご", 10, "bath"],
     openbook: ["開いた本", 5, "study"], pencil: ["鉛筆立て", 5, "study"], globe: ["地球儀", 5, "study"], clock: ["かべの時計", 5, "study"], potted: ["鉢植え", 5, "study"],
     frame: ["小さな額", 5, "common"], rrug: ["丸ラグ", 10, "common"], basket: ["バスケット", 10, "common"], stool: ["スツール", 15, "common"], flight: ["フロアライト", 10, "common"],
+    tulips: ["チューリップ", 5, "soto"], sunflowers: ["ひまわり", 5, "soto"], lavender: ["ラベンダー", 5, "soto"],
   };
-  const PLACES = { kitchen: "キッチン", genkan: "玄関", bed: "寝室", bath: "お風呂", study: "書斎", common: "どこでも" };
+  const PLACES = { kitchen: "キッチン", genkan: "玄関", bed: "寝室", bath: "お風呂", study: "書斎", common: "どこでも", soto: "お庭" };
   // お部屋に、はじめからついている物（無料）
   const WITH = {
     kitchen: { k_mat: "キッチンマット", k_fruit: "くだもの", k_bread: "パンとまな板", k_stool1: "丸いす", k_stool2: "丸いす", k_frame: "くだものの絵", k_memo: "れいぞうこのメモ" },
@@ -47,13 +48,13 @@
     const o = obj(v), d = DECOR[type] ?? DECOR.empty, base = d.left[0] === "base", wall = (w, f) => [PAPERS.includes(w?.[0]) || (base && w?.[0] === "base") ? w[0] : f[0], INKS.includes(w?.[1]) ? w[1] : f[1]], floor = (w, f) => FLOORS.includes(w) || (base && w === "base") ? w : f;
     const out = { left: wall(o.left, d.left), right: wall(o.right, d.right), floor: floor(o.floor, d.floor) }; for (const z of Object.keys(ZONES[type] ?? {})) out[z] = has(PAINTS, o[z]) ? o[z] : "base"; if (type === "genkan") out.deck = floor(o.deck, "base"); return out;
   }
-  function cleanInside(type, v) { const o = obj(v); return { decor: cleanDecor(type, o.decor), place: spot(o.place), hide: ids(o.hide, x => has(WITH[type] ?? {}, x)), extra: ids(o.extra, x => has(GOODS, x)), plush: ids(o.plush, i => Number.isInteger(i) && i >= 0 && i < 64) }; }
+  function cleanInside(type, v) { const o = obj(v); return { decor: cleanDecor(type, o.decor), place: spot(o.place), hide: ids(o.hide, x => has(WITH[type] ?? {}, x)), extra: ids(o.extra, x => has(GOODS, x) && (GOODS[x][2] === "soto") === (type === "soto")), plush: ids(o.plush, i => Number.isInteger(i) && i >= 0 && i < 64) }; }
   const cell = c => c && Number.isInteger(c.x) && Number.isInteger(c.z) && Math.abs(c.x) < 40 && Math.abs(c.z) < 40 ? { x: c.x, z: c.z, r: (c.r | 0) & 3 } : null;
   function clean(raw) {
     const o = obj(raw), out = { v: 1, cells: {}, names: {}, inside: { koron: {}, deer: {} } };
     for (const [id, c] of Object.entries(obj(o.cells))) if (ID.test(id) && cell(c)) out.cells[id] = cell(c);
     for (const [id, n] of Object.entries(obj(o.names))) if (ID.test(id) && typeof n === "string" && n.trim()) out.names[id] = nameText(n);
-    for (const s of SLOTS) for (const [id, v] of Object.entries(obj(obj(o.inside)[s]))) if (typeOf(id)) out.inside[s][id] = cleanInside(typeOf(id), v);
+    for (const s of SLOTS) for (const [id, v] of Object.entries(obj(obj(o.inside)[s]))) if (typeOf(id) || id === "soto") out.inside[s][id] = cleanInside(typeOf(id) || id, v);
     return out;
   }
   const nameText = n => [...String(n).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim()].slice(0, 10).join("");

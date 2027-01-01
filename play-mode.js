@@ -42,7 +42,8 @@ window.playMode = (() => {
     for (let n = 0; n < 220 && here() && hakoniwaMode.prefs().mode === "hako" && hakoniwaMode.phase() !== "in"; n++) await new Promise(ok => setTimeout(ok, 100));
     if (!here()) return;
     if (hakoniwaMode.phase() !== "in") { decor(to); return; }      // 3Dが開けなかったときは、今のお部屋で
-    await hakoniwaMode.toRoom(); if (here()) hakoniwaMode.openSheet(to);
+    if (to !== "goods" || hakoniwaMode.prefs().at !== "soto") await hakoniwaMode.toRoom();
+    if (here()) hakoniwaMode.openSheet(to);
   }
   const bar = () => `<strong class="play-title">もようがえ中</strong>${!decorating ? '<button type="button" class="primary play-done" data-play="done">できた</button>' : `${window.usaponRoom?.active?.() && typeof sendRoomToWatch === "function" ? button("send-room-watch", roomSending ? "送信中…" : "時計に送る", "plain decor-send-watch", "", roomSending ? "disabled" : "") : ""}${button("finish-decor", "できた", "primary play-done")}`}`;
   const titleOf = id => (nuiId(id) >= 0 ? nui(nuiId(id)) : roomLayers.find(layer => layer.id === id) ?? goodById(id))?.title ?? "";

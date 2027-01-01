@@ -78,21 +78,24 @@ window.hakoniwaMode = (() => {
     const b = RM.load(localStorage); change(b); if (!RM.save(localStorage, b)) { say("覚えられなかったよ。空きをつくってから、もう一度ためしてね。"); return false; } book = b; return true;
   }
   const roomsOwned = () => host?.shop?.rooms?.() ?? [], roomsPlaced = () => roomsOwned().filter(q => book.cells[q.id]).slice(0, RM.MAX - RM.BASE.length), roomsStored = () => { const on = new Set(roomsPlaced().map(q => q.id)); return roomsOwned().filter(q => !on.has(q.id)); };
-  const typeOf = id => RM.typeOf(id), roomName = id => { if (NAMES[id]) return NAMES[id]; if (book.names[id]) return book.names[id]; const t = typeOf(id), same = roomsOwned().filter(q => q.type === t), n = same.findIndex(q => q.id === id); return RM.TYPES[t].name + (n > 0 ? n + 1 : ""); };
+  const typeOf = id => id === "soto" ? id : RM.typeOf(id), roomName = id => { if (NAMES[id]) return NAMES[id]; if (book.names[id]) return book.names[id]; const t = typeOf(id), same = roomsOwned().filter(q => q.type === t), n = same.findIndex(q => q.id === id); return RM.TYPES[t].name + (n > 0 ? n + 1 : ""); };
   const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const gridNow = () => RM.repair(prefs.grid, Object.fromEntries(roomsPlaced().map(q => [q.id, book.cells[q.id]]))).grid;
   const insideOf = id => book.inside[slot()][id] ?? RM.cleanInside(typeOf(id), null), here = () => prefs.at !== "room" && prefs.at !== "soto";
-  const goodsHas = id => !host?.shop || host.shop.owned(id), wherePut = id => Object.keys(book.inside[slot()]).find(k => insideOf(k).extra.includes(id) && (RM.BASE.includes(k) || roomsPlaced().some(q => q.id === k))) ?? "";
+  const goodsHas = id => !host?.shop || host.shop.owned(id), wherePut = id => Object.keys(book.inside[slot()]).find(k => insideOf(k).extra.includes(id) && (k === "soto" || RM.BASE.includes(k) || roomsPlaced().some(q => q.id === k))) ?? "";
   /** そのお部屋に出ている物。もとからある物は、しまわないかぎり出ている */
   const itemsIn = id => { const v = insideOf(id); return [...Object.keys(RM.WITH[typeOf(id)] ?? {}).filter(x => !v.hide.includes(x)), ...v.extra.filter(x => goodsHas(x)), ...v.plush.filter(i => owned().includes(i) && !toys().includes(i)).map(i => "p" + i)]; };
   const changeInside = (id, change) => saveBook(b => { const all = b.inside[slot()], v = all[id] ?? RM.cleanInside(typeOf(id), null); all[id] = { ...v, ...(typeof change === "function" ? change(v, all) : change) }; });
-  function sendInside() { if (!engine?.setInside) return; for (const id of ["kitchen", "genkan", ...roomsPlaced().map(q => q.id)]) { const v = insideOf(id); engine.setInside(id, { items: itemsIn(id), place: v.place, decor: v.decor }); } if (trial?.fresh) engine.setInside(trial.id, { items: Object.keys(RM.WITH[trial.type]), place: {}, decor: RM.cleanDecor(trial.type, null) }); }
+  function sendInside() {
+    const garden = insideOf("soto");
+    engine?.setGarden?.(garden.extra.filter(goodsHas), garden.place);
+    if (!engine?.setInside) return; for (const id of ["kitchen", "genkan", ...roomsPlaced().map(q => q.id)]) { const v = insideOf(id); engine.setInside(id, { items: itemsIn(id), place: v.place, decor: v.decor }); } if (trial?.fresh) engine.setInside(trial.id, { items: Object.keys(RM.WITH[trial.type]), place: {}, decor: RM.cleanDecor(trial.type, null) }); }
   function sendRooms() {
     if (!engine?.setRooms) return; const grid = gridNow(), list = roomsPlaced().map(q => ({ id: q.id, type: q.type, ...grid[q.id] })); if (trial) list.push({ id: trial.id, type: trial.type, ...trial.cell }); engine.setRooms(list); engine.setGrid(trial ? { ...grid, [trial.id]: trial.cell } : grid, !house); drawTags();
   }
   /** 小物を出す・しまう。交換は一度。各部屋に1つずつ置ける */
   function toggleGood(id, on) {
-    if (!RM.GOODS[id] || !goodsHas(id) || prefs.at === "soto") return false; const at = prefs.at, now = insideOf(at).extra.includes(id), next = on ?? !now;
+    if (!RM.GOODS[id] || !goodsHas(id) || (prefs.at === "soto") !== isFlower(id)) return false; const at = prefs.at, now = insideOf(at).extra.includes(id), next = on ?? !now;
     const ok = saveBook(b => { const all = b.inside[slot()]; const v = all[at] ??= RM.cleanInside(typeOf(at), null); if (!next) v.extra = v.extra.filter(x => x !== id); else if (!v.extra.includes(id)) v.extra.push(id); }); sendItems(); sendInside(); return ok;
   }
   // 玄関：おまかせなら、たたみか砂壁の部屋は引き戸にする
@@ -110,9 +113,10 @@ window.hakoniwaMode = (() => {
   /** 「もようがえ」のスイッチ。今のお部屋の模様替え（play-mode.js）も、同じ物を使う */
   const decorSwitch = (on, attr = 'data-hk="decor"') => `<button type="button" class="hk-round hk-decor" role="switch" aria-checked="${on}" ${attr}>もようがえ<i class="hk-knob" aria-hidden="true"></i></button>`;
   const foldButton = (shut, attr) => `<button type="button" class="hk-round hk-fold" ${attr} aria-expanded="${!shut}">${shut ? "ひらく ▲" : "たたむ ▼"}</button>`;
-  const decorating = () => panel === "decor", arranging = () => decorating() && phase === "in" && prefs.at !== "soto" && !house && tab !== "koron";
-  const nameOf = id => RM.WITH[typeOf(prefs.at)]?.[id] ?? (id.startsWith("h_") ? RM.GOODS[id.slice(2)]?.[0] : here() ? RM.GOODS[id]?.[0] : undefined) ?? (id === "door" ? "お部屋の戸" : EXTRAS[id] ?? (/^p\d+$/.test(id) ? PLUSH[+id.slice(1)]?.[0] : config().goods?.find(g => g.key === id)?.title)) ?? "";
+  const decorating = () => panel === "decor", arranging = () => decorating() && phase === "in" && (prefs.at !== "soto" || tab === "goods") && !house && tab !== "koron";
+  const nameOf = id => RM.GOODS[id]?.[0] ?? RM.WITH[typeOf(prefs.at)]?.[id] ?? (id.startsWith("h_") ? RM.GOODS[id.slice(2)]?.[0] : here() ? RM.GOODS[id]?.[0] : undefined) ?? (id === "door" ? "お部屋の戸" : EXTRAS[id] ?? (/^p\d+$/.test(id) ? PLUSH[+id.slice(1)]?.[0] : config().goods?.find(g => g.key === id)?.title)) ?? "";
   function putAway(id) {
+    if (isFlower(id)) return toggleGood(id, false);
     if (id.startsWith("h_")) { toggleGood(id.slice(2), false); return; } if (here()) { if (RM.GOODS[id]) toggleGood(id, false); else if (/^p\d+$/.test(id)) { changeInside(prefs.at, v => ({ plush: v.plush.filter(i => i !== +id.slice(1)) })); sendInside(); } else { changeInside(prefs.at, v => ({ hide: [...new Set([...v.hide, id])] })); sendInside(); } return; }
     if (id === "door") { write({ door: "none" }); sendDecor(); } else if (Object.hasOwn(EXTRAS, id)) toggleExtra(id, false); else if (/^p\d+$/.test(id)) { write({ plush: { ...prefs.plush, [slot()]: toys().filter(i => i !== +id.slice(1)) } }); sendItems(); } else { write({ hide: { ...prefs.hide, [slot()]: [...new Set([...hidden(), id])] } }); sendItems(); }
   }
@@ -133,7 +137,8 @@ window.hakoniwaMode = (() => {
   }
   /** さわりかたは、スイッチを入れたときに、上のほうへ少しだけ出す（今のお部屋の模様替えと同じ言葉） */
   function tellHow() {
-    toast.classList.remove("is-on"); if (!decorating() || prefs.at === "soto") return;
+    toast.classList.remove("is-on"); if (!decorating()) return;
+    if (prefs.at === "soto") { say("花畑を指で動かせるよ。タップで大きさと角度を変えてね。", 4000); toast.classList.add("is-top"); return; }
     say(host.itemGrip ? "小物は指で動かせるよ。タップで矢印が出るよ。\n矢印を引くと大きさ、回すと角度、押すと微調整。" : "お部屋の物は、指で動かせるよ。\n下の絵を押すと、出したり、しまったりできるよ。", 5000); toast.style.bottom = ""; toast.classList.add("is-top");
   }
   /** 小物の交換：いまのポイントと、「交換する？」 */
@@ -146,9 +151,12 @@ window.hakoniwaMode = (() => {
   function toggleExtra(id, on) {
     if (!Object.hasOwn(EXTRAS, id) || !has(id)) return; const h = prefs.extra[slot()], next = on ?? !h.includes(id); write({ extra: { ...prefs.extra, [slot()]: next ? [...new Set([...h, id])] : h.filter(x => x !== id) } }); sendItems();
   }
-  const has2 = id => RM.GOODS[id] ? goodsHas(id) : has(id), goodName = id => EXTRAS[id] ?? RM.GOODS[id]?.[0] ?? "", SPRITE = [...Object.keys(RM.GOODS), ...Object.values(RM.WITH).flatMap(o => Object.keys(o))];
-  const goodPic = id => { const i = SPRITE.indexOf(id); return `<i class="hk-pic hk-koma" style="background-position:${-(i % 16) * 44}px ${-(i >> 4) * 40}px"></i>`; };
-  const goodRow = () => { const t = typeOf(prefs.at), rank = g => g[2] === t ? 0 : g[2] === "common" ? 1 : 2; return Object.entries(RM.GOODS).sort((a, b) => rank(a[1]) - rank(b[1])); };
+  const isFlower = id => RM.GOODS[id]?.[2] === "soto";
+  const has2 = id => RM.GOODS[id] ? goodsHas(id) : has(id), goodName = id => EXTRAS[id] ?? RM.GOODS[id]?.[0] ?? "", SPRITE = [...Object.keys(RM.GOODS).filter(id => !isFlower(id)), ...Object.values(RM.WITH).flatMap(o => Object.keys(o))];
+  const goodPic = id => {
+    if (isFlower(id)) return `<i class="hk-pic" style="font:28px/40px sans-serif">${({tulips:"🌷",sunflowers:"🌻",lavender:"🪻"})[id]}</i>`;
+    const i = SPRITE.indexOf(id); return `<i class="hk-pic hk-koma" style="background-position:${-(i % 16) * 44}px ${-(i >> 4) * 40}px"></i>`; };
+  const goodRow = () => { const t = typeOf(prefs.at), rank = g => g[2] === t ? 0 : g[2] === "common" ? 1 : 2; return Object.entries(RM.GOODS).filter(([id]) => isFlower(id) === (prefs.at === "soto")).sort((a, b) => rank(a[1]) - rank(b[1])); };
   /** お部屋を増やす・しまう紙（おうち全体を見ているとき） */
   function roomSheet() {
     const n = host.shop.balance(), count = RM.BASE.length + roomsPlaced().length;
@@ -189,15 +197,15 @@ window.hakoniwaMode = (() => {
   let zone = "floor"; const zoneIn = o => Object.hasOwn(o, zone) ? zone : zone = Object.keys(o)[0];
   function sheet(c) {
     if (tab === "floor") zoneIn(RM.FLOOR_ZONES[typeOf(prefs.at)] ?? { floor: 1 }); else if (tab === "paint" && RM.ZONES[typeOf(prefs.at)]) zoneIn(RM.ZONES[typeOf(prefs.at)]);
-    const type = typeOf(prefs.at), zones = RM.ZONES[type], tabs = [["goods", "こもの"], ...(host.sizeField ? [["koron", "キャラ"]] : []), ["toy", "ぬいぐるみ"], ["wall", "かべ"], ["floor", "ゆか"], ...(zones ? [["paint", "いろ"]] : []), ...(!host.sizeField && c.koron ? [["koron", "ころん"]] : [])].filter(t => prefs.at !== "soto" || t[0] === "koron"); tabs.push(["go", "おでかけ"]); if (!tabs.some(t => t[0] === tab)) tab = tabs[0][0];
-    const old = type === "kitchen" || type === "genkan", inn = here() ? insideOf(prefs.at) : null, P = [...(old ? ["base"] : []), ...Object.keys(PAPERS)], C = Object.keys(WALL_COLORS), F = [...(old ? ["base"] : []), ...Object.keys(FLOORS)], P0 = Object.keys(PAPERS), F0 = Object.keys(FLOORS), pic2 = (x, y) => `<i class="hk-thumb hk-thumb2" style="background-position:${-x * 40}px ${-y * 40}px"></i>`, plainPic = c_ => `<i class="hk-thumb" style="background:${c_}"></i>`;
+    const type = typeOf(prefs.at), zones = RM.ZONES[type], tabs = [["goods", prefs.at === "soto" ? "お庭" : "こもの"], ...(host.sizeField ? [["koron", "キャラ"]] : []), ["toy", "ぬいぐるみ"], ["wall", "かべ"], ["floor", "ゆか"], ...(zones ? [["paint", "いろ"]] : []), ...(!host.sizeField && c.koron ? [["koron", "ころん"]] : [])].filter(t => prefs.at !== "soto" || ["goods","koron"].includes(t[0])); tabs.push(["go", "おでかけ"]); if (!tabs.some(t => t[0] === tab)) tab = tabs[0][0];
+    const old = type === "kitchen" || type === "genkan", inn = here() || prefs.at === "soto" ? insideOf(prefs.at) : null, P = [...(old ? ["base"] : []), ...Object.keys(PAPERS)], C = Object.keys(WALL_COLORS), F = [...(old ? ["base"] : []), ...Object.keys(FLOORS)], P0 = Object.keys(PAPERS), F0 = Object.keys(FLOORS), pic2 = (x, y) => `<i class="hk-thumb hk-thumb2" style="background-position:${-x * 40}px ${-y * 40}px"></i>`, plainPic = c_ => `<i class="hk-thumb" style="background:${c_}"></i>`;
     const thumb = (x, y) => `<i class="hk-thumb" style="background-position:${-x * 40}px ${-y * 40}px"></i>`, wallPic = (p, ink) => { const i = C.indexOf(wallColor(ink)); return p === "base" ? plainPic("#f8ead0") : p === "daisy" ? pic2(i, 0) : i >= INKS0 ? pic2(P0.indexOf(p), 2) : thumb(P0.indexOf(p), i); }, floorPic = id => id === "base" ? plainPic(type === "kitchen" ? "repeating-conic-gradient(#f3ebdb 0 25%, #a9cdbf 0 50%) 0 0 / 20px 20px" : zone === "deck" ? "#dcb27c" : "repeating-conic-gradient(#f3ebdd 0 25%, #d8b29d 0 50%) 0 0 / 20px 20px") : F0.indexOf(id) > 5 ? pic2(F0.indexOf(id) - 6, 1) : thumb(F0.indexOf(id), INKS0);
     const d = inn?.decor ?? decor(), w = side === "right" ? d.right : d.left;
     const b = (attr, id, on, pic, label) => `<button type="button" data-hk-${attr}="${id}" aria-pressed="${on}">${pic}<span>${label}</span></button>`, same = i => side !== "both" || d.left[i] === d.right[i];
     const goods = c.goods ?? [];
     const dolls = owned(), toy = i => { const [, l, t, r, bt] = PLUSH[i], n = Math.max(r - l, bt - t) + 9, k = 40 / n; return `<i class="hk-toy${i > 31 ? " is-iro" : ""}${i & 16 ? " is-big" : ""}" style="width:${(r - l + 9) * k}px;height:${(bt - t + 9) * k}px;background-size:${1254 * k}px;background-position:${-(l - 4) * k}px ${-(t - 4) * k}px"></i>`; };
     const body = tab === "go" ? `<p class="hk-hint">${prefs.at !== "room" && !["soto", "genkan", "kitchen"].includes(prefs.at) ? "手前の床をポンと押すと、おへやへもどれるよ。" : prefs.at === "soto" ? "おうちをポンと押すと玄関へ、釣り竿をポンと押すと釣りへ行けるよ。" : prefs.at === "genkan" ? "みどりのドアをポンと押すとおそとへ、手前の木の床をポンと押すとお部屋へ行けるよ。" : prefs.at === "kitchen" ? "手前の床をポンと押すと、お部屋へ行けるよ。" : "指で横にシュッとなぞると、となりへ行けるよ。戸をポンと押しても、玄関へ行けるよ。"}</p><div class="hk-side hk-wrap">${["room", "kitchen", "genkan", "soto", ...roomsPlaced().map(q => q.id)].filter(id => id !== prefs.at).map(id => `<button type="button" data-hk-way="${id}">${esc(roomName(id))}へ</button>`).join("")}<button type="button" data-hk="pond">つりをする</button></div>${prefs.at !== "room" ? "" : `<p class="hk-hint">お部屋の戸</p><div class="hk-side">${[["auto", "おまかせ"], ["wa", "引き戸"], ["yo", "みどりのドア"], ["none", "なし"]].map(([id, label]) => `<button type="button" data-hk-door="${id}" aria-pressed="${prefs.door === id}">${label}</button>`).join("")}</div>`}`
-      : tab === "goods" ? `${ask ? buying() : ""}<div class="hk-row">${inn ? Object.entries(RM.WITH[type]).map(([id, label]) => b("own", id, !inn.hide.includes(id), goodPic(id), inn.hide.includes(id) ? "しまってる" : label)).join("") : goods.map(g => b("good", g.key, !g.stored && !hidden().includes(g.key), `<i class="hk-pic" style="background-image:url('${g.asset}')"></i>`, g.stored || hidden().includes(g.key) ? "しまってる" : g.short ?? g.title)).join("") + Object.entries(EXTRAS).map(([id, label], i) => b("extra", id, extra().includes(id), `<i class="hk-pic hk-washitsu" style="background-position:${-i * 44}px 0"></i>`, has(id) ? label : `${label}<b class="hk-price">${host.shop.price(id)} pt</b>`)).join("")}${goodRow().map(([id, g]) => { return b("koma", id, insideOf(prefs.at).extra.includes(id), goodPic(id), !goodsHas(id) ? `${g[0]}<b class="hk-price">${host.shop.price(id)} pt</b>` : g[0]); }).join("")}</div>${ask ? "" : `<div class="hk-side">${buying()}<button type="button" data-hk="reset">はじめの場所にもどす</button></div>`}`
+      : tab === "goods" ? `${ask ? buying() : ""}<div class="hk-row">${inn ? Object.entries(RM.WITH[type] ?? {}).map(([id, label]) => b("own", id, !inn.hide.includes(id), goodPic(id), inn.hide.includes(id) ? "しまってる" : label)).join("") : goods.map(g => b("good", g.key, !g.stored && !hidden().includes(g.key), `<i class="hk-pic" style="background-image:url('${g.asset}')"></i>`, g.stored || hidden().includes(g.key) ? "しまってる" : g.short ?? g.title)).join("") + Object.entries(EXTRAS).map(([id, label], i) => b("extra", id, extra().includes(id), `<i class="hk-pic hk-washitsu" style="background-position:${-i * 44}px 0"></i>`, has(id) ? label : `${label}<b class="hk-price">${host.shop.price(id)} pt</b>`)).join("")}${goodRow().map(([id, g]) => { return b("koma", id, insideOf(prefs.at).extra.includes(id), goodPic(id), !goodsHas(id) ? `${g[0]}<b class="hk-price">${host.shop.price(id)} pt</b>` : g[0]); }).join("")}</div>${ask ? "" : `<div class="hk-side">${buying()}<button type="button" data-hk="reset">はじめの場所にもどす</button></div>`}`
       : tab === "toy" ? `${dolls.length ? "" : '<p class="hk-hint">釣った子を「ぬいぐるみ」にすると、ここに入るよ。</p>'}${dolls.length ? `<div class="hk-row">${dolls.map(i => b("toy", i, (inn ? inn.plush : toys()).includes(i), toy(i), PLUSH[i][0].split("・")[0])).join("")}</div>` : ""}<div class="hk-side"><button type="button" data-hk="pond">つりにいく</button></div>`
       : tab === "koron" ? (host.sizeField?.() ?? "") + (c.koron ? `<div class="hk-row">${Object.entries(COLORS).map(([id, [label, hex]]) => b("color", id, color() === id, `<i class="hk-dot" style="background:${hex}"></i>`, label)).join("")}</div>` : "")
       : tab === "floor" ? `${RM.FLOOR_ZONES[type] ? `<div class="hk-side">${Object.entries(RM.FLOOR_ZONES[type]).map(([id, label]) => `<button type="button" data-hk-zone="${id}" aria-pressed="${zoneIn(RM.FLOOR_ZONES[type]) === id}">${label}</button>`).join("")}</div>` : ""}<div class="hk-row">${(zone === "deck" ? F.filter(id => !/^c_|tatami|tile/.test(id)) : F).map(id => b("floor", id, d[zone === "deck" ? "deck" : "floor"] === id, floorPic(id), id === "base" ? "はじめのゆか" : FLOORS[id])).join("")}</div>`
@@ -223,7 +231,7 @@ window.hakoniwaMode = (() => {
     else if (hkZone) zone = hkZone;
     else if (hkPaint) redecorate({ [zone]: hkPaint });
     else if (hkOwn) { changeInside(prefs.at, v => ({ hide: v.hide.includes(hkOwn) ? v.hide.filter(x => x !== hkOwn) : [...v.hide, hkOwn] })); sendInside(); }
-    else if (hkKoma) { if (goodsHas(hkKoma)) toggleGood(hkKoma); else ask = hkKoma; }
+    else if (hkKoma) { if (goodsHas(hkKoma)) { if (picked === hkKoma) engine.select(""); toggleGood(hkKoma); } else ask = hkKoma; }
     else if (hkList) { list = hkList; naming = ""; }
     else if (hkRoom) { tryRoom(hkRoom); return; }
     else if (hkAgain) { tryRoom(typeOf(hkAgain), hkAgain); return; }
@@ -237,7 +245,7 @@ window.hakoniwaMode = (() => {
     else if (hkGood && config().goods?.find(g => g.key === hkGood)?.stored) { host.shop.show(hkGood); write({ hide: { ...prefs.hide, [slot()]: hidden().filter(x => x !== hkGood) } }); sendItems(); }
     else if (hkGood) { const h = hidden(); write({ hide: { ...prefs.hide, [slot()]: h.includes(hkGood) ? h.filter(x => x !== hkGood) : [...h, hkGood] } }); sendItems(); }
     else if (hkExtra) { if (has(hkExtra)) toggleExtra(hkExtra); else ask = hkExtra; }
-    else if (hk === "buy") { const id = ask; ask = ""; if (!has2(id) && host.shop.buy(id)) { if (RM.GOODS[id]) toggleGood(id, true); else toggleExtra(id, true); say(`${goodName(id)}と交換したよ。お部屋に飾ったよ。`); } }
+    else if (hk === "buy") { const id = ask; ask = ""; if (!has2(id) && host.shop.buy(id)) { if (RM.GOODS[id]) toggleGood(id, true); else toggleExtra(id, true); say(`${goodName(id)}と交換したよ。${isFlower(id) ? "お庭" : "お部屋"}に飾ったよ。`); } }
     else if (hk === "nobuy") ask = "";
     else if (hk === "paper" || hk === "inks") inks = hk === "inks";
     else if (hkToy && here()) { const i = +hkToy, at = prefs.at; if (toys().includes(i)) { write({ plush: { ...prefs.plush, [slot()]: toys().filter(x => x !== i) } }); sendItems(); } saveBook(x => { const all = x.inside[slot()], v = all[at] ??= RM.cleanInside(typeOf(at), null), on = v.plush.includes(i); for (const q of Object.values(all)) q.plush = q.plush.filter(n => n !== i); if (!on) { v.plush.push(i); delete v.place["p" + i]; } }); sendInside(); }
@@ -246,7 +254,7 @@ window.hakoniwaMode = (() => {
     else if (hk === "house" || hk === "unhouse") { setHouse(hk === "house"); return; }
     else if (hkWay) { panel = ""; travel(hkWay); }
     else if (hk === "pond") { panel = ""; openPond(); }
-    else if (hk === "reset" && here()) { changeInside(prefs.at, { place: {} }); sendInside(); }
+    else if (hk === "reset" && (here() || prefs.at === "soto")) { changeInside(prefs.at, { place: {} }); sendInside(); }
     else if (hk === "reset") { write({ place: { ...prefs.place, [slot()]: {} } }); sendItems(); }
     else if (hk === "decor") { toggleDecor(); return; }
     else if (hk === "fold") folded = !folded;
@@ -278,7 +286,7 @@ window.hakoniwaMode = (() => {
     write({ trying: true }); newCanvas(); const mine = canvas;
     const base = new URL("hakoniwa/", document.baseURI);
     const load = host.load ?? (async name => { const r = await fetch(new URL(/^(kitchen|genkan)[._]/.test(name) ? name + "?v=rooms-1" : name, base)); if (!r.ok) throw Error(name); return r.blob(); });
-    const work = (host.engine ? host.engine() : import(new URL("hakoniwa.mjs?v=grip-1", base).href)).then(m => m.createEngine({ itemLook: host.itemGrip?.read, canvas: mine, front, load, reduced: reduced(), skin: window.hakoniwaGuest?.load ?? null, onFrame: apply, onLost: lost, onPoke: () => host.poke?.(), onTap: id => { if (phase !== "in") return; if (id === "door" || id === "home") travel("genkan"); else if (id === "exit") travel("soto"); else if (id === "in") travel("room"); else if (id.startsWith("enter:")) { write({ at: id.slice(6) }); house = false; drawUi(); } else if (id === "rod") openPond(); else if (id === "full") say("そこには置けないので、もとの場所にもどしたよ。"); }, onPick: id => { if (id === picked) return; picked = id; redraw(); }, onLift: id => { if (arranging() && picked !== id) { picked = id; redraw(); } if (!prefs.moved) write({ moved: true }); toast.classList.remove("is-on"); navigator.vibrate?.(12); }, onSwipe: d => { if (decorating()) return; const to = beside(d); if (to) travel(to); else engine?.nudge(-d); }, onWide: () => { if (!decorating()) setHouse(true); }, onHouse: g => { if (trial) { trial.cell = g[trial.id] ?? trial.cell; return; } const cells = Object.fromEntries(Object.entries(g).filter(([k]) => !RM.BASE.includes(k))); if (Object.keys(cells).length) saveBook(b => { Object.assign(b.cells, cells); }); write({ grid: Object.fromEntries(RM.BASE.map(k => [k, g[k]])), puzzled: true }); }, onPlace: (spots, id) => { if (id) { changeInside(id, { place: spots }); return; } write({ place: { ...prefs.place, [slot()]: spots } }); } }));
+    const work = (host.engine ? host.engine() : import(new URL("hakoniwa.mjs?v=garden-1", base).href)).then(m => m.createEngine({ itemLook: host.itemGrip?.read, canvas: mine, front, load, reduced: reduced(), skin: window.hakoniwaGuest?.load ?? null, onFrame: apply, onLost: lost, onPoke: () => host.poke?.(), onTap: id => { if (phase !== "in") return; if (id === "door" || id === "home") travel("genkan"); else if (id === "exit") travel("soto"); else if (id === "in") travel("room"); else if (id.startsWith("enter:")) { write({ at: id.slice(6) }); house = false; drawUi(); } else if (id === "rod") openPond(); else if (id === "full") say("そこには置けないので、もとの場所にもどしたよ。"); }, onPick: id => { if (id === picked) return; picked = id; redraw(); }, onLift: id => { if (arranging() && picked !== id) { picked = id; redraw(); } if (!prefs.moved) write({ moved: true }); toast.classList.remove("is-on"); navigator.vibrate?.(12); }, onSwipe: d => { if (decorating()) return; const to = beside(d); if (to) travel(to); else engine?.nudge(-d); }, onWide: () => { if (!decorating()) setHouse(true); }, onHouse: g => { if (trial) { trial.cell = g[trial.id] ?? trial.cell; return; } const cells = Object.fromEntries(Object.entries(g).filter(([k]) => !RM.BASE.includes(k))); if (Object.keys(cells).length) saveBook(b => { Object.assign(b.cells, cells); }); write({ grid: Object.fromEntries(RM.BASE.map(k => [k, g[k]])), puzzled: true }); }, onPlace: (spots, id) => { if (id) { changeInside(id, { place: spots }); return; } write({ place: { ...prefs.place, [slot()]: spots } }); } }));
     let timer; const late = new Promise((_, no) => { timer = setTimeout(() => no(Error("時間切れ")), LOAD_MS); });
     making = Promise.race([work, late]).then(async e => { decorSent = JSON.stringify(decorNow()); await e.setDecor(decorNow()); { const g = gridNow(); e.setRooms?.(roomsPlaced().map(q => ({ id: q.id, type: q.type, ...g[q.id] }))); e.setGrid(g); } if (!rowNow().includes(prefs.at)) write({ at: "room" }); if (prefs.at !== "room") try { await e.travel(prefs.at, true); } catch { write({ at: "room" }); } return e; }).then(e => { clearTimeout(timer); making = null; engine = e; sendRooms(); feed(); e.ready(); write({ trying: false }); return e; },
       err => { clearTimeout(timer); making = null; write({ trying: false }); work.then(e => e.dispose(), () => {}); throw err; });
@@ -452,7 +460,7 @@ window.hakoniwaMode = (() => {
   function openSheet(t = tab) { if (phase !== "in") return; tab = t; ask = ""; folded = false; panel = "decor"; drawUi(); tellHow(); }
   function closeSheet() { if (!decorating()) return false; panel = ""; ask = ""; toast.classList.remove("is-on"); drawUi(); return true; }
   /** スイッチ：入れるとお部屋へ行って、ころんがよける。切ると、いつものお部屋 */
-  async function toggleDecor() { if (closeSheet() || phase !== "in" || engine?.traveling) return; if (house) await setHouse(false); if (prefs.at === "soto") await toRoom(); if (prefs.at !== "soto") openSheet(); }
+  async function toggleDecor() { if (closeSheet() || phase !== "in" || engine?.traveling) return; if (house) await setHouse(false); openSheet(prefs.at === "soto" ? "goods" : tab); }
   async function bringPlush(i) {
     if (!PLUSH[i] || !owned().includes(i)) { closePond(); return; } if (!toys().includes(i)) write({ plush: { ...prefs.plush, [slot()]: [...toys(), i] } }); closePond(); if (phase !== "in") { host.bring?.(i); return; } await toRoom(); openSheet("toy");
   }
@@ -525,7 +533,7 @@ window.hakoniwaMode = (() => {
     setToys(list) { write({ plush: { ...prefs.plush, [slot()]: [...new Set(list)].filter(i => PLUSH[i]) } }); sendItems(); },
     has: has2, toggleExtra, shows: id => RM.GOODS[id] ? Boolean(wherePut(id)) : extra().includes(id), goodPic, whereText: id => `${esc(roomName(wherePut(id)))}に飾っています`,
     /** 交換所の「飾る・しまう」。似合うお部屋があればそこへ、なければおへやへ */
-    putGood(id) { const g = RM.GOODS[id]; if (!g || !goodsHas(id)) return; const now = wherePut(id), to = ["kitchen", "genkan"].includes(g[2]) ? g[2] : roomsPlaced().find(q => q.type === g[2])?.id ?? "room"; saveBook(b => { const all = b.inside[slot()]; if (now && all[now]) all[now].extra = all[now].extra.filter(x => x !== id); if (!now) { const v = all[to] ??= RM.cleanInside(typeOf(to), null); v.extra.push(id); delete v.place[id]; } }); sendItems(); sendInside(); }, extras: EXTRAS,
+    putGood(id) { const g = RM.GOODS[id]; if (!g || !goodsHas(id)) return; const now = wherePut(id), to = ["kitchen", "genkan", "soto"].includes(g[2]) ? g[2] : roomsPlaced().find(q => q.type === g[2])?.id ?? "room"; saveBook(b => { const all = b.inside[slot()]; if (now && all[now]) all[now].extra = all[now].extra.filter(x => x !== id); if (!now) { const v = all[to] ??= RM.cleanInside(typeOf(to), null); v.extra.push(id); if (!isFlower(id)) delete v.place[id]; } }); sendItems(); sendInside(); }, extras: EXTRAS,
     travel, setHouse, openPond, closePond, bringPlush, openGuide, canBack: () => Boolean(pond || guide) || (phase === "in" && (decorating() || house || prefs.at !== "room")), rooms: { owned: roomsOwned, placed: roomsPlaced, stored: roomsStored, name: roomName, inside: insideOf, toggle: toggleGood, where: wherePut, grid: gridNow, get trial() { return trial; } }, reload() { book = RM.load(localStorage); if (engine) { sendRooms(); sendItems(); sendInside(); } }, back() { if (guide) { closeGuide(); return; } if (trial) { cancelTry(); return; } if (house && panel === "rooms") { panel = ""; drawUi(); return; } if (closePond() || closeSheet()) return; if (house) setHouse(false); else if (prefs.at !== "room") travel(prefs.at === "soto" ? "genkan" : "room"); },
     color, toHako, toFlat, prefs: () => ({ ...prefs }), phase: () => phase, engine: () => engine, KEY,
   };

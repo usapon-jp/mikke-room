@@ -32,9 +32,9 @@
   <script src="room-migration.js?v=burger-1" defer></script>
   <script src="room-native.js?v=room-backdrop-1" defer></script>
   <script src="room-watch-export.js?v=1" defer></script>
-  <script src="hakoniwa-rooms.js?v=web-1" defer></script>
-  <script src="hakoniwa-mode.js?v=grip-1" defer></script>
-  <script src="play-mode.js?v=grip-1" defer></script>
+  <script src="hakoniwa-rooms.js?v=garden-1" defer></script>
+  <script src="hakoniwa-mode.js?v=garden-1" defer></script>
+  <script src="play-mode.js?v=garden-1" defer></script>
   <script src="own.js?v=1" defer></script>
   <script src="hakoniwa-ko.js?v=1" defer></script>
   <script src="app.js?v=deer3d-1" defer></script>
